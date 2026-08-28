@@ -31,7 +31,7 @@ if (process.env.NODE_ENV === "production" && !process.env.SHOPIFY_API_SECRET) {
 }
 
 const sessionStorage = new SupabaseSessionStorage();
-const apiVersion = ApiVersion.July26;
+const apiVersion = ApiVersion.October26;
 
 const shopify = shopifyApp({
   apiKey: process.env.SHOPIFY_API_KEY,

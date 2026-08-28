@@ -1,7 +1,7 @@
 # Learn more at https://shopify.dev/docs/apps/tools/cli/configuration
 
 name = "Email Popup"
-client_id = ""
+client_id = "665bd4ee5621899e9a42f80442eb537d"
 application_url = "https://example.com"
 embedded = true
 
@@ -18,7 +18,7 @@ scopes = "read_themes"
 redirect_urls = [ "https://example.com/api/auth" ]
 
 [webhooks]
-api_version = "2026-07"
+api_version = "2026-10"
 
   [[webhooks.subscriptions]]
   uri = "/webhooks/app/uninstalled"

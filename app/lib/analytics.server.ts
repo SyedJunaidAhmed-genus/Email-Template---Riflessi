@@ -1,0 +1,130 @@
+import supabase from "../db.server";
+
+export async function bumpFacts(input: {
+  shopId: string;
+  campaignId: string;
+  reportDate: string;
+  impressions?: number;
+  uniqueVisitors?: number;
+  formOpens?: number;
+  submits?: number;
+  emails?: number;
+  sms?: number;
+  closes?: number;
+}) {
+  const { error } = await supabase.rpc("bump_campaign_facts", {
+    p_shop_id: input.shopId,
+    p_campaign_id: input.campaignId,
+    p_date: input.reportDate,
+    p_impressions: input.impressions ?? 0,
+    p_unique_visitors: input.uniqueVisitors ?? 0,
+    p_form_opens: input.formOpens ?? 0,
+    p_submits: input.submits ?? 0,
+    p_emails: input.emails ?? 0,
+    p_sms: input.sms ?? 0,
+    p_closes: input.closes ?? 0,
+  });
+  if (error) console.error("bump_campaign_facts", error);
+}
+
+export type ShopFacts = {
+  impressions: number;
+  unique_visitors: number;
+  submits: number;
+  emails_captured: number;
+  sms_captured: number;
+};
+
+const EMPTY_FACTS: ShopFacts = {
+  impressions: 0,
+  unique_visitors: 0,
+  submits: 0,
+  emails_captured: 0,
+  sms_captured: 0,
+};
+
+export async function loadShopFacts(
+  shopId: string,
+  start: string,
+  end: string,
+): Promise<{ current: ShopFacts; trend: Array<ShopFacts & { date: string }> }> {
+  const { data, error } = await supabase
+    .from("daily_shop_facts")
+    .select("report_date, impressions, unique_visitors, submits, emails_captured, sms_captured")
+    .eq("shop_id", shopId)
+    .gte("report_date", start)
+    .lte("report_date", end)
+    .order("report_date", { ascending: true });
+  if (error) throw new Error(error.message);
+
+  const trend = (data ?? []).map((row) => ({
+    date: String(row.report_date),
+    impressions: Number(row.impressions || 0),
+    unique_visitors: Number(row.unique_visitors || 0),
+    submits: Number(row.submits || 0),
+    emails_captured: Number(row.emails_captured || 0),
+    sms_captured: Number(row.sms_captured || 0),
+  }));
+
+  const current = trend.reduce<ShopFacts>(
+    (acc, day) => ({
+      impressions: acc.impressions + day.impressions,
+      unique_visitors: acc.unique_visitors + day.unique_visitors,
+      submits: acc.submits + day.submits,
+      emails_captured: acc.emails_captured + day.emails_captured,
+      sms_captured: acc.sms_captured + day.sms_captured,
+    }),
+    { ...EMPTY_FACTS },
+  );
+
+  return { current, trend };
+}
+
+export async function loadCampaignFacts(
+  shopId: string,
+  start: string,
+  end: string,
+): Promise<
+  Record<
+    string,
+    {
+      impressions: number;
+      submits: number;
+      emails_captured: number;
+      sms_captured: number;
+    }
+  >
+> {
+  const { data, error } = await supabase
+    .from("daily_campaign_facts")
+    .select("campaign_id, impressions, submits, emails_captured, sms_captured")
+    .eq("shop_id", shopId)
+    .gte("report_date", start)
+    .lte("report_date", end);
+  if (error) throw new Error(error.message);
+
+  const totals: Record<
+    string,
+    { impressions: number; submits: number; emails_captured: number; sms_captured: number }
+  > = {};
+  for (const row of data ?? []) {
+    const id = String(row.campaign_id);
+    const current = totals[id] ?? {
+      impressions: 0,
+      submits: 0,
+      emails_captured: 0,
+      sms_captured: 0,
+    };
+    current.impressions += Number(row.impressions || 0);
+    current.submits += Number(row.submits || 0);
+    current.emails_captured += Number(row.emails_captured || 0);
+    current.sms_captured += Number(row.sms_captured || 0);
+    totals[id] = current;
+  }
+  return totals;
+}
+
+export function conversionRate(submits: number, impressions: number): number {
+  if (!impressions) return 0;
+  return submits / impressions;
+}

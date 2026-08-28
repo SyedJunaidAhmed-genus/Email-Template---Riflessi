@@ -1,0 +1,547 @@
+# Email Popup — multi-tenant Shopify popup / email capture schema
+# Run this in the Supabase SQL editor on a fresh project.
+#
+# Scale rules:
+# - Every fact table is keyed by shop_id (tenant isolation + index prefix).
+# - Dashboard queries NEVER scan subscribers or raw events — they hit daily_campaign_facts.
+# - Impressions are incremented atomically via bump_campaign_facts(); we do not insert
+#   a row per pageview (that table would be billions of rows).
+# - Klaviyo sync uses SKIP LOCKED so multiple workers can drain the queue safely.
+
+create extension if not exists pgcrypto;
+create extension if not exists citext;
+
+create or replace function set_updated_at()
+returns trigger
+language plpgsql
+as $$
+begin
+  new.updated_at = now();
+  return new;
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- Shopify OAuth sessions (App Store install for every merchant)
+-- ---------------------------------------------------------------------------
+create table if not exists shopify_sessions (
+  id text primary key,
+  shop text not null,
+  state text not null,
+  is_online boolean not null default false,
+  scope text,
+  expires timestamptz,
+  access_token text not null default '',
+  user_id bigint,
+  first_name text,
+  last_name text,
+  email text,
+  account_owner boolean default false,
+  locale text,
+  collaborator boolean default false,
+  email_verified boolean default false,
+  refresh_token text,
+  refresh_token_expires timestamptz
+);
+
+create index if not exists shopify_sessions_shop_idx
+  on shopify_sessions (shop);
+
+-- ---------------------------------------------------------------------------
+-- Shops
+-- ---------------------------------------------------------------------------
+create table if not exists shops (
+  id uuid primary key default gen_random_uuid(),
+  shop_domain text not null unique,
+  shopify_shop_id text,
+  name text,
+  email text,
+  currency_code text not null default 'USD',
+  iana_timezone text not null default 'UTC',
+  myshopify_domain text,
+  plan_name text,
+  billing_plan_name text,
+  subscription_id text,
+  uninstalled_at timestamptz,
+  visitor_count_month integer not null default 0,
+  bootstrap_status text not null default 'ready'
+    check (bootstrap_status in ('pending', 'ready', 'error')),
+  settings jsonb not null default jsonb_build_object(
+    'double_opt_in', false,
+    'show_on_mobile', true,
+    'show_on_desktop', true
+  ),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create trigger shops_updated_at
+  before update on shops
+  for each row execute function set_updated_at();
+
+-- ---------------------------------------------------------------------------
+-- Platform template catalog (shop_id is null) + optional merchant copies
+-- Gaming / quiz HTML will be pasted later; defaults live in config jsonb.
+-- ---------------------------------------------------------------------------
+create table if not exists templates (
+  id uuid primary key default gen_random_uuid(),
+  shop_id uuid references shops(id) on delete cascade,
+  slug text not null,
+  name text not null,
+  category text not null default 'email'
+    check (category in ('email', 'sms', 'email_sms', 'gaming', 'quiz', 'exit', 'age')),
+  description text,
+  thumbnail_url text,
+  is_published boolean not null default true,
+  default_config jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (slug)
+);
+
+create index if not exists templates_category_idx
+  on templates (category)
+  where is_published = true and shop_id is null;
+
+create trigger templates_updated_at
+  before update on templates
+  for each row execute function set_updated_at();
+
+-- ---------------------------------------------------------------------------
+-- Campaigns (one published popup experience per row)
+-- ---------------------------------------------------------------------------
+create table if not exists campaigns (
+  id uuid primary key default gen_random_uuid(),
+  shop_id uuid not null references shops(id) on delete cascade,
+  template_id uuid references templates(id) on delete set null,
+  name text not null,
+  status text not null default 'draft'
+    check (status in ('draft', 'published', 'paused')),
+  config jsonb not null default '{}'::jsonb,
+  published_at timestamptz,
+  paused_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists campaigns_shop_status_idx
+  on campaigns (shop_id, status, updated_at desc);
+create index if not exists campaigns_shop_published_idx
+  on campaigns (shop_id, published_at desc)
+  where status = 'published';
+
+create trigger campaigns_updated_at
+  before update on campaigns
+  for each row execute function set_updated_at();
+
+-- ---------------------------------------------------------------------------
+-- Subscribers — the high-volume table
+-- Unique per shop+email so re-submits update rather than duplicate.
+-- ---------------------------------------------------------------------------
+create table if not exists subscribers (
+  id uuid primary key default gen_random_uuid(),
+  shop_id uuid not null references shops(id) on delete cascade,
+  campaign_id uuid references campaigns(id) on delete set null,
+  email citext,
+  email_normalized text,
+  phone text,
+  phone_normalized text,
+  first_name text,
+  last_name text,
+  source text not null default 'popup',
+  page_url text,
+  referrer text,
+  user_agent text,
+  country_code text,
+  extra jsonb not null default '{}'::jsonb,
+  email_consent boolean not null default true,
+  sms_consent boolean not null default false,
+  klaviyo_status text not null default 'pending'
+    check (klaviyo_status in ('pending', 'syncing', 'synced', 'error', 'skipped', 'unsubscribed')),
+  klaviyo_profile_id text,
+  klaviyo_synced_at timestamptz,
+  klaviyo_error text,
+  shopify_customer_id text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint subscribers_has_contact check (
+    email_normalized is not null or phone_normalized is not null
+  )
+);
+
+-- Hot path: lookup / dedupe on capture
+create unique index if not exists subscribers_shop_email_uidx
+  on subscribers (shop_id, email_normalized)
+  where email_normalized is not null;
+create unique index if not exists subscribers_shop_phone_uidx
+  on subscribers (shop_id, phone_normalized)
+  where phone_normalized is not null and email_normalized is null;
+
+-- Merchant list + campaign drill-down
+create index if not exists subscribers_shop_created_idx
+  on subscribers (shop_id, created_at desc);
+create index if not exists subscribers_shop_campaign_created_idx
+  on subscribers (shop_id, campaign_id, created_at desc);
+
+-- Klaviyo drain (partial — tiny compared to the full table)
+create index if not exists subscribers_klaviyo_pending_idx
+  on subscribers (shop_id, created_at)
+  where klaviyo_status = 'pending';
+create index if not exists subscribers_klaviyo_error_idx
+  on subscribers (shop_id, created_at desc)
+  where klaviyo_status = 'error';
+
+-- GDPR redact by email across a shop
+create index if not exists subscribers_shop_email_raw_idx
+  on subscribers (shop_id, email);
+
+create trigger subscribers_updated_at
+  before update on subscribers
+  for each row execute function set_updated_at();
+
+-- ---------------------------------------------------------------------------
+-- Daily facts — dashboards / campaign cards never scan subscribers
+-- ---------------------------------------------------------------------------
+create table if not exists daily_campaign_facts (
+  shop_id uuid not null references shops(id) on delete cascade,
+  campaign_id uuid not null references campaigns(id) on delete cascade,
+  report_date date not null,
+  impressions integer not null default 0,
+  unique_visitors integer not null default 0,
+  form_opens integer not null default 0,
+  submits integer not null default 0,
+  emails_captured integer not null default 0,
+  sms_captured integer not null default 0,
+  closes integer not null default 0,
+  updated_at timestamptz not null default now(),
+  primary key (shop_id, campaign_id, report_date)
+);
+
+create index if not exists daily_campaign_facts_shop_date_idx
+  on daily_campaign_facts (shop_id, report_date desc);
+
+create table if not exists daily_shop_facts (
+  shop_id uuid not null references shops(id) on delete cascade,
+  report_date date not null,
+  impressions integer not null default 0,
+  unique_visitors integer not null default 0,
+  submits integer not null default 0,
+  emails_captured integer not null default 0,
+  sms_captured integer not null default 0,
+  updated_at timestamptz not null default now(),
+  primary key (shop_id, report_date)
+);
+
+-- Atomic increment used by storefront track + capture (no row-per-event).
+create or replace function bump_campaign_facts(
+  p_shop_id uuid,
+  p_campaign_id uuid,
+  p_date date,
+  p_impressions integer default 0,
+  p_unique_visitors integer default 0,
+  p_form_opens integer default 0,
+  p_submits integer default 0,
+  p_emails integer default 0,
+  p_sms integer default 0,
+  p_closes integer default 0
+)
+returns void
+language plpgsql
+as $$
+begin
+  insert into daily_campaign_facts (
+    shop_id, campaign_id, report_date,
+    impressions, unique_visitors, form_opens, submits,
+    emails_captured, sms_captured, closes, updated_at
+  )
+  values (
+    p_shop_id, p_campaign_id, p_date,
+    p_impressions, p_unique_visitors, p_form_opens, p_submits,
+    p_emails, p_sms, p_closes, now()
+  )
+  on conflict (shop_id, campaign_id, report_date)
+  do update set
+    impressions = daily_campaign_facts.impressions + excluded.impressions,
+    unique_visitors = daily_campaign_facts.unique_visitors + excluded.unique_visitors,
+    form_opens = daily_campaign_facts.form_opens + excluded.form_opens,
+    submits = daily_campaign_facts.submits + excluded.submits,
+    emails_captured = daily_campaign_facts.emails_captured + excluded.emails_captured,
+    sms_captured = daily_campaign_facts.sms_captured + excluded.sms_captured,
+    closes = daily_campaign_facts.closes + excluded.closes,
+    updated_at = now();
+
+  insert into daily_shop_facts (
+    shop_id, report_date,
+    impressions, unique_visitors, submits, emails_captured, sms_captured, updated_at
+  )
+  values (
+    p_shop_id, p_date,
+    p_impressions, p_unique_visitors, p_submits, p_emails, p_sms, now()
+  )
+  on conflict (shop_id, report_date)
+  do update set
+    impressions = daily_shop_facts.impressions + excluded.impressions,
+    unique_visitors = daily_shop_facts.unique_visitors + excluded.unique_visitors,
+    submits = daily_shop_facts.submits + excluded.submits,
+    emails_captured = daily_shop_facts.emails_captured + excluded.emails_captured,
+    sms_captured = daily_shop_facts.sms_captured + excluded.sms_captured,
+    updated_at = now();
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- Klaviyo
+-- ---------------------------------------------------------------------------
+create table if not exists klaviyo_accounts (
+  id uuid primary key default gen_random_uuid(),
+  shop_id uuid not null references shops(id) on delete cascade unique,
+  api_key_ciphertext text not null,
+  list_id text,
+  list_name text,
+  account_name text,
+  last_sync_at timestamptz,
+  last_error text,
+  is_active boolean not null default true,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create trigger klaviyo_accounts_updated_at
+  before update on klaviyo_accounts
+  for each row execute function set_updated_at();
+
+create table if not exists sync_jobs (
+  id uuid primary key default gen_random_uuid(),
+  shop_id uuid not null references shops(id) on delete cascade,
+  shop_domain text not null,
+  type text not null,
+  status text not null default 'queued'
+    check (status in ('queued', 'running', 'done', 'error')),
+  payload jsonb not null default '{}'::jsonb,
+  attempts integer not null default 0,
+  max_attempts integer not null default 8,
+  run_after timestamptz not null default now(),
+  started_at timestamptz,
+  finished_at timestamptz,
+  error text,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists sync_jobs_claim_idx
+  on sync_jobs (status, run_after, created_at)
+  where status in ('queued', 'error');
+create index if not exists sync_jobs_shop_idx
+  on sync_jobs (shop_id, created_at desc);
+
+create or replace function claim_sync_jobs(max_n integer default 5, p_shop_id uuid default null)
+returns setof sync_jobs
+language plpgsql
+as $$
+begin
+  return query
+  with picked as (
+    select j.id
+    from sync_jobs j
+    where j.status in ('queued', 'error')
+      and j.attempts < j.max_attempts
+      and j.run_after <= now()
+      and (p_shop_id is null or j.shop_id = p_shop_id)
+    order by j.run_after, j.created_at
+    for update skip locked
+    limit max_n
+  )
+  update sync_jobs j
+  set status = 'running',
+      started_at = now(),
+      attempts = j.attempts + 1
+  from picked
+  where j.id = picked.id
+  returning j.*;
+end;
+$$;
+
+-- Claim a batch of pending Klaviyo subscribers for one shop.
+create or replace function claim_klaviyo_subscribers(p_shop_id uuid, max_n integer default 100)
+returns setof subscribers
+language plpgsql
+as $$
+begin
+  return query
+  with picked as (
+    select s.id
+    from subscribers s
+    where s.shop_id = p_shop_id
+      and s.klaviyo_status = 'pending'
+    order by s.created_at
+    for update skip locked
+    limit max_n
+  )
+  update subscribers s
+  set klaviyo_status = 'syncing',
+      updated_at = now()
+  from picked
+  where s.id = picked.id
+  returning s.*;
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- Billing + webhook idempotency
+-- ---------------------------------------------------------------------------
+create table if not exists billing_history (
+  id uuid primary key default gen_random_uuid(),
+  shop_id uuid not null references shops(id) on delete cascade,
+  subscription_id text,
+  plan_name text,
+  status text not null,
+  price numeric(19, 4),
+  currency text,
+  interval text,
+  event_source text not null default 'webhook',
+  raw_payload jsonb,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists billing_history_shop_idx
+  on billing_history (shop_id, created_at desc);
+
+create table if not exists webhook_events (
+  id uuid primary key default gen_random_uuid(),
+  shop_id uuid references shops(id) on delete cascade,
+  shop_domain text not null,
+  topic text not null,
+  shopify_webhook_id text not null unique,
+  payload jsonb,
+  processed_at timestamptz,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists webhook_events_shop_topic_idx
+  on webhook_events (shop_domain, topic, created_at desc);
+
+create table if not exists gdpr_requests (
+  id uuid primary key default gen_random_uuid(),
+  shop_id uuid references shops(id) on delete cascade,
+  shop_domain text not null,
+  topic text not null,
+  payload jsonb,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists gdpr_requests_shop_idx
+  on gdpr_requests (shop_domain, created_at desc);
+
+-- ---------------------------------------------------------------------------
+-- Seed platform templates (gaming HTML will be pasted later)
+-- ---------------------------------------------------------------------------
+insert into templates (slug, name, category, description, default_config)
+values
+  (
+    'classic-email',
+    'Classic email popup',
+    'email',
+    'High-converting email capture with headline, offer, and one field.',
+    '{
+      "headline": "Get 10% off your first order",
+      "subheadline": "Join the list for new drops and exclusive offers.",
+      "buttonText": "Unlock my discount",
+      "successMessage": "You are in. Check your inbox for the code.",
+      "collectEmail": true,
+      "collectSms": false,
+      "discountCode": "",
+      "trigger": { "type": "delay", "delayMs": 4000, "scrollPercent": 40 },
+      "frequencyDays": 7,
+      "design": {
+        "background": "#ffffff",
+        "text": "#111111",
+        "accent": "#111111",
+        "overlay": "rgba(0,0,0,0.45)"
+      }
+    }'::jsonb
+  ),
+  (
+    'email-sms',
+    'Email + SMS',
+    'email_sms',
+    'Capture email and SMS in one step for Klaviyo flows.',
+    '{
+      "headline": "VIP access by text + email",
+      "subheadline": "Be first to restocks. Unsubscribe anytime.",
+      "buttonText": "Get VIP access",
+      "successMessage": "Welcome to the list.",
+      "collectEmail": true,
+      "collectSms": true,
+      "discountCode": "",
+      "trigger": { "type": "delay", "delayMs": 5000, "scrollPercent": 40 },
+      "frequencyDays": 14,
+      "design": {
+        "background": "#0f0f0f",
+        "text": "#ffffff",
+        "accent": "#ff4d4f",
+        "overlay": "rgba(0,0,0,0.55)"
+      }
+    }'::jsonb
+  ),
+  (
+    'exit-intent',
+    'Exit intent offer',
+    'exit',
+    'Show a last-chance offer when the visitor is about to leave.',
+    '{
+      "headline": "Wait — take 15% off",
+      "subheadline": "Leave your email and we will send the code instantly.",
+      "buttonText": "Send me 15% off",
+      "successMessage": "Code sent. Use it at checkout.",
+      "collectEmail": true,
+      "collectSms": false,
+      "discountCode": "",
+      "trigger": { "type": "exit", "delayMs": 0, "scrollPercent": 0 },
+      "frequencyDays": 7,
+      "design": {
+        "background": "#fff8f0",
+        "text": "#1a1a1a",
+        "accent": "#c2410c",
+        "overlay": "rgba(0,0,0,0.5)"
+      }
+    }'::jsonb
+  ),
+  (
+    'gaming-placeholder',
+    'Gaming / spin (coming soon)',
+    'gaming',
+    'Placeholder. Paste your gaming template HTML later — config is ready.',
+    '{
+      "headline": "Spin to win",
+      "subheadline": "Enter your email to spin. Gaming template HTML will be added next.",
+      "buttonText": "Spin",
+      "successMessage": "You are entered. Watch your inbox.",
+      "collectEmail": true,
+      "collectSms": false,
+      "discountCode": "",
+      "trigger": { "type": "delay", "delayMs": 2500, "scrollPercent": 0 },
+      "frequencyDays": 3,
+      "design": {
+        "background": "#111827",
+        "text": "#f9fafb",
+        "accent": "#f59e0b",
+        "overlay": "rgba(0,0,0,0.6)"
+      }
+    }'::jsonb
+  )
+on conflict (slug) do nothing;
+
+-- ---------------------------------------------------------------------------
+-- RLS: service role (app backend) bypasses RLS. Anon has no policies = no access.
+-- ---------------------------------------------------------------------------
+alter table shopify_sessions enable row level security;
+alter table shops enable row level security;
+alter table templates enable row level security;
+alter table campaigns enable row level security;
+alter table subscribers enable row level security;
+alter table daily_campaign_facts enable row level security;
+alter table daily_shop_facts enable row level security;
+alter table klaviyo_accounts enable row level security;
+alter table sync_jobs enable row level security;
+alter table billing_history enable row level security;
+alter table webhook_events enable row level security;
+alter table gdpr_requests enable row level security;

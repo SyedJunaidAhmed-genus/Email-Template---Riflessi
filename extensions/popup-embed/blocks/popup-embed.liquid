@@ -1,0 +1,23 @@
+{% comment %}
+  Email Popup — theme app embed
+  Loads published popup campaigns via the app proxy and collects email/SMS.
+{% endcomment %}
+<div
+  id="email-popup-root"
+  data-shop="{{ shop.permanent_domain }}"
+  data-proxy="/apps/capture"
+  hidden
+></div>
+<script>
+  window.__EMAIL_POPUP_SHOP__ = {{ shop.permanent_domain | json }};
+  window.__EMAIL_POPUP_PROXY__ = "/apps/capture";
+</script>
+<script src="{{ 'popup.js' | asset_url }}" defer></script>
+
+{% schema %}
+{
+  "name": "Email Popup",
+  "target": "body",
+  "settings": []
+}
+{% endschema %}

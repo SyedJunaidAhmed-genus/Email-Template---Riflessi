@@ -1,0 +1,205 @@
+import { ALL_PLANS, type PlanName } from "../constants/billing";
+import { clearShopPlan, getOrCreateShop, updateShopPlan } from "./shop.server";
+import { embeddedRedirect } from "./embedded-app.server";
+
+export interface BillingContextResult {
+  hasActivePlan: boolean;
+  hasPaidPlan: boolean;
+  requiresBillingGate: boolean;
+  currentPlan: PlanName | null;
+  billingAvailable: boolean;
+  subscription: {
+    id: string;
+    name: string;
+    status: string;
+  } | null;
+}
+
+type AdminBilling = {
+  check: (options: {
+    plans: PlanName[];
+    isTest?: boolean;
+  }) => Promise<{
+    hasActivePayment: boolean;
+    appSubscriptions: Array<{
+      id: string;
+      name: string;
+      status: string;
+    }>;
+  }>;
+  cancel: (options: {
+    subscriptionId: string;
+    isTest?: boolean;
+    prorate?: boolean;
+  }) => Promise<unknown>;
+};
+
+type AdminGraphql = {
+  graphql: (
+    query: string,
+    options?: { variables?: Record<string, unknown> },
+  ) => Promise<Response>;
+};
+
+const LAUNCH_URL_QUERY = `#graphql
+  query BillingReturnLaunchUrl {
+    currentAppInstallation {
+      launchUrl
+    }
+  }
+`;
+
+/** Return URL after billing approval — must use launchUrl so the session survives. */
+export async function buildBillingReturnUrl(
+  admin: AdminGraphql,
+  shop: string,
+  path = "/app/billing",
+  params: Record<string, string> = {},
+  options?: { host?: string | null },
+): Promise<string> {
+  let baseUrl = process.env.SHOPIFY_APP_URL?.replace(/\/$/, "") ?? "";
+  let usedLaunchUrl = false;
+
+  try {
+    const response = await admin.graphql(LAUNCH_URL_QUERY);
+    const json = await response.json();
+    const launchUrl = json.data?.currentAppInstallation?.launchUrl;
+    if (typeof launchUrl === "string" && launchUrl.length > 0) {
+      baseUrl = launchUrl.replace(/\/$/, "");
+      usedLaunchUrl = true;
+    }
+  } catch (error) {
+    console.error("Could not load currentAppInstallation.launchUrl:", error);
+  }
+
+  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  const url = new URL(`${baseUrl}${normalizedPath}`);
+  url.searchParams.set("shop", shop);
+  for (const [key, value] of Object.entries(params)) {
+    url.searchParams.set(key, value);
+  }
+
+  if (!usedLaunchUrl && options?.host) {
+    url.searchParams.set("host", options.host);
+    url.searchParams.set("embedded", "1");
+  }
+
+  return url.toString();
+}
+
+const SHOP_BILLING_PLAN_QUERY = `#graphql
+  query ShopBillingPlan {
+    shop {
+      plan {
+        partnerDevelopment
+      }
+    }
+  }
+`;
+
+export async function resolveBillingIsTest(admin: AdminGraphql): Promise<boolean> {
+  try {
+    const response = await admin.graphql(SHOP_BILLING_PLAN_QUERY);
+    const json = await response.json();
+    return json.data?.shop?.plan?.partnerDevelopment === true;
+  } catch (error) {
+    console.error("Could not load shop.plan.partnerDevelopment:", error);
+    return true;
+  }
+}
+
+const BILLING_CACHE_TTL_MS = 120_000;
+const billingContextCache = new Map<
+  string,
+  { expires: number; value: Promise<BillingContextResult> }
+>();
+
+async function loadBillingContext(
+  billing: { check: (options: Record<string, unknown>) => Promise<unknown> },
+  shopDomain: string,
+  admin: AdminGraphql,
+): Promise<BillingContextResult> {
+  const shop = await getOrCreateShop(shopDomain);
+  const isTest = await resolveBillingIsTest(admin);
+
+  let billingCheck: Awaited<ReturnType<AdminBilling["check"]>> = {
+    hasActivePayment: false,
+    appSubscriptions: [],
+  };
+  let billingAvailable = true;
+
+  try {
+    billingCheck = (await billing.check({
+      plans: [...ALL_PLANS],
+      isTest,
+    })) as Awaited<ReturnType<AdminBilling["check"]>>;
+  } catch (error) {
+    billingAvailable = false;
+    console.error("Shopify billing.check failed:", error);
+  }
+
+  const subscription = billingCheck.appSubscriptions[0] ?? null;
+  const currentPlan =
+    (subscription?.name as PlanName) ?? (shop.billing_plan_name as PlanName | null);
+  const hasPaidPlan = billingCheck.hasActivePayment;
+  const requiresBillingGate = !hasPaidPlan;
+
+  return {
+    hasActivePlan: hasPaidPlan,
+    hasPaidPlan,
+    requiresBillingGate,
+    currentPlan: hasPaidPlan ? currentPlan : null,
+    billingAvailable,
+    subscription,
+  };
+}
+
+export async function getBillingContext(
+  billing: { check: (options: Record<string, unknown>) => Promise<unknown> },
+  shopDomain: string,
+  admin: AdminGraphql,
+  _options?: { pauseWhenUnpaid?: boolean },
+): Promise<BillingContextResult> {
+  const key = shopDomain;
+  const now = Date.now();
+  const cached = billingContextCache.get(key);
+  if (cached && cached.expires > now) {
+    return cached.value;
+  }
+
+  const value = loadBillingContext(billing, shopDomain, admin).catch((error) => {
+    billingContextCache.delete(key);
+    throw error;
+  });
+  billingContextCache.set(key, { expires: now + BILLING_CACHE_TTL_MS, value });
+  return value;
+}
+
+export function enforceBillingGate(
+  request: Request,
+  billingContext: BillingContextResult,
+): void {
+  if (!billingContext.requiresBillingGate) return;
+
+  const url = new URL(request.url);
+  if (url.pathname.startsWith("/app/billing")) return;
+
+  throw embeddedRedirect(request, "/app/billing");
+}
+
+export async function cancelShopSubscription(
+  billing: AdminBilling,
+  shopDomain: string,
+  subscriptionId: string,
+  admin: AdminGraphql,
+) {
+  const isTest = await resolveBillingIsTest(admin);
+
+  await billing.cancel({
+    subscriptionId,
+    isTest,
+    prorate: true,
+  });
+
+  await clearShopPlan(shopDomain);
+}

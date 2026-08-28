@@ -1,0 +1,9 @@
+api_version = "2026-07"
+
+[[extensions]]
+name = "Email Popup"
+handle = "popup-embed"
+type = "theme"
+uid = "popup-embed-001"
+
+[extensions.settings]

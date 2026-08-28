@@ -1,0 +1,123 @@
+import type { Session } from "@shopify/shopify-api";
+import supabase from "../db.server";
+import { DEFAULT_SETTINGS, type ShopRecord, type ShopSettings } from "./types";
+
+export async function upsertShopFromSession(session: Session): Promise<ShopRecord> {
+  const { data: existing } = await supabase
+    .from("shops")
+    .select("*")
+    .eq("shop_domain", session.shop)
+    .maybeSingle();
+
+  if (existing) {
+    if (existing.uninstalled_at) {
+      await supabase
+        .from("shops")
+        .update({ uninstalled_at: null, bootstrap_status: "pending" })
+        .eq("id", existing.id);
+    }
+    return normalizeShop(existing);
+  }
+
+  const { data, error } = await supabase
+    .from("shops")
+    .insert({
+      shop_domain: session.shop,
+      myshopify_domain: session.shop,
+      settings: DEFAULT_SETTINGS,
+    })
+    .select("*")
+    .single();
+
+  if (error || !data) {
+    throw new Error(error?.message || "Failed to create shop");
+  }
+  return normalizeShop(data);
+}
+
+export async function getShopByDomain(shopDomain: string): Promise<ShopRecord | null> {
+  const { data } = await supabase
+    .from("shops")
+    .select("*")
+    .eq("shop_domain", shopDomain)
+    .maybeSingle();
+  return data ? normalizeShop(data) : null;
+}
+
+export async function getShopById(id: string): Promise<ShopRecord | null> {
+  const { data } = await supabase.from("shops").select("*").eq("id", id).maybeSingle();
+  return data ? normalizeShop(data) : null;
+}
+
+export async function getOrCreateShop(shopDomain: string): Promise<ShopRecord> {
+  const existing = await getShopByDomain(shopDomain);
+  if (existing) return existing;
+
+  const { data, error } = await supabase
+    .from("shops")
+    .insert({
+      shop_domain: shopDomain,
+      myshopify_domain: shopDomain,
+      settings: DEFAULT_SETTINGS,
+    })
+    .select("*")
+    .single();
+
+  if (error || !data) {
+    const raced = await getShopByDomain(shopDomain);
+    if (raced) return raced;
+    throw new Error(error?.message || "Failed to create shop");
+  }
+  return normalizeShop(data);
+}
+
+export async function updateShopPlan(
+  shopDomain: string,
+  planName: string,
+  subscriptionId?: string,
+) {
+  await supabase
+    .from("shops")
+    .update({
+      billing_plan_name: planName,
+      ...(subscriptionId ? { subscription_id: subscriptionId } : {}),
+    })
+    .eq("shop_domain", shopDomain);
+}
+
+export async function clearShopPlan(shopDomain: string) {
+  await supabase
+    .from("shops")
+    .update({ billing_plan_name: null, subscription_id: null })
+    .eq("shop_domain", shopDomain);
+}
+
+export async function markShopUninstalled(shopDomain: string) {
+  await supabase
+    .from("shops")
+    .update({ uninstalled_at: new Date().toISOString() })
+    .eq("shop_domain", shopDomain);
+  await supabase.from("shopify_sessions").delete().eq("shop", shopDomain);
+}
+
+export async function deleteShopData(shopDomain: string) {
+  const shop = await getShopByDomain(shopDomain);
+  if (!shop) return;
+  await supabase.from("shops").delete().eq("id", shop.id);
+  await supabase.from("shopify_sessions").delete().eq("shop", shopDomain);
+}
+
+function normalizeShop(row: Record<string, unknown>): ShopRecord {
+  return {
+    id: String(row.id),
+    shop_domain: String(row.shop_domain),
+    shopify_shop_id: (row.shopify_shop_id as string) ?? null,
+    name: (row.name as string) ?? null,
+    currency_code: String(row.currency_code || "USD"),
+    iana_timezone: String(row.iana_timezone || "UTC"),
+    bootstrap_status: String(row.bootstrap_status || "ready"),
+    billing_plan_name: (row.billing_plan_name as string) ?? null,
+    subscription_id: (row.subscription_id as string) ?? null,
+    settings: { ...DEFAULT_SETTINGS, ...((row.settings as ShopSettings) || {}) },
+  };
+}

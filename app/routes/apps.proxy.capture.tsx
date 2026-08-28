@@ -1,0 +1,64 @@
+import type { ActionFunctionArgs } from "react-router";
+import { authenticateStorefrontProxy, jsonHeaders } from "../lib/proxy.server";
+import { getCampaign } from "../lib/campaigns.server";
+import { captureSubscriber } from "../lib/subscribers.server";
+import { isKlaviyoConnected } from "../lib/klaviyo.server";
+import { processPendingJobs } from "../lib/jobs.server";
+
+export const action = async ({ request }: ActionFunctionArgs) => {
+  const { shop, shopDomain } = await authenticateStorefrontProxy(request);
+  if (!shop.billing_plan_name) {
+    return Response.json({ error: "Inactive" }, { status: 402, headers: jsonHeaders });
+  }
+
+  let body: Record<string, unknown> = {};
+  try {
+    body = (await request.json()) as Record<string, unknown>;
+  } catch {
+    return Response.json({ error: "Invalid JSON" }, { status: 400, headers: jsonHeaders });
+  }
+
+  const campaignId = String(body.campaignId || "");
+  const campaign = campaignId ? await getCampaign(shop.id, campaignId) : null;
+  if (!campaign || campaign.status !== "published") {
+    return Response.json({ error: "Campaign not found" }, { status: 404, headers: jsonHeaders });
+  }
+
+  try {
+    const klaviyoConnected = await isKlaviyoConnected(shop.id);
+    const result = await captureSubscriber({
+      shopId: shop.id,
+      shopDomain,
+      timezone: shop.iana_timezone,
+      campaignId: campaign.id,
+      email: typeof body.email === "string" ? body.email : null,
+      phone: typeof body.phone === "string" ? body.phone : null,
+      emailConsent: body.emailConsent !== false,
+      smsConsent: Boolean(body.smsConsent),
+      pageUrl: typeof body.pageUrl === "string" ? body.pageUrl : null,
+      referrer: typeof body.referrer === "string" ? body.referrer : null,
+      userAgent: request.headers.get("user-agent"),
+      extra: typeof body.extra === "object" && body.extra ? (body.extra as Record<string, unknown>) : {},
+      klaviyoConnected,
+    });
+
+    void processPendingJobs(2).catch((error) => console.error("capture drain", error));
+
+    return Response.json(
+      {
+        ok: true,
+        created: result.created,
+        discountCode: campaign.config.discountCode || null,
+        successMessage: campaign.config.successMessage,
+      },
+      { headers: jsonHeaders },
+    );
+  } catch (error) {
+    return Response.json(
+      { error: error instanceof Error ? error.message : "Could not save" },
+      { status: 400, headers: jsonHeaders },
+    );
+  }
+};
+
+export const loader = () => new Response(null, { status: 405 });

@@ -1,0 +1,218 @@
+import type {
+  ActionFunctionArgs,
+  HeadersFunction,
+  LoaderFunctionArgs,
+} from "react-router";
+import { Form, useActionData, useLoaderData, useNavigation } from "react-router";
+import { boundary } from "@shopify/shopify-app-react-router/server";
+import { requireShop } from "../lib/require-shop.server";
+import {
+  deleteCampaign,
+  getCampaign,
+  updateCampaign,
+} from "../lib/campaigns.server";
+import { DEFAULT_CAMPAIGN_CONFIG, type CampaignConfig } from "../lib/types";
+import { embeddedRedirect } from "../lib/embedded-app.server";
+import { AppEmbedSetupBanner } from "../components/ui";
+
+export const loader = async ({ request, params }: LoaderFunctionArgs) => {
+  const { shop } = await requireShop(request);
+  const campaign = await getCampaign(shop.id, String(params.id));
+  if (!campaign) throw new Response("Not found", { status: 404 });
+  return { campaign };
+};
+
+function configFromForm(form: FormData): CampaignConfig {
+  const triggerType = String(form.get("triggerType") || "delay");
+  return {
+    ...DEFAULT_CAMPAIGN_CONFIG,
+    headline: String(form.get("headline") || DEFAULT_CAMPAIGN_CONFIG.headline),
+    subheadline: String(form.get("subheadline") || ""),
+    buttonText: String(form.get("buttonText") || DEFAULT_CAMPAIGN_CONFIG.buttonText),
+    successMessage: String(
+      form.get("successMessage") || DEFAULT_CAMPAIGN_CONFIG.successMessage,
+    ),
+    collectEmail: form.get("collectEmail") === "on",
+    collectSms: form.get("collectSms") === "on",
+    discountCode: String(form.get("discountCode") || ""),
+    frequencyDays: Number(form.get("frequencyDays") || 7),
+    trigger: {
+      type: triggerType === "exit" || triggerType === "scroll" ? triggerType : "delay",
+      delayMs: Number(form.get("delayMs") || 4000),
+      scrollPercent: Number(form.get("scrollPercent") || 40),
+    },
+    design: {
+      background: String(form.get("background") || "#ffffff"),
+      text: String(form.get("text") || "#111111"),
+      accent: String(form.get("accent") || "#111111"),
+      overlay: String(form.get("overlay") || "rgba(0,0,0,0.45)"),
+    },
+  };
+}
+
+export const action = async ({ request, params }: ActionFunctionArgs) => {
+  const { shop } = await requireShop(request);
+  const campaignId = String(params.id);
+  const form = await request.formData();
+  const intent = String(form.get("intent") || "save");
+
+  if (intent === "delete") {
+    await deleteCampaign(shop.id, campaignId);
+    throw embeddedRedirect(request, "/app/campaigns");
+  }
+
+  if (intent === "publish" || intent === "pause") {
+    await updateCampaign(shop.id, campaignId, {
+      status: intent === "publish" ? "published" : "paused",
+    });
+    return { success: intent === "publish" ? "Campaign published." : "Campaign paused." };
+  }
+
+  await updateCampaign(shop.id, campaignId, {
+    name: String(form.get("name") || "Campaign"),
+    config: configFromForm(form),
+  });
+
+  return { success: "Saved." };
+};
+
+export default function CampaignEditor() {
+  const { campaign } = useLoaderData<typeof loader>();
+  const actionData = useActionData<typeof action>();
+  const navigation = useNavigation();
+  const config = campaign.config;
+  const busy = navigation.state !== "idle";
+
+  return (
+    <s-page heading={campaign.name}>
+      <s-stack direction="block" gap="base">
+        <AppEmbedSetupBanner />
+        {actionData?.success ? (
+          <s-banner tone="success">{actionData.success}</s-banner>
+        ) : null}
+
+        <Form method="post">
+          <input type="hidden" name="intent" value="save" />
+          <s-section heading="Content">
+            <s-stack direction="block" gap="base">
+              <s-text-field
+                name="name"
+                label="Campaign name"
+                value={campaign.name}
+              />
+              <s-text-field
+                name="headline"
+                label="Headline"
+                value={config.headline}
+              />
+              <s-text-field
+                name="subheadline"
+                label="Subheadline"
+                value={config.subheadline}
+              />
+              <s-text-field
+                name="buttonText"
+                label="Button text"
+                value={config.buttonText}
+              />
+              <s-text-field
+                name="successMessage"
+                label="Success message"
+                value={config.successMessage}
+              />
+              <s-text-field
+                name="discountCode"
+                label="Discount code shown after signup (optional)"
+                value={config.discountCode}
+              />
+            </s-stack>
+          </s-section>
+
+          <s-section heading="Fields">
+            <s-stack direction="block" gap="base">
+              <s-checkbox
+                name="collectEmail"
+                label="Collect email"
+                checked={config.collectEmail}
+              />
+              <s-checkbox
+                name="collectSms"
+                label="Collect SMS / phone"
+                checked={config.collectSms}
+              />
+            </s-stack>
+          </s-section>
+
+          <s-section heading="Trigger">
+            <s-stack direction="block" gap="base">
+              <s-select name="triggerType" label="When to show" value={config.trigger.type}>
+                <s-option value="delay">After a delay</s-option>
+                <s-option value="exit">Exit intent</s-option>
+                <s-option value="scroll">On scroll</s-option>
+              </s-select>
+              <s-text-field
+                name="delayMs"
+                label="Delay (ms)"
+                value={String(config.trigger.delayMs)}
+              />
+              <s-text-field
+                name="scrollPercent"
+                label="Scroll percent"
+                value={String(config.trigger.scrollPercent)}
+              />
+              <s-text-field
+                name="frequencyDays"
+                label="Do not show again for (days)"
+                value={String(config.frequencyDays)}
+              />
+            </s-stack>
+          </s-section>
+
+          <s-section heading="Design">
+            <s-stack direction="block" gap="base">
+              <s-text-field name="background" label="Background" value={config.design.background} />
+              <s-text-field name="text" label="Text color" value={config.design.text} />
+              <s-text-field name="accent" label="Button color" value={config.design.accent} />
+              <s-text-field name="overlay" label="Overlay" value={config.design.overlay} />
+            </s-stack>
+          </s-section>
+
+          <s-stack direction="inline" gap="base">
+            <s-button type="submit" variant="secondary" {...(busy ? { loading: true } : {})}>
+              Save
+            </s-button>
+          </s-stack>
+        </Form>
+
+        <Form method="post">
+          {campaign.status === "published" ? (
+            <>
+              <input type="hidden" name="intent" value="pause" />
+              <s-button type="submit" {...(busy ? { loading: true } : {})}>
+                Pause
+              </s-button>
+            </>
+          ) : (
+            <>
+              <input type="hidden" name="intent" value="publish" />
+              <s-button type="submit" variant="primary" {...(busy ? { loading: true } : {})}>
+                Publish
+              </s-button>
+            </>
+          )}
+        </Form>
+
+        <Form method="post">
+          <input type="hidden" name="intent" value="delete" />
+          <s-button type="submit" tone="critical" variant="tertiary">
+            Delete campaign
+          </s-button>
+        </Form>
+      </s-stack>
+    </s-page>
+  );
+}
+
+export const headers: HeadersFunction = (headersArgs) => {
+  return boundary.headers(headersArgs);
+};

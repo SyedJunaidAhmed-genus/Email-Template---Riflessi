@@ -124,7 +124,3 @@ export async function loadCampaignFacts(
   return totals;
 }
 
-export function conversionRate(submits: number, impressions: number): number {
-  if (!impressions) return 0;
-  return submits / impressions;
-}

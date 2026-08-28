@@ -9,8 +9,7 @@ import { requireShop } from "../lib/require-shop.server";
 import { listCampaigns, listTemplates, createCampaign } from "../lib/campaigns.server";
 import { loadCampaignFacts } from "../lib/analytics.server";
 import { resolveRange } from "../lib/dates";
-import { formatNumber, formatPercent } from "../lib/format";
-import { conversionRate } from "../lib/analytics.server";
+import { formatNumber, formatPercent, conversionRate } from "../lib/format";
 import { AppEmbedSetupBanner, StatusBadge } from "../components/ui";
 import { embeddedRedirect } from "../lib/embedded-app.server";
 

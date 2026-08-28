@@ -1,12 +1,12 @@
-# Email Popup — multi-tenant Shopify popup / email capture schema
-# Run this in the Supabase SQL editor on a fresh project.
-#
-# Scale rules:
-# - Every fact table is keyed by shop_id (tenant isolation + index prefix).
-# - Dashboard queries NEVER scan subscribers or raw events — they hit daily_campaign_facts.
-# - Impressions are incremented atomically via bump_campaign_facts(); we do not insert
-#   a row per pageview (that table would be billions of rows).
-# - Klaviyo sync uses SKIP LOCKED so multiple workers can drain the queue safely.
+-- Email Popup — multi-tenant Shopify popup / email capture schema
+-- Run this in the Supabase SQL editor on a fresh project.
+--
+-- Scale rules:
+-- - Every fact table is keyed by shop_id (tenant isolation + index prefix).
+-- - Dashboard queries NEVER scan subscribers or raw events — they hit daily_campaign_facts.
+-- - Impressions are incremented atomically via bump_campaign_facts(); we do not insert
+--   a row per pageview (that table would be billions of rows).
+-- - Klaviyo sync uses SKIP LOCKED so multiple workers can drain the queue safely.
 
 create extension if not exists pgcrypto;
 create extension if not exists citext;

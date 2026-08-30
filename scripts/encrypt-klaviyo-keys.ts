@@ -1,13 +1,18 @@
 /* eslint-env node */
 /**
  * One-off: encrypt plaintext klaviyo_accounts.api_key_ciphertext rows.
- * Idempotent. Requires ENCRYPTION_KEY, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY.
+ * Idempotent. Reads `.env` then SUPABASE_* / ENCRYPTION_KEY.
  *
- *   ENCRYPTION_KEY=... SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... \
- *     npm run encrypt:klaviyo-keys
+ *   npm run encrypt:klaviyo-keys
  */
-import supabase from "../app/db.server.ts";
-import { encryptSecret, isEncryptedSecret } from "../app/lib/crypto.server.ts";
+import { loadDotEnv } from "../app/lib/load-env.server.ts";
+
+loadDotEnv();
+
+const { default: supabase } = await import("../app/db.server.ts");
+const { encryptSecret, isEncryptedSecret } = await import(
+  "../app/lib/crypto.server.ts"
+);
 
 const { data, error } = await supabase
   .from("klaviyo_accounts")

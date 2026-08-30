@@ -17,6 +17,7 @@
     "vite": "vite",
     "typecheck": "react-router typegen && tsc --noEmit",
     "encrypt:klaviyo-keys": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/encrypt-klaviyo-keys.ts",
+    "setup:local-key": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/ensure-local-encryption-key.ts",
     "test:crypto": "node --experimental-strip-types --no-warnings=ExperimentalWarning --test app/lib/crypto.server.test.ts"
   },
   "type": "module",

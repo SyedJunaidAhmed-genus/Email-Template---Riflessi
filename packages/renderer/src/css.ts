@@ -1,12 +1,27 @@
 import type { Len, BoxLen, StyleBlock, ThemeTokens } from "@email-popup/schema";
 
+const FORBIDDEN_CSS = [
+  /@import/i,
+  /expression\s*\(/i,
+  /behavior\s*:/i,
+  /-moz-binding/i,
+  /position\s*:\s*fixed/i,
+];
+
 function sanitizeCustomCss(block: string): { ok: true } | { ok: false; error: string } {
   const text = block.trim();
   if (!text) return { ok: true };
-  if (/[{}]/.test(text) || /@import/i.test(text) || /expression\s*\(/i.test(text)) {
-    return { ok: false, error: "Custom CSS contains a forbidden construct." };
+  if (/[{}]/.test(text)) {
+    return { ok: false, error: "Custom CSS must be a declaration block with no selectors or braces." };
   }
-  if (/url\s*\(/i.test(text)) return { ok: false, error: "Custom CSS url() must point at the asset domain." };
+  for (const pattern of FORBIDDEN_CSS) {
+    if (pattern.test(text)) {
+      return { ok: false, error: "Custom CSS contains a forbidden construct." };
+    }
+  }
+  if (/url\s*\(/i.test(text)) {
+    return { ok: false, error: "Custom CSS url() must point at the asset domain." };
+  }
   return { ok: true };
 }
 

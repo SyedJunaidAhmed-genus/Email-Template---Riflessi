@@ -203,8 +203,8 @@ test("first visible image is eager; later images are lazy", () => {
   assert.ok(result);
   const imgs = [...result.root.querySelectorAll("img")];
   assert.equal(imgs.length, 2);
-  assert.equal(imgs[0].loading, "eager");
-  assert.equal(imgs[1].loading, "lazy");
+  assert.equal(imgs[0].getAttribute("loading"), "eager");
+  assert.equal(imgs[1].getAttribute("loading"), "lazy");
   result.destroy();
 });
 

@@ -278,9 +278,11 @@ function applyTypeProps(
     img.alt = String(props.alt ?? "");
     img.src = String(props.assetId ?? "");
     if (ctx.eagerImagesRemaining > 0) {
+      img.loading = "eager";
       img.setAttribute("loading", "eager");
       ctx.eagerImagesRemaining -= 1;
     } else {
+      img.loading = "lazy";
       img.setAttribute("loading", "lazy");
     }
     return;

@@ -153,4 +153,8 @@ test("dashboard fact loaders never scan attributed_orders", () => {
   const route = readFileSync(new URL("../routes/app._index.tsx", import.meta.url), "utf8");
   assert.doesNotMatch(route, /attributed_orders/);
   assert.match(route, /\/app\/setup/);
+  assert.match(route, /hasCodeSliceFilters/);
+  assert.match(route, /sliceRowsToShopFacts/);
+  assert.match(route, /showHoldout/);
+  assert.match(route, /showCompare/);
 });

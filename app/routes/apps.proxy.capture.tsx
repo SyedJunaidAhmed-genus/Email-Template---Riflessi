@@ -15,7 +15,7 @@ import {
   shopKey,
   visitorKey,
 } from "../lib/rate-limit";
-import { bumpGameFacts, bumpSliceFacts, bumpStepFacts, bumpAnswerFacts, loadVariantAnswerQuestions } from "../lib/analytics.server";
+import { bumpGameFacts, bumpSliceFacts, bumpStepFacts, bumpStepSliceFacts, bumpAnswerFacts, loadVariantAnswerQuestions } from "../lib/analytics.server";
 import { answerPairs, parseAnswerQuestions, stepIdForQuestion } from "../lib/answers";
 import { shopDate } from "../lib/dates";
 import {
@@ -196,7 +196,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       });
       const stepId = typeof body.stepId === "string" ? body.stepId.trim() : "";
       if (stepId) {
-        await bumpStepFacts({
+        const stepDelta = {
           shopId: shop.id,
           variantId: variantRow.id,
           stepId,
@@ -204,6 +204,15 @@ export const action = async ({ request }: ActionFunctionArgs) => {
           device,
           visitorType,
           advances: 1,
+        };
+        await bumpStepFacts(stepDelta);
+        await bumpStepSliceFacts({
+          ...stepDelta,
+          country: slice.country,
+          utmSource: slice.utmSource,
+          utmMedium: slice.utmMedium,
+          utmCampaign: slice.utmCampaign,
+          pageType: slice.pageType,
         });
       }
       const questions = parseAnswerQuestions(await loadVariantAnswerQuestions(shop.id, variantRow.id));

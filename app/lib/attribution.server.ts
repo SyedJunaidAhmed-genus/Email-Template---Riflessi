@@ -1,5 +1,5 @@
 import supabase from "../db.server";
-import { bumpHoldoutFacts, bumpAttributedFacts, bumpGameFacts, bumpShopOrderFacts, refreshAttributionReports, bumpAnswerFacts, loadVariantAnswerQuestions } from "./analytics.server";
+import { bumpHoldoutFacts, bumpAttributedFacts, bumpGameFacts, bumpSliceFacts, bumpShopOrderFacts, refreshAttributionReports, bumpAnswerFacts, loadVariantAnswerQuestions } from "./analytics.server";
 import { answerPairs, parseAnswerQuestions, stepIdForQuestion } from "./answers";
 import {
   chooseAttribution,
@@ -198,6 +198,20 @@ export async function attributeShopifyOrder(input: {
           campaignId: chosen.campaignId,
           variantId: chosen.variantId,
           reportDate,
+          revenue: money.total,
+        });
+        await bumpSliceFacts({
+          shopId: input.shopId,
+          campaignId: chosen.campaignId,
+          variantId: chosen.variantId,
+          reportDate,
+          device: subscriber?.device,
+          visitorType: subscriber?.visitorType,
+          country: subscriber?.country,
+          pageType: subscriber?.pageType,
+          utmSource: subscriber?.utmSource,
+          utmMedium: subscriber?.utmMedium,
+          utmCampaign: subscriber?.utmCampaign,
           revenue: money.total,
         });
         await bumpAnswerRevenue({

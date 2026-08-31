@@ -88,11 +88,17 @@ test("funnel report does not scan subscribers or documents", () => {
   assert.doesNotMatch(route, /attributed_orders/);
   assert.match(route, /funnel_steps/);
   assert.match(route, /daily_step_facts|loadStepFacts/);
+  assert.match(route, /variantsMatchingFilters/);
+  assert.match(route, /hasDimensionFilters/);
+  assert.match(route, /games=\{data\.gameOptions\}/);
+  assert.doesNotMatch(route, /games=\{\[\]\}/);
   const track = readFileSync(new URL("../routes/apps.proxy.track.tsx", import.meta.url), "utf8");
   const capture = readFileSync(new URL("../routes/apps.proxy.capture.tsx", import.meta.url), "utf8");
   const embed = readFileSync(new URL("../../extensions/popup-embed/src/app.ts", import.meta.url), "utf8");
   assert.match(track, /bumpStepFacts/);
+  assert.match(track, /bumpStepSliceFacts/);
   assert.match(capture, /bumpStepFacts/);
+  assert.match(capture, /bumpStepSliceFacts/);
   assert.match(embed, /step_view/);
   assert.match(embed, /step_advance/);
 });

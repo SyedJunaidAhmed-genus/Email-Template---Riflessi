@@ -117,6 +117,12 @@ test("the game report route reads daily_game_facts and primary_game_id, not docu
   assert.match(route, /primaryGameId/);
   assert.doesNotMatch(route, /attributed_orders/);
   assert.doesNotMatch(route, /subscribers/);
+  assert.doesNotMatch(route, /moneyFacts/);
+  assert.match(route, /toReportRow\(row\)/);
+  const track = readFileSync(new URL("../routes/apps.proxy.track.tsx", import.meta.url), "utf8");
+  const attribution = readFileSync(new URL("./attribution.server.ts", import.meta.url), "utf8");
+  assert.match(track, /durationBucket/);
+  assert.match(attribution, /bumpSliceFacts/);
 });
 
 test("facts for the same game merge without parsing documents", () => {

@@ -1,7 +1,7 @@
 import type { ActionFunctionArgs } from "react-router";
 import { authenticateStorefrontProxy, jsonHeaders } from "../lib/proxy.server";
 import { getCampaign } from "../lib/campaigns.server";
-import { bumpFacts, bumpHoldoutFacts, bumpVariantFacts, bumpGameFacts, bumpSliceFacts, bumpStepFacts, bumpAnswerFacts } from "../lib/analytics.server";
+import { bumpFacts, bumpHoldoutFacts, bumpVariantFacts, bumpGameFacts, bumpSliceFacts, bumpStepFacts, bumpStepSliceFacts, bumpAnswerFacts } from "../lib/analytics.server";
 import { recordHoldoutVisitor } from "../lib/attribution.server";
 import { shopDate } from "../lib/dates";
 import {
@@ -20,6 +20,7 @@ import {
   trackEventToVariantFacts,
 } from "../lib/proxy-contract";
 import { sliceContextFromRequest } from "../lib/report-filters";
+import { durationBucket } from "../lib/game-report";
 
 type TrackItem = {
   campaignId?: unknown;
@@ -170,10 +171,11 @@ export const action = async ({ request }: ActionFunctionArgs) => {
           impressions: variantDelta.impressions,
           gameStarts: variantDelta.gameStarts,
           gameCompletes: variantDelta.gameCompletes,
+          durationBucket: event === "game_complete" ? durationBucket(durationMs) : null,
         });
         const stepId = typeof item.stepId === "string" ? item.stepId.trim() : "";
         if (stepId && (event === "step_view" || event === "step_advance" || event === "close")) {
-          await bumpStepFacts({
+          const stepDelta = {
             shopId: shop.id,
             variantId,
             stepId,
@@ -183,6 +185,15 @@ export const action = async ({ request }: ActionFunctionArgs) => {
             views: event === "step_view" ? 1 : 0,
             advances: event === "step_advance" ? 1 : 0,
             exits: event === "close" ? 1 : 0,
+          };
+          await bumpStepFacts(stepDelta);
+          await bumpStepSliceFacts({
+            ...stepDelta,
+            country: slice.country,
+            utmSource: slice.utmSource,
+            utmMedium: slice.utmMedium,
+            utmCampaign: slice.utmCampaign,
+            pageType: slice.pageType,
           });
         }
         if (event === "answer") {

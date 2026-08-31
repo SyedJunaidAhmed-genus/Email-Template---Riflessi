@@ -141,7 +141,7 @@ async function buildExportCsv(input: { shopId: string; kind: ReportExportKind; s
   const shop = await getShopById(input.shopId);
   if (!shop) throw new Error("Shop not found");
   const { resolveRange } = await import("./dates");
-  const { parseReportFilters, sliceQuery, hasDimensionFilters, hasCodeSliceFilters, variantsMatchingFilters } =
+  const { parseReportFilters, sliceQuery, hasDimensionFilters, hasCodeSliceFilters, variantsMatchingFilters, needsSliceFacts } =
     await import("./report-filters");
   const range = resolveRange(params.get("range"), shop.iana_timezone, params.get("start"), params.get("end"));
   const filters = parseReportFilters(params);
@@ -293,14 +293,34 @@ async function buildExportCsv(input: { shopId: string; kind: ReportExportKind; s
 
   if (input.kind === "campaigns") {
     const { listCampaigns } = await import("./campaigns.server");
-    const { loadCampaignCodesIssued, loadCampaignFacts } = await import("./analytics.server");
+    const {
+      loadCampaignCodesIssued,
+      loadCampaignFacts,
+      loadSliceDetailRows,
+      loadVariantGameIds,
+      sliceRowsToCampaignFacts,
+    } = await import("./analytics.server");
     const { buildCampaignRows, campaignRowsToCsv, parseCampaignSort, sortCampaignRows } = await import("./dashboard");
     const campaigns = await listCampaigns(input.shopId);
     const sort = parseCampaignSort(params.get("sort"), params.get("dir"));
-    const [campaignFacts, codes] = await Promise.all([
-      loadCampaignFacts(input.shopId, range.start, range.end),
+    const grain = sliceQuery(filters);
+    const sliced = hasCodeSliceFilters(filters);
+    const [campaignFacts, codes, sliceRows, variants] = await Promise.all([
+      sliced ? Promise.resolve({}) : loadCampaignFacts(input.shopId, range.start, range.end),
       loadCampaignCodesIssued(input.shopId, range.start, range.end),
+      sliced
+        ? loadSliceDetailRows({ shopId: input.shopId, start: range.start, end: range.end, ...grain })
+        : Promise.resolve([]),
+      sliced && filters.gameId
+        ? loadVariantGameIds(input.shopId)
+        : Promise.resolve([] as Array<{ id: string; primaryGameId: string | null }>),
     ]);
+    const gameByVariant = new Map(variants.map((row) => [row.id, row.primaryGameId]));
+    const facts = sliced
+      ? sliceRowsToCampaignFacts(
+          sliceRows.filter((row) => !filters.gameId || gameByVariant.get(row.variantId) === filters.gameId),
+        )
+      : campaignFacts;
     const empty = { impressions: 0, submits: 0, emails_captured: 0, sms_captured: 0, attributed_revenue: 0 };
     let campaignRows = sortCampaignRows(
       buildCampaignRows(
@@ -308,10 +328,10 @@ async function buildExportCsv(input: { shopId: string; kind: ReportExportKind; s
           id: campaign.id,
           name: campaign.name,
           status: campaign.status,
-          current: campaignFacts[campaign.id] ?? empty,
+          current: facts[campaign.id] ?? empty,
           previous: empty,
           codesIssued: codes[campaign.id] ?? 0,
-          attributedRevenue: campaignFacts[campaign.id]?.attributed_revenue ?? 0,
+          attributedRevenue: (facts[campaign.id] ?? empty).attributed_revenue,
         })),
       ),
       sort.key,
@@ -325,7 +345,6 @@ async function buildExportCsv(input: { shopId: string; kind: ReportExportKind; s
     const { loadGameFacts, loadSliceFacts, loadVariantGameIds } = await import("./analytics.server");
     const { gameReportCsv, mergeGameFacts, toReportRow } = await import("./game-report");
     const { editorGame } = await import("@email-popup/games");
-    const { needsSliceFacts } = await import("./report-filters");
     const grain = sliceQuery(filters);
     const loadTable = needsSliceFacts(filters) ? loadSliceFacts : loadGameFacts;
     const [variants, tableFacts] = await Promise.all([
@@ -359,7 +378,6 @@ async function buildExportCsv(input: { shopId: string; kind: ReportExportKind; s
   if (input.kind === "funnel") {
     const { loadGameFacts, loadSliceFacts, loadStepFacts, loadVariantFunnels } = await import("./analytics.server");
     const { buildFunnel, funnelCsv, parseFunnelSteps } = await import("./funnel");
-    const { needsSliceFacts } = await import("./report-filters");
     const grain = sliceQuery(filters);
     const [variants, tableFacts] = await Promise.all([
       loadVariantFunnels(input.shopId),
@@ -370,8 +388,14 @@ async function buildExportCsv(input: { shopId: string; kind: ReportExportKind; s
         ...grain,
       }),
     ]);
-    const visible = variants.filter((row) => !filters.campaignId || row.campaignId === filters.campaignId);
-    const selected = visible.find((row) => row.id === (filters.variantId || visible[0]?.id));
+    const visible = variantsMatchingFilters(variants, filters);
+    const withImpressions = tableFacts.find(
+      (row) => row.impressions > 0 && visible.some((variant) => variant.id === row.variantId),
+    );
+    const selected =
+      visible.find((row) => row.id === filters.variantId) ??
+      visible.find((row) => row.id === withImpressions?.variantId) ??
+      visible[0];
     const factsForVariant = tableFacts.find((row) => row.variantId === selected?.id);
     const stepFacts = selected
       ? await loadStepFacts({
@@ -381,6 +405,12 @@ async function buildExportCsv(input: { shopId: string; kind: ReportExportKind; s
           device: grain.device,
           visitorType: grain.visitorType,
           variantId: selected.id,
+          sliced: hasDimensionFilters(filters),
+          country: grain.country,
+          utmSource: grain.utmSource,
+          utmMedium: grain.utmMedium,
+          utmCampaign: grain.utmCampaign,
+          pageType: grain.pageType,
         })
       : {};
     const hops = selected

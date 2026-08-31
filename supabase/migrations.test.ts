@@ -148,3 +148,12 @@ test("026 stores report export files for emailed CSV links", () => {
   assert.match(sql, /report_exports/);
   assert.match(sql, /csv_text/);
 });
+
+test("027 stores slice revenue, duration, and step slice facts", () => {
+  const sql = readFileSync(new URL("./migrations/027_slice_revenue_and_step_facts.sql", import.meta.url), "utf8");
+  assert.match(sql, /attributed_revenue/);
+  assert.match(sql, /duration_counts/);
+  assert.match(sql, /p_duration_bucket/);
+  assert.match(sql, /daily_step_slice_facts/);
+  assert.match(sql, /bump_step_slice_facts/);
+});

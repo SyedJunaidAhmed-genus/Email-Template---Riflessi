@@ -18,6 +18,7 @@ export function ReportFilterBar({
   hiddenFields,
   queued,
   shopEmail,
+  showCompare,
 }: {
   preset: string;
   start: string;
@@ -31,6 +32,7 @@ export function ReportFilterBar({
   hiddenFields?: Record<string, string>;
   queued?: boolean;
   shopEmail?: string | null;
+  showCompare?: boolean;
 }) {
   const visibleVariants = filters.campaignId
     ? variants.filter((row) => row.campaignId === filters.campaignId)
@@ -57,10 +59,12 @@ export function ReportFilterBar({
               <s-date-field name="end" label="End" value={end}></s-date-field>
             </>
           ) : null}
-          <s-select name="compare" label="Compare to previous period" value={filters.compare ? "1" : "0"}>
-            <s-option value="1">Yes</s-option>
-            <s-option value="0">No</s-option>
-          </s-select>
+          {showCompare ? (
+            <s-select name="compare" label="Compare to previous period" value={filters.compare ? "1" : "0"}>
+              <s-option value="1">Yes</s-option>
+              <s-option value="0">No</s-option>
+            </s-select>
+          ) : null}
           <s-select name="campaign" label="Campaign" value={filters.campaignId}>
             <s-option value="">All campaigns</s-option>
             {campaigns.map((campaign) => (
@@ -112,7 +116,7 @@ export function ReportFilterBar({
             {exportQueuedCopy(shopEmail)}
           </s-banner>
         ) : null}
-        {filters.compare && compareStart && compareEnd ? (
+        {showCompare && filters.compare && compareStart && compareEnd ? (
           <s-text color="subdued">
             Compare to previous period {compareStart} – {compareEnd}
           </s-text>

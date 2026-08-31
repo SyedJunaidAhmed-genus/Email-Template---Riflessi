@@ -1,5 +1,6 @@
 import supabase from "../db.server";
 import type { HoldoutDay, HoldoutTotals } from "./dashboard";
+import { mergeDurationBuckets, sliceRowsToCampaignFacts, sliceRowsToShopFacts, type SliceDetailRow } from "./slice-facts";
 
 export async function bumpFacts(input: {
   shopId: string;
@@ -173,6 +174,8 @@ export async function bumpSliceFacts(input: {
   submits?: number;
   emails?: number;
   sms?: number;
+  revenue?: number;
+  durationBucket?: number | null;
 }): Promise<void> {
   const { error } = await supabase.rpc("bump_slice_facts", {
     p_shop_id: input.shopId,
@@ -192,6 +195,8 @@ export async function bumpSliceFacts(input: {
     p_submits: input.submits ?? 0,
     p_emails: input.emails ?? 0,
     p_sms: input.sms ?? 0,
+    p_revenue: input.revenue ?? 0,
+    p_duration_bucket: input.durationBucket ?? -1,
   });
   if (error) console.error("bump_slice_facts", error);
 }
@@ -219,6 +224,41 @@ export async function bumpStepFacts(input: {
     p_exits: input.exits ?? 0,
   });
   if (error) console.error("bump_step_facts", error);
+}
+
+export async function bumpStepSliceFacts(input: {
+  shopId: string;
+  variantId: string;
+  stepId: string;
+  reportDate: string;
+  device?: string;
+  visitorType?: string;
+  country?: string;
+  utmSource?: string;
+  utmMedium?: string;
+  utmCampaign?: string;
+  pageType?: string;
+  views?: number;
+  advances?: number;
+  exits?: number;
+}): Promise<void> {
+  const { error } = await supabase.rpc("bump_step_slice_facts", {
+    p_shop_id: input.shopId,
+    p_variant_id: input.variantId,
+    p_step_id: input.stepId,
+    p_date: input.reportDate,
+    p_device: input.device ?? "all",
+    p_visitor_type: input.visitorType ?? "all",
+    p_country: input.country ?? "",
+    p_utm_source: input.utmSource ?? "",
+    p_utm_medium: input.utmMedium ?? "",
+    p_utm_campaign: input.utmCampaign ?? "",
+    p_page_type: input.pageType ?? "",
+    p_views: input.views ?? 0,
+    p_advances: input.advances ?? 0,
+    p_exits: input.exits ?? 0,
+  });
+  if (error) console.error("bump_step_slice_facts", error);
 }
 
 export type ShopFacts = {
@@ -487,7 +527,10 @@ export async function loadGameFacts(input: {
   return [...byVariant.values()];
 }
 
-export async function loadSliceFacts(input: {
+export type { SliceDetailRow };
+export { sliceRowsToCampaignFacts, sliceRowsToShopFacts };
+
+type SliceQueryInput = {
   shopId: string;
   start: string;
   end: string;
@@ -495,12 +538,51 @@ export async function loadSliceFacts(input: {
   visitorType?: string;
   campaignId?: string;
   variantId?: string;
+  variantIds?: string[];
   country?: string;
   utmSource?: string;
   utmMedium?: string;
   utmCampaign?: string;
   pageType?: string;
-}): Promise<
+};
+
+export async function loadSliceDetailRows(input: SliceQueryInput): Promise<SliceDetailRow[]> {
+  let query = supabase
+    .from("daily_slice_facts")
+    .select(
+      "report_date, variant_id, campaign_id, impressions, game_starts, game_completes, submits, emails_captured, sms_captured, attributed_revenue, duration_counts",
+    )
+    .eq("shop_id", input.shopId)
+    .gte("report_date", input.start)
+    .lte("report_date", input.end);
+  if (input.device && input.device !== "all") query = query.eq("device", input.device);
+  if (input.visitorType && input.visitorType !== "all") query = query.eq("visitor_type", input.visitorType);
+  if (input.campaignId) query = query.eq("campaign_id", input.campaignId);
+  if (input.variantId) query = query.eq("variant_id", input.variantId);
+  if (input.variantIds?.length) query = query.in("variant_id", input.variantIds);
+  if (input.country) query = query.eq("country", input.country);
+  if (input.utmSource) query = query.eq("utm_source", input.utmSource);
+  if (input.utmMedium) query = query.eq("utm_medium", input.utmMedium);
+  if (input.utmCampaign) query = query.eq("utm_campaign", input.utmCampaign);
+  if (input.pageType) query = query.eq("page_type", input.pageType);
+  const { data, error } = await query;
+  if (error) throw new Error(error.message);
+  return (data ?? []).map((row) => ({
+    reportDate: String(row.report_date),
+    variantId: String(row.variant_id),
+    campaignId: String(row.campaign_id),
+    impressions: Number(row.impressions || 0),
+    gameStarts: Number(row.game_starts || 0),
+    gameCompletes: Number(row.game_completes || 0),
+    submits: Number(row.submits || 0),
+    emails: Number(row.emails_captured || 0),
+    sms: Number(row.sms_captured || 0),
+    attributedRevenue: Number(row.attributed_revenue || 0),
+    durationBuckets: mergeDurationBuckets(Array(16).fill(0), row.duration_counts),
+  }));
+}
+
+export async function loadSliceFacts(input: SliceQueryInput): Promise<
   Array<{
     variantId: string;
     campaignId: string;
@@ -510,27 +592,10 @@ export async function loadSliceFacts(input: {
     submits: number;
     emails: number;
     sms: number;
+    attributedRevenue: number;
+    durationBuckets: number[];
   }>
 > {
-  let query = supabase
-    .from("daily_slice_facts")
-    .select(
-      "variant_id, campaign_id, impressions, game_starts, game_completes, submits, emails_captured, sms_captured",
-    )
-    .eq("shop_id", input.shopId)
-    .gte("report_date", input.start)
-    .lte("report_date", input.end);
-  if (input.device && input.device !== "all") query = query.eq("device", input.device);
-  if (input.visitorType && input.visitorType !== "all") query = query.eq("visitor_type", input.visitorType);
-  if (input.campaignId) query = query.eq("campaign_id", input.campaignId);
-  if (input.variantId) query = query.eq("variant_id", input.variantId);
-  if (input.country) query = query.eq("country", input.country);
-  if (input.utmSource) query = query.eq("utm_source", input.utmSource);
-  if (input.utmMedium) query = query.eq("utm_medium", input.utmMedium);
-  if (input.utmCampaign) query = query.eq("utm_campaign", input.utmCampaign);
-  if (input.pageType) query = query.eq("page_type", input.pageType);
-  const { data, error } = await query;
-  if (error) throw new Error(error.message);
   const byVariant = new Map<
     string,
     {
@@ -542,27 +607,32 @@ export async function loadSliceFacts(input: {
       submits: number;
       emails: number;
       sms: number;
+      attributedRevenue: number;
+      durationBuckets: number[];
     }
   >();
-  for (const row of data ?? []) {
-    const variantId = String(row.variant_id);
-    const current = byVariant.get(variantId) ?? {
-      variantId,
-      campaignId: String(row.campaign_id),
+  for (const row of await loadSliceDetailRows(input)) {
+    const current = byVariant.get(row.variantId) ?? {
+      variantId: row.variantId,
+      campaignId: row.campaignId,
       impressions: 0,
       gameStarts: 0,
       gameCompletes: 0,
       submits: 0,
       emails: 0,
       sms: 0,
+      attributedRevenue: 0,
+      durationBuckets: Array(16).fill(0),
     };
-    current.impressions += Number(row.impressions || 0);
-    current.gameStarts += Number(row.game_starts || 0);
-    current.gameCompletes += Number(row.game_completes || 0);
-    current.submits += Number(row.submits || 0);
-    current.emails += Number(row.emails_captured || 0);
-    current.sms += Number(row.sms_captured || 0);
-    byVariant.set(variantId, current);
+    current.impressions += row.impressions;
+    current.gameStarts += row.gameStarts;
+    current.gameCompletes += row.gameCompletes;
+    current.submits += row.submits;
+    current.emails += row.emails;
+    current.sms += row.sms;
+    current.attributedRevenue += row.attributedRevenue;
+    current.durationBuckets = mergeDurationBuckets(current.durationBuckets, row.durationBuckets);
+    byVariant.set(row.variantId, current);
   }
   return [...byVariant.values()];
 }
@@ -585,16 +655,17 @@ export async function loadVariantGameIds(
 
 export async function loadVariantFunnels(
   shopId: string,
-): Promise<Array<{ id: string; campaignId: string; name: string; funnelSteps: unknown }>> {
+): Promise<Array<{ id: string; campaignId: string; name: string; primaryGameId: string | null; funnelSteps: unknown }>> {
   const { data, error } = await supabase
     .from("variants")
-    .select("id, campaign_id, name, funnel_steps")
+    .select("id, campaign_id, name, primary_game_id, funnel_steps")
     .eq("shop_id", shopId);
   if (error) throw new Error(error.message);
   return (data ?? []).map((row) => ({
     id: String(row.id),
     campaignId: String(row.campaign_id),
     name: String(row.name || ""),
+    primaryGameId: row.primary_game_id ? String(row.primary_game_id) : null,
     funnelSteps: row.funnel_steps,
   }));
 }
@@ -606,16 +677,40 @@ export async function loadStepFacts(input: {
   device: string;
   visitorType: string;
   variantId: string;
+  sliced?: boolean;
+  country?: string;
+  utmSource?: string;
+  utmMedium?: string;
+  utmCampaign?: string;
+  pageType?: string;
 }): Promise<Record<string, { views: number; advances: number }>> {
-  const { data, error } = await supabase
-    .from("daily_step_facts")
-    .select("step_id, views, advances")
-    .eq("shop_id", input.shopId)
-    .eq("variant_id", input.variantId)
-    .eq("device", input.device)
-    .eq("visitor_type", input.visitorType)
-    .gte("report_date", input.start)
-    .lte("report_date", input.end);
+  let query = input.sliced
+    ? supabase
+        .from("daily_step_slice_facts")
+        .select("step_id, views, advances")
+        .eq("shop_id", input.shopId)
+        .eq("variant_id", input.variantId)
+        .gte("report_date", input.start)
+        .lte("report_date", input.end)
+    : supabase
+        .from("daily_step_facts")
+        .select("step_id, views, advances")
+        .eq("shop_id", input.shopId)
+        .eq("variant_id", input.variantId)
+        .eq("device", input.device)
+        .eq("visitor_type", input.visitorType)
+        .gte("report_date", input.start)
+        .lte("report_date", input.end);
+  if (input.sliced) {
+    if (input.device && input.device !== "all") query = query.eq("device", input.device);
+    if (input.visitorType && input.visitorType !== "all") query = query.eq("visitor_type", input.visitorType);
+    if (input.country) query = query.eq("country", input.country);
+    if (input.utmSource) query = query.eq("utm_source", input.utmSource);
+    if (input.utmMedium) query = query.eq("utm_medium", input.utmMedium);
+    if (input.utmCampaign) query = query.eq("utm_campaign", input.utmCampaign);
+    if (input.pageType) query = query.eq("page_type", input.pageType);
+  }
+  const { data, error } = await query;
   if (error) throw new Error(error.message);
   const totals: Record<string, { views: number; advances: number }> = {};
   for (const row of data ?? []) {

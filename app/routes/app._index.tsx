@@ -8,8 +8,10 @@ import {
   loadCampaignFacts,
   loadHoldoutFacts,
   loadShopFacts,
-  loadSliceFacts,
+  loadSliceDetailRows,
   loadVariantGameIds,
+  sliceRowsToCampaignFacts,
+  sliceRowsToShopFacts,
 } from "../lib/analytics.server";
 import { listCampaigns } from "../lib/campaigns.server";
 import { embeddedRedirect } from "../lib/embedded-app.server";
@@ -41,7 +43,7 @@ import {
   sortCampaignRows,
   sparklineRates,
 } from "../lib/dashboard";
-import { needsSliceFacts, parseReportFilters, reportFilterParams, sliceQuery } from "../lib/report-filters";
+import { hasCodeSliceFilters, parseReportFilters, reportFilterParams, sliceQuery } from "../lib/report-filters";
 import { finishCsvExport } from "../lib/report-export.server";
 
 type AppLayoutData = {
@@ -65,6 +67,8 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   );
   const sort = parseCampaignSort(url.searchParams.get("sort"), url.searchParams.get("dir"));
   const filters = parseReportFilters(url.searchParams);
+  const sliced = hasCodeSliceFilters(filters);
+  const grain = sliceQuery(filters);
   const currency = shop.currency_code || "USD";
   const emptyFacts = {
     impressions: 0,
@@ -73,6 +77,17 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     emails_captured: 0,
     sms_captured: 0,
     attributed_revenue: 0,
+  };
+  const emptyHoldout = {
+    totals: {
+      holdoutSessions: 0,
+      exposedSessions: 0,
+      holdoutOrders: 0,
+      exposedOrders: 0,
+      holdoutRevenue: 0,
+      exposedRevenue: 0,
+    },
+    trend: [],
   };
 
   const [
@@ -86,18 +101,33 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     codes,
     variants,
     sliceRows,
+    previousSliceRows,
   ] = await Promise.all([
-    loadShopFacts(shop.id, range.start, range.end),
-    filters.compare ? loadShopFacts(shop.id, range.compareStart, range.compareEnd) : Promise.resolve({ current: emptyFacts, trend: [] }),
+    sliced ? Promise.resolve({ current: emptyFacts, trend: [] }) : loadShopFacts(shop.id, range.start, range.end),
+    filters.compare && !sliced
+      ? loadShopFacts(shop.id, range.compareStart, range.compareEnd)
+      : Promise.resolve({ current: emptyFacts, trend: [] }),
     getKlaviyoAccount(shop.id),
-    loadHoldoutFacts(shop.id, range.start, range.end),
-    filters.compare ? loadHoldoutFacts(shop.id, range.compareStart, range.compareEnd) : Promise.resolve({ totals: { holdoutSessions: 0, exposedSessions: 0, holdoutOrders: 0, exposedOrders: 0, holdoutRevenue: 0, exposedRevenue: 0 }, trend: [] }),
-    loadCampaignFacts(shop.id, range.start, range.end),
-    filters.compare ? loadCampaignFacts(shop.id, range.compareStart, range.compareEnd) : Promise.resolve({}),
+    sliced ? Promise.resolve(emptyHoldout) : loadHoldoutFacts(shop.id, range.start, range.end),
+    filters.compare && !sliced
+      ? loadHoldoutFacts(shop.id, range.compareStart, range.compareEnd)
+      : Promise.resolve(emptyHoldout),
+    sliced ? Promise.resolve({}) : loadCampaignFacts(shop.id, range.start, range.end),
+    filters.compare && !sliced
+      ? loadCampaignFacts(shop.id, range.compareStart, range.compareEnd)
+      : Promise.resolve({}),
     loadCampaignCodesIssued(shop.id, range.start, range.end),
     loadVariantGameIds(shop.id),
-    needsSliceFacts(filters) || filters.campaignId || filters.variantId || filters.gameId
-      ? loadSliceFacts({ shopId: shop.id, start: range.start, end: range.end, ...sliceQuery(filters) })
+    sliced
+      ? loadSliceDetailRows({ shopId: shop.id, start: range.start, end: range.end, ...grain })
+      : Promise.resolve([]),
+    sliced && filters.compare
+      ? loadSliceDetailRows({
+          shopId: shop.id,
+          start: range.compareStart,
+          end: range.compareEnd,
+          ...grain,
+        })
       : Promise.resolve([]),
   ]);
 
@@ -108,16 +138,30 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     sms_captured: 0,
     attributed_revenue: 0,
   };
+  const gameByVariant = new Map(variants.map((row) => [row.id, row.primaryGameId]));
+  const filteredSlice = sliceRows.filter(
+    (row) => !filters.gameId || gameByVariant.get(row.variantId) === filters.gameId,
+  );
+  const filteredPreviousSlice = previousSliceRows.filter(
+    (row) => !filters.gameId || gameByVariant.get(row.variantId) === filters.gameId,
+  );
+  const sliceShop = sliceRowsToShopFacts(filteredSlice);
+  const previousSliceShop = sliceRowsToShopFacts(filteredPreviousSlice);
+  const sliceCampaignFacts = sliced ? sliceRowsToCampaignFacts(filteredSlice) : campaignFacts;
+  const slicePreviousCampaignFacts = sliced
+    ? sliceRowsToCampaignFacts(filteredPreviousSlice)
+    : previousCampaignFacts;
+
   let campaignRows = sortCampaignRows(
     buildCampaignRows(
       campaigns.map((campaign) => ({
         id: campaign.id,
         name: campaign.name,
         status: campaign.status,
-        current: campaignFacts[campaign.id] ?? campaignEmpty,
-        previous: previousCampaignFacts[campaign.id] ?? campaignEmpty,
+        current: sliceCampaignFacts[campaign.id] ?? campaignEmpty,
+        previous: slicePreviousCampaignFacts[campaign.id] ?? campaignEmpty,
         codesIssued: codes[campaign.id] ?? 0,
-        attributedRevenue: campaignFacts[campaign.id]?.attributed_revenue ?? 0,
+        attributedRevenue: (sliceCampaignFacts[campaign.id] ?? campaignEmpty).attributed_revenue,
       })),
     ),
     sort.key,
@@ -140,25 +184,9 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     if (exported) return exported;
   }
 
-  const gameByVariant = new Map(variants.map((row) => [row.id, row.primaryGameId]));
-  let current = facts.current;
-  if (needsSliceFacts(filters) || filters.campaignId || filters.variantId || filters.gameId) {
-    current = sliceRows
-      .filter((row) => !filters.gameId || gameByVariant.get(row.variantId) === filters.gameId)
-      .reduce(
-        (acc, row) => ({
-          impressions: acc.impressions + row.impressions,
-          unique_visitors: acc.unique_visitors,
-          submits: acc.submits + row.submits,
-          emails_captured: acc.emails_captured + row.emails,
-          sms_captured: acc.sms_captured + row.sms,
-          attributed_revenue: acc.attributed_revenue,
-        }),
-        { ...emptyFacts },
-      );
-  }
-
-  const days = fillShopTrend(facts.trend, range.start, range.end);
+  const current = sliced ? sliceShop.current : facts.current;
+  const previousCurrent = sliced ? previousSliceShop.current : previousFacts.current;
+  const days = fillShopTrend(sliced ? sliceShop.trend : facts.trend, range.start, range.end);
   const incremental = incrementalFromHoldout(holdout.totals);
   const previousIncremental = incrementalFromHoldout(previousHoldout.totals);
 
@@ -172,24 +200,25 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     currency,
     klaviyoConnected: Boolean(klaviyo?.connected && klaviyo.listId),
     sort,
+    showHoldout: !sliced,
     tiles: {
       emails: current.emails_captured,
-      emailsDelta: filters.compare ? periodDelta(current.emails_captured, previousFacts.current.emails_captured) : null,
+      emailsDelta: filters.compare ? periodDelta(current.emails_captured, previousCurrent.emails_captured) : null,
       emailsSpark: days.map((d) => d.emails_captured),
       sms: current.sms_captured,
-      smsDelta: filters.compare ? periodDelta(current.sms_captured, previousFacts.current.sms_captured) : null,
+      smsDelta: filters.compare ? periodDelta(current.sms_captured, previousCurrent.sms_captured) : null,
       smsSpark: days.map((d) => d.sms_captured),
       submitRate: conversionRate(current.submits, current.impressions),
       submitDelta: filters.compare
         ? periodDelta(
             conversionRate(current.submits, current.impressions),
-            conversionRate(previousFacts.current.submits, previousFacts.current.impressions),
+            conversionRate(previousCurrent.submits, previousCurrent.impressions),
           )
         : null,
       submitSpark: sparklineRates(days),
       attributed: current.attributed_revenue,
       attributedDelta: filters.compare
-        ? periodDelta(current.attributed_revenue, previousFacts.current.attributed_revenue)
+        ? periodDelta(current.attributed_revenue, previousCurrent.attributed_revenue)
         : null,
       attributedSpark: days.map((d) => d.attributed_revenue),
       incrementalDelta: filters.compare
@@ -207,7 +236,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
 export default function Dashboard() {
   const data = useLoaderData<typeof loader>();
   const layout = useRouteLoaderData("routes/app") as AppLayoutData | undefined;
-  const { range, tiles, incremental, days, campaignRows, sort, currency, shop, klaviyoConnected, filters, campaigns, variants, gameOptions, queued } =
+  const { range, tiles, incremental, days, campaignRows, sort, currency, shop, klaviyoConnected, filters, campaigns, variants, gameOptions, queued, showHoldout } =
     data;
 
   const query: Record<string, string> = {
@@ -253,6 +282,7 @@ export default function Dashboard() {
           games={gameOptions}
           hiddenFields={{ sort: sort.key, dir: sort.dir }}
           queued={queued}
+          showCompare
         />
 
         <s-grid gridTemplateColumns="repeat(4, 1fr)" gap="base">
@@ -282,12 +312,14 @@ export default function Dashboard() {
           />
         </s-grid>
 
-        <IncrementalTile
-          result={incremental}
-          sparkline={tiles.incrementalSpark}
-          currency={currency}
-          delta={formatSignedPercent(tiles.incrementalDelta)}
-        />
+        {showHoldout ? (
+          <IncrementalTile
+            result={incremental}
+            sparkline={tiles.incrementalSpark}
+            currency={currency}
+            delta={formatSignedPercent(tiles.incrementalDelta)}
+          />
+        ) : null}
 
         <CapturesChart days={days} />
 

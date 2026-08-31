@@ -15,7 +15,7 @@ import {
   parseFunnelSteps,
   type FunnelHop,
 } from "../lib/funnel";
-import { needsSliceFacts, parseReportFilters, reportFilterParams, sliceQuery } from "../lib/report-filters";
+import { needsSliceFacts, parseReportFilters, reportFilterParams, sliceQuery, variantsMatchingFilters, hasDimensionFilters } from "../lib/report-filters";
 import { finishCsvExport } from "../lib/report-export.server";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
@@ -43,8 +43,10 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     }),
   ]);
 
-  const visibleVariants = variants.filter((row) => !filters.campaignId || row.campaignId === filters.campaignId);
-  const withImpressions = gameFacts.find((row) => row.impressions > 0);
+  const visibleVariants = variantsMatchingFilters(variants, filters);
+  const withImpressions = gameFacts.find(
+    (row) => row.impressions > 0 && visibleVariants.some((variant) => variant.id === row.variantId),
+  );
   const variantId =
     (requestedVariant && visibleVariants.some((row) => row.id === requestedVariant)
       ? requestedVariant
@@ -64,6 +66,12 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
         device: filters.device,
         visitorType: filters.visitorType,
         variantId,
+        sliced: hasDimensionFilters(filters),
+        country: grain.country,
+        utmSource: grain.utmSource,
+        utmMedium: grain.utmMedium,
+        utmCampaign: grain.utmCampaign,
+        pageType: grain.pageType,
       })
     : {};
 
@@ -96,6 +104,9 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     filters,
     campaigns: campaigns.map((c) => ({ id: c.id, name: c.name })),
     variants: visibleVariants.map((v) => ({ id: v.id, name: v.name, campaignId: v.campaignId })),
+    gameOptions: [
+      ...new Set(variants.map((row) => row.primaryGameId).filter((id): id is string => Boolean(id))),
+    ],
     hops,
     queued: url.searchParams.get("queued") === "1",
     drop: drop
@@ -146,7 +157,7 @@ export default function FunnelReport() {
           filters={data.filters}
           campaigns={data.campaigns}
           variants={data.variants}
-          games={[]}
+          games={data.gameOptions}
           queued={data.queued}
         />
         <s-link href={`?${csv.toString()}`}>Export CSV</s-link>

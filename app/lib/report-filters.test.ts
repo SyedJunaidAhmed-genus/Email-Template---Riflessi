@@ -113,6 +113,14 @@ test("dashboard and every report expose the SPEC 15.8 filter set", () => {
   const ltv = readFileSync(new URL("../routes/app.reports.ltv.tsx", import.meta.url), "utf8");
   assert.match(ltv, /sliceQuery/);
   assert.match(ltv, /mergeLtvFacts/);
+  const funnel = readFileSync(new URL("../routes/app.reports.funnel.tsx", import.meta.url), "utf8");
+  assert.match(funnel, /variantsMatchingFilters/);
+  assert.match(funnel, /hasDimensionFilters/);
+  const games = readFileSync(new URL("../routes/app.reports.games.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(games, /moneyFacts/);
+  const dashboard = readFileSync(new URL("../routes/app._index.tsx", import.meta.url), "utf8");
+  assert.match(dashboard, /hasCodeSliceFilters/);
+  assert.match(dashboard, /sliceRowsToShopFacts/);
   const bar = readFileSync(new URL("../components/report-filters.tsx", import.meta.url), "utf8");
   for (const label of [
     "Date range",

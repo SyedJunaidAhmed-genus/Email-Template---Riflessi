@@ -20,11 +20,16 @@ export type TrafficVariantPayload = {
 export type CampaignsEligibility = {
   enabled: boolean;
   timezone: string;
+  shopTimezone: string;
   appVersion: string;
+  country?: string;
+  currency: string;
   campaigns: Array<{
     id: string;
     name: string;
     holdoutPercent: number;
+    frequency: { reshowAfterCloseDays: number };
+    triggers: CampaignRecord["config"]["trigger"][];
     config: CampaignRecord["config"];
     variants: TrafficVariantPayload[];
   }>;
@@ -54,15 +59,22 @@ function mapCampaigns(rows: CampaignRecord[]) {
       id: campaign.id,
       name: campaign.name,
       holdoutPercent,
+      frequency: { reshowAfterCloseDays: Number(campaign.config.frequencyDays || 7) },
+      triggers: [campaign.config.trigger],
       config: campaign.config,
       variants: [{ id: campaign.id, weight: 100 }],
     };
   });
 }
 
-export async function getCampaignsEligibility(shop: ShopRecord): Promise<CampaignsEligibility> {
+export async function getCampaignsEligibility(
+  shop: ShopRecord,
+  extras: { country?: string } = {},
+): Promise<CampaignsEligibility> {
   const cached = campaignsPayloadCache.get(shop.id) as CampaignsEligibility | undefined;
-  if (cached) return cached;
+  if (cached) {
+    return extras.country ? { ...cached, country: extras.country } : cached;
+  }
 
   const { globalDisabled, pinnedAppVersion } = await readKillSwitch();
   const gate: DeliveryDecision = resolveDelivery({
@@ -79,6 +91,8 @@ export async function getCampaignsEligibility(shop: ShopRecord): Promise<Campaig
   const payload: CampaignsEligibility = {
     enabled: gate.enabled,
     timezone: shop.iana_timezone,
+    shopTimezone: shop.iana_timezone,
+    currency: shop.currency_code || "USD",
     appVersion: resolveAppVersion({
       shopPin: shop.pinned_app_version,
       globalPin: pinnedAppVersion,
@@ -86,7 +100,8 @@ export async function getCampaignsEligibility(shop: ShopRecord): Promise<Campaig
     }),
     campaigns,
   };
-  campaignsPayloadCache.set(shop.id, payload);
+  if (extras.country) payload.country = extras.country;
+  campaignsPayloadCache.set(shop.id, { ...payload, country: undefined });
   return payload;
 }
 

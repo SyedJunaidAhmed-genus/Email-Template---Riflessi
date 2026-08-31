@@ -70,10 +70,11 @@ async function start(): Promise<void> {
     const data = (await res.json()) as {
       enabled?: boolean;
       timezone?: string;
+      shopTimezone?: string;
       campaigns?: Array<LegacyCampaign & { holdoutPercent?: number }>;
     };
     if (data.enabled !== true) return;
-    if (data.timezone) shopTz = data.timezone;
+    if (data.shopTimezone || data.timezone) shopTz = data.shopTimezone || data.timezone || shopTz;
     const campaign = data.campaigns?.[0];
     if (!campaign) return;
     const state = loadVisitor();
@@ -176,7 +177,12 @@ function bindCapture(root: HTMLElement, campaign: LegacyCampaign, variantId: str
       }),
     })
       .then((res) =>
-        res.json().then((json: { error?: string; successMessage?: string; discountCode?: string }) => {
+        res.json().then((json: {
+          error?: string;
+          successMessage?: string;
+          discountCode?: string;
+          reward?: { code?: string | null };
+        }) => {
           if (!res.ok) throw new Error(json.error || "Could not subscribe");
           return json;
         }),
@@ -189,7 +195,8 @@ function bindCapture(root: HTMLElement, campaign: LegacyCampaign, variantId: str
           { lastPopupAt: now, subscribed: true },
         );
         const ok = document.createElement("p");
-        ok.textContent = (json.successMessage || "You are in.") + (json.discountCode ? " Code: " + json.discountCode : "");
+        const code = json.discountCode || json.reward?.code;
+        ok.textContent = (json.successMessage || "You are in.") + (code ? " Code: " + code : "");
         form.replaceWith(ok);
       })
       .catch((error: Error) => {

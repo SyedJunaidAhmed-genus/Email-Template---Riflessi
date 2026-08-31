@@ -7,6 +7,7 @@ import {
   proxyRateLimiter,
   visitorKey,
 } from "../lib/rate-limit";
+import { requestCountry } from "../lib/proxy-contract";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   if (request.method === "OPTIONS") {
@@ -24,6 +25,6 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   if (!allowed) {
     return new Response(null, { status: 429, headers: jsonHeaders });
   }
-  const payload = await getCampaignsEligibility(shop);
+  const payload = await getCampaignsEligibility(shop, { country: requestCountry(request) });
   return Response.json(payload, { headers: jsonHeaders });
 };

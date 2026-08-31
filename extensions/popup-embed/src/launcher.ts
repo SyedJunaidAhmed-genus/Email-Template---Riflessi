@@ -54,6 +54,7 @@ async function run(shop: string, proxy: string, w: Window & WindowGlobals): Prom
     const data = (await res.json()) as {
       enabled?: boolean;
       timezone?: string;
+      shopTimezone?: string;
       appVersion?: string;
       campaigns?: Array<{
         id?: string;
@@ -62,7 +63,8 @@ async function run(shop: string, proxy: string, w: Window & WindowGlobals): Prom
       }>;
     };
     if (!eligibilityAllowsLaunch(data)) return;
-    if (data.timezone) w.__EMAIL_POPUP_TZ__ = data.timezone;
+    const tz = data.shopTimezone || data.timezone;
+    if (tz) w.__EMAIL_POPUP_TZ__ = tz;
     const campaign = data.campaigns?.[0];
     const campaignId = campaign?.id;
     if (!campaignId) return;
@@ -75,7 +77,7 @@ async function run(shop: string, proxy: string, w: Window & WindowGlobals): Prom
       holdoutPercent: campaign.holdoutPercent ?? campaign.config?.holdoutPercent,
       existing: holdoutFromState(state, campaignId),
       row: state.campaigns[campaignId],
-      day: calendarDay(Date.now(), data.timezone || w.__EMAIL_POPUP_TZ__ || "UTC"),
+      day: calendarDay(Date.now(), tz || w.__EMAIL_POPUP_TZ__ || "UTC"),
     });
     patchCampaign(campaignId, decided.patch);
     if (decided.event) {

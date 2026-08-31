@@ -12,11 +12,20 @@ import {
   shopKey,
   visitorKey,
 } from "../lib/rate-limit";
+import {
+  captureReward,
+  contentLengthTooLarge,
+  readSmsConsent,
+  smsConsentWithoutCheckbox,
+} from "../lib/proxy-contract";
 
 export const action = async ({ request }: ActionFunctionArgs) => {
   const { shop, shopDomain } = await authenticateStorefrontProxy(request);
   if (!shop.billing_plan_name) {
     return Response.json({ error: "Inactive" }, { status: 402, headers: jsonHeaders });
+  }
+  if (contentLengthTooLarge(request)) {
+    return Response.json({ error: "Try again" }, { status: 413, headers: jsonHeaders });
   }
 
   let body: Record<string, unknown> = {};
@@ -44,11 +53,22 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     return Response.json({ error: "Try again" }, { status: 429, headers: jsonHeaders });
   }
 
+  if (smsConsentWithoutCheckbox(body)) {
+    return Response.json({ error: "SMS consent requires the checkbox" }, { status: 400, headers: jsonHeaders });
+  }
+
   const campaignId = String(body.campaignId || "");
   const campaign = campaignId ? await getCampaign(shop.id, campaignId) : null;
   if (!campaign || campaign.status !== "published") {
     return Response.json({ error: "Campaign not found" }, { status: 404, headers: jsonHeaders });
   }
+
+  const variantId = typeof body.variantId === "string" ? body.variantId : "";
+  if (variantId && variantId !== campaign.id) {
+    return Response.json({ error: "Campaign not found" }, { status: 404, headers: jsonHeaders });
+  }
+
+  const sms = readSmsConsent(body);
 
   try {
     const klaviyoConnected = await isKlaviyoConnected(shop.id);
@@ -60,7 +80,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       email: typeof body.email === "string" ? body.email : null,
       phone: typeof body.phone === "string" ? body.phone : null,
       emailConsent: body.emailConsent !== false,
-      smsConsent: Boolean(body.smsConsent),
+      smsConsent: sms.claimed && sms.checkboxChecked,
       pageUrl: typeof body.pageUrl === "string" ? body.pageUrl : null,
       referrer: typeof body.referrer === "string" ? body.referrer : null,
       userAgent: request.headers.get("user-agent"),
@@ -83,6 +103,11 @@ export const action = async ({ request }: ActionFunctionArgs) => {
         created: result.created,
         discountCode: campaign.config.discountCode || null,
         successMessage: campaign.config.successMessage,
+        reward: captureReward({
+          shopDomain,
+          code: campaign.config.discountCode || null,
+        }),
+        nextStepId: null,
       },
       { headers: jsonHeaders },
     );

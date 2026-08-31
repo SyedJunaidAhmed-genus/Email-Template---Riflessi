@@ -1,0 +1,85 @@
+/** Pure helpers for Section 7 proxy contracts. */
+
+export const PROXY_BODY_MAX_BYTES = 32 * 1024;
+
+export const TRACK_EVENTS = new Set([
+  "impression",
+  "unique",
+  "open",
+  "step_view",
+  "step_advance",
+  "game_start",
+  "game_complete",
+  "answer",
+  "close",
+  "holdout_session",
+  "exposed_session",
+]);
+
+export function contentLengthTooLarge(request: Request, maxBytes = PROXY_BODY_MAX_BYTES): boolean {
+  const raw = request.headers.get("content-length");
+  if (!raw) return false;
+  const n = Number(raw);
+  return Number.isFinite(n) && n > maxBytes;
+}
+
+export function requestCountry(request: Request): string | undefined {
+  const cf = request.headers.get("cf-ipcountry")?.trim();
+  if (cf && cf !== "XX" && cf !== "T1") return cf.toUpperCase();
+  const shopify = request.headers.get("x-shopify-client-country")?.trim();
+  if (shopify) return shopify.toUpperCase();
+  return undefined;
+}
+
+export function isKnownTrackEvent(event: string): boolean {
+  return TRACK_EVENTS.has(event);
+}
+
+export function readSmsConsent(body: Record<string, unknown>): {
+  claimed: boolean;
+  checkboxChecked: boolean;
+} {
+  const nested =
+    body.consent && typeof body.consent === "object"
+      ? (body.consent as Record<string, unknown>)
+      : {};
+  return {
+    claimed: Boolean(body.smsConsent ?? nested.sms),
+    checkboxChecked: Boolean(body.smsCheckboxChecked ?? nested.smsCheckboxChecked),
+  };
+}
+
+export function smsConsentWithoutCheckbox(body: Record<string, unknown>): boolean {
+  const { claimed, checkboxChecked } = readSmsConsent(body);
+  return claimed && !checkboxChecked;
+}
+
+export function captureReward(input: {
+  shopDomain: string;
+  code: string | null;
+}): {
+  kind: "code";
+  value: null;
+  code: string | null;
+  expiresAt: null;
+  applyUrl: string | null;
+} {
+  const code = input.code?.trim() || null;
+  return {
+    kind: "code",
+    value: null,
+    code,
+    expiresAt: null,
+    applyUrl: code ? `https://${input.shopDomain}/discount/${encodeURIComponent(code)}` : null,
+  };
+}
+
+export function shopTimezoneFromPayload(data: {
+  shopTimezone?: string;
+  timezone?: string;
+}): string | undefined {
+  const shopTz = data.shopTimezone?.trim();
+  if (shopTz) return shopTz;
+  const tz = data.timezone?.trim();
+  return tz || undefined;
+}

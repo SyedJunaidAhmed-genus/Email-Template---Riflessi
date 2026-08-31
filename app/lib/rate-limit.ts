@@ -11,6 +11,9 @@ export const CAPTURE_SHOP = { max: 300, windowMs: MINUTE_MS } as const;
 export const TRACK_VISITOR = { max: 60, windowMs: MINUTE_MS } as const;
 /** Campaigns GET: same visitor minute cap as track (task 0.12, all proxy routes). */
 export const CAMPAIGNS_VISITOR = { max: 60, windowMs: MINUTE_MS } as const;
+/** Error reports: 3 per visitor per day. */
+export const DAY_MS = 24 * HOUR_MS;
+export const ERROR_VISITOR = { max: 3, windowMs: DAY_MS } as const;
 
 export class MemoryRateLimiter {
   private hits = new Map<string, number[]>();

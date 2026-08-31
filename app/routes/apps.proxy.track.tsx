@@ -9,6 +9,7 @@ import {
   proxyRateLimiter,
   visitorKey,
 } from "../lib/rate-limit";
+import { contentLengthTooLarge, isKnownTrackEvent } from "../lib/proxy-contract";
 
 type TrackItem = {
   campaignId?: unknown;
@@ -19,6 +20,9 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   try {
     const { shop } = await authenticateStorefrontProxy(request);
     if (!shop.billing_plan_name) {
+      return Response.json({ ok: true }, { headers: jsonHeaders });
+    }
+    if (contentLengthTooLarge(request)) {
       return Response.json({ ok: true }, { headers: jsonHeaders });
     }
 
@@ -48,7 +52,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     for (const item of items) {
       const campaignId = String(item?.campaignId || "");
       const event = String(item?.event || "");
-      if (!campaignId || !event) continue;
+      if (!campaignId || !event || !isKnownTrackEvent(event)) continue;
       const campaign = await getCampaign(shop.id, campaignId);
       if (!campaign) continue;
       if (event === "holdout_session" || event === "exposed_session") {

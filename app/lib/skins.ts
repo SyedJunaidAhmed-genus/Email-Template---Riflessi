@@ -146,22 +146,23 @@ function mapNodes(node: ElementNode, visit: (node: ElementNode) => ElementNode):
 }
 
 function applyCopy(root: ElementNode, copy: CopySet, stepType: string): ElementNode {
+  const restyle = stepType === "capture_email" || stepType === "reward";
   let headingDone = false;
   let textDone = false;
   let submitDone = false;
   let dismissDone = false;
   return mapNodes(root, (node) => {
-    if (node.type === "heading1" && !headingDone) {
+    if (restyle && node.type === "heading1" && !headingDone) {
       headingDone = true;
       const content = stepType === "reward" ? copy.rewardHeadline : copy.headline;
       return { ...node, props: { ...node.props, content } };
     }
-    if (node.type === "text" && !textDone) {
+    if (restyle && node.type === "text" && !textDone) {
       textDone = true;
       const content = stepType === "reward" ? copy.rewardBody : copy.body;
       return { ...node, props: { ...node.props, content } };
     }
-    if (node.type === "submit_button" && !submitDone) {
+    if (restyle && node.type === "submit_button" && !submitDone) {
       submitDone = true;
       return { ...node, props: { ...node.props, label: copy.submit } };
     }
@@ -200,14 +201,37 @@ function applyLayout(doc: PopupDocument, skin: Skin): PopupDocument {
       ? { color: "rgba(20,18,16,0.55)", blur: 0 }
       : doc.settings.overlay;
   const hero = skin.assets.hero;
+  const zero = { value: 0, unit: "px" as const };
   const shell =
     skin.layout === "full_bleed" && hero
       ? {
           ...doc.shell,
           style: {
             ...doc.shell.style,
+            position: "relative" as const,
+            size: {
+              ...doc.shell.style.size,
+              width: { value: 100, unit: "%" as const },
+              height: { value: 100, unit: "%" as const },
+            },
             background: { kind: "image" as const, assetId: hero, fit: "cover" as const, posX: 50, posY: 50 },
           },
+          children: [
+            {
+              id: `${doc.id}_scrim`,
+              type: "container" as const,
+              props: {},
+              style: {
+                position: "absolute" as const,
+                inset: { top: zero, right: zero, bottom: zero, left: zero },
+                customCss: `background:${overlay.color};pointer-events:none;z-index:0`,
+              },
+            },
+            ...(doc.shell.children ?? []).map((child) => ({
+              ...child,
+              style: { ...child.style, position: "relative" as const, customCss: "z-index:1" },
+            })),
+          ],
         }
       : doc.shell;
   const maxW = { value: 360, unit: "px" as const };

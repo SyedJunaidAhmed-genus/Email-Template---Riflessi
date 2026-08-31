@@ -62,6 +62,13 @@ export function tokenVar(token: string): string {
   return `var(--ep-color-${token})`;
 }
 
+function cssImageUrl(assetId: string): string | null {
+  const href = assetId.trim();
+  if (!/^(https?:\/\/|data:image\/)/i.test(href)) return null;
+  if (/[)\s]/.test(href) && !href.startsWith("data:")) return null;
+  return `url("${href.replace(/\\/g, "").replace(/"/g, "")}")`;
+}
+
 export function themeCustomProperties(theme: ThemeTokens): string {
   const lines: string[] = [];
   for (const [name, value] of Object.entries(theme.colors)) {
@@ -167,6 +174,14 @@ export function styleBlockToCss(
         .map((stop) => `${tokenVar(stop.token)} ${stop.at}%`)
         .join(",");
       out.push(`background-image:linear-gradient(${background.angle}deg, ${stops})`);
+    } else if (background.kind === "image") {
+      const url = cssImageUrl(background.assetId);
+      if (url) {
+        out.push(`background-image:${url}`);
+        out.push(`background-size:${background.fit}`);
+        out.push(`background-position:${background.posX}% ${background.posY}%`);
+        out.push("background-repeat:no-repeat");
+      }
     } else if (background.kind === "none") {
       out.push("background:none");
     }

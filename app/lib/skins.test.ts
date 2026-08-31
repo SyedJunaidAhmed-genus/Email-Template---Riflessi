@@ -40,8 +40,22 @@ test("strip is a bottom banner and nocturne is fullscreen behind a scrim", () =>
   assert.equal(strip.settings.layout, "banner_bottom");
   assert.equal(night.settings.layout, "fullscreen");
   assert.equal(studio.settings.layout, "modal");
+  const nightBg = night.shell.style.background;
+  assert.equal(nightBg && "kind" in nightBg ? nightBg.kind : "", "image");
+  assert.equal(night.shell.children?.some((child) => child.id === "doc_scrim"), true);
   assert.equal(night.shell.style.background && "kind" in night.shell.style.background
     ? night.shell.style.background.kind
     : "", "image");
   assert.match(JSON.stringify(studio.steps[0]?.content.style.size), /360/);
+});
+
+test("skin copy restyles email and reward, not the SMS step", () => {
+  const doc = skinnedDocument("email_sms", "studio", "doc", "Popup");
+  const email = JSON.stringify(doc.steps.find((step) => step.type === "capture_email"));
+  const phone = JSON.stringify(doc.steps.find((step) => step.type === "capture_phone"));
+  assert.match(email, /Get 10% off your first order/);
+  assert.match(email, /Unlock my discount/);
+  assert.match(phone, /Want it by text too\?/);
+  assert.match(phone, /Text me the code/);
+  assert.equal(phone.includes("Unlock my discount"), false);
 });

@@ -262,6 +262,64 @@ test("customCss is sanitized before it is applied", () => {
   assert.match(allowed, /letter-spacing: 2px/);
 });
 
+test("image backgrounds paint url, size, and position", () => {
+  const css = styleBlockToCss(
+    {
+      background: {
+        kind: "image",
+        assetId: "https://images.unsplash.com/photo-1",
+        fit: "cover",
+        posX: 50,
+        posY: 50,
+      },
+    },
+    "desktop",
+  );
+  assert.match(css, /background-image:url\("https:\/\/images\.unsplash\.com\/photo-1"\)/);
+  assert.match(css, /background-size:cover/);
+  assert.match(css, /background-position:50% 50%/);
+});
+
+test("shell image backgrounds reach the painted node", () => {
+  const document = page();
+  const doc = emailDocument({
+    settings: {
+      ...emailDocument().settings,
+      layout: "fullscreen",
+    },
+    shell: {
+      id: "shell",
+      type: "container",
+      props: {},
+      style: {
+        background: {
+          kind: "image",
+          assetId: "https://images.unsplash.com/photo-hero",
+          fit: "cover",
+          posX: 50,
+          posY: 50,
+        },
+      },
+      children: [
+        {
+          id: "scrim",
+          type: "container",
+          props: {},
+          style: { customCss: "background:rgba(20,18,16,0.55)" },
+        },
+        { id: "ph", type: "placeholder", props: {}, style: {} },
+      ],
+    },
+  });
+  const result = renderPopup(doc, { document });
+  assert.ok(result);
+  const shell = result.root.querySelector("[data-ep-id='shell']");
+  assert.match(shell?.getAttribute("style") ?? "", /background-image:url\("https:\/\/images\.unsplash\.com\/photo-hero"\)/);
+  const scrim = result.root.querySelector("[data-ep-id='scrim']");
+  assert.match(scrim?.getAttribute("style") ?? "", /rgba\(20,18,16,0\.55\)/);
+  result.destroy();
+});
+
 test("eager-loads the first image and lazy-loads the rest", () => {
   const document = page();
   const doc = emailDocument();

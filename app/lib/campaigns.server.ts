@@ -1,5 +1,6 @@
 import supabase from "../db.server";
 import { bustCampaignsCache } from "./delivery";
+import { campaignUpdateFields, type CampaignPatch } from "./campaign-patch";
 import {
   DEFAULT_CAMPAIGN_CONFIG,
   type CampaignConfig,
@@ -7,7 +8,7 @@ import {
   type CampaignStatus,
   type TemplateRecord,
 } from "./types";
-import { campaignTriggers, type Trigger } from "./triggers";
+import { campaignTriggers } from "./triggers";
 
 function mergeConfig(raw: unknown): CampaignConfig {
   const value = (raw && typeof raw === "object" ? raw : {}) as Partial<CampaignConfig>;
@@ -135,22 +136,9 @@ export async function createCampaign(input: {
 export async function updateCampaign(
   shopId: string,
   campaignId: string,
-  patch: {
-    name?: string;
-    config?: CampaignConfig;
-    status?: CampaignStatus;
-    triggers?: Trigger[];
-  },
+  patch: CampaignPatch,
 ): Promise<CampaignRecord> {
-  const next: Record<string, unknown> = {};
-  if (patch.name) next.name = patch.name;
-  if (patch.config) next.config = patch.config;
-  if (patch.triggers) next.triggers = patch.triggers;
-  if (patch.status) {
-    next.status = patch.status;
-    if (patch.status === "published") next.published_at = new Date().toISOString();
-    if (patch.status === "paused") next.paused_at = new Date().toISOString();
-  }
+  const next = campaignUpdateFields(patch);
 
   const { data, error } = await supabase
     .from("campaigns")

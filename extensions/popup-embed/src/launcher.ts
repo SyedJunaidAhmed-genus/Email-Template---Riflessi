@@ -59,6 +59,7 @@ async function run(shop: string, proxy: string, w: Window & WindowGlobals): Prom
       campaigns?: Array<{
         id?: string;
         holdoutPercent?: number;
+        frequency?: { reshowAfterCloseDays?: number };
         config?: { holdoutPercent?: number; frequencyDays?: number };
       }>;
     };
@@ -69,7 +70,9 @@ async function run(shop: string, proxy: string, w: Window & WindowGlobals): Prom
     const campaignId = campaign?.id;
     if (!campaignId) return;
     const state = loadVisitor();
-    const frequencyDays = Number(campaign.config?.frequencyDays || 7);
+    const frequencyDays = Number(
+      campaign.frequency?.reshowAfterCloseDays || campaign.config?.frequencyDays || 7,
+    );
     if (campaignWasSeen(state, campaignId, frequencyDays, Date.now())) return;
     const decided = decideHoldout({
       vid: state.vid,

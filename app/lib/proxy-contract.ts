@@ -83,3 +83,9 @@ export function shopTimezoneFromPayload(data: {
   const tz = data.timezone?.trim();
   return tz || undefined;
 }
+
+/** Capture-only fields must not appear on GET /campaigns. */
+export function storefrontCampaignConfig<T extends Record<string, unknown>>(config: T): Omit<T, "discountCode" | "successMessage"> {
+  const { discountCode: _code, successMessage: _msg, ...rest } = config;
+  return rest;
+}

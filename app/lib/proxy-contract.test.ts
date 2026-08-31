@@ -9,6 +9,7 @@ import {
   requestCountry,
   shopTimezoneFromPayload,
   smsConsentWithoutCheckbox,
+  storefrontCampaignConfig,
 } from "./proxy-contract.ts";
 
 test("content-length over 32 KB is rejected", () => {
@@ -62,4 +63,17 @@ test("country is read from Cloudflare then Shopify headers", () => {
   assert.equal(requestCountry(cf), "US");
   const shopify = new Request("https://x", { headers: { "x-shopify-client-country": "CA" } });
   assert.equal(requestCountry(shopify), "CA");
+});
+
+test("storefront campaign config omits the discount code and success copy", () => {
+  const stripped = storefrontCampaignConfig({
+    headline: "Hi",
+    discountCode: "SECRET",
+    successMessage: "You are in",
+    frequencyDays: 7,
+  });
+  assert.equal("discountCode" in stripped, false);
+  assert.equal("successMessage" in stripped, false);
+  assert.equal(stripped.headline, "Hi");
+  assert.equal(stripped.frequencyDays, 7);
 });

@@ -109,7 +109,7 @@ async function start(): Promise<void> {
 
 function arm(campaign: LegacyCampaign, variantId: string): void {
   const config = campaign.config || {};
-  if (campaignWasSeen(loadVisitor(), campaign.id, Number(config.frequencyDays || 7), Date.now())) {
+  if (campaignWasSeen(loadVisitor(), campaign.id, Number(campaign.frequency?.reshowAfterCloseDays || config.frequencyDays || 7), Date.now())) {
     return;
   }
   const trigger = config.trigger || { type: "delay", delayMs: 4000 };

@@ -11,6 +11,7 @@ import {
   type DeliveryDecision,
 } from "./delivery";
 import type { CampaignRecord, ShopRecord } from "./types";
+import { storefrontCampaignConfig } from "./proxy-contract";
 
 export type TrafficVariantPayload = {
   id: string;
@@ -30,7 +31,7 @@ export type CampaignsEligibility = {
     holdoutPercent: number;
     frequency: { reshowAfterCloseDays: number };
     triggers: CampaignRecord["config"]["trigger"][];
-    config: CampaignRecord["config"];
+    config: Omit<CampaignRecord["config"], "discountCode" | "successMessage">;
     variants: TrafficVariantPayload[];
   }>;
 };
@@ -61,7 +62,7 @@ function mapCampaigns(rows: CampaignRecord[]) {
       holdoutPercent,
       frequency: { reshowAfterCloseDays: Number(campaign.config.frequencyDays || 7) },
       triggers: [campaign.config.trigger],
-      config: campaign.config,
+      config: storefrontCampaignConfig({ ...campaign.config }),
       variants: [{ id: campaign.id, weight: 100 }],
     };
   });

@@ -130,7 +130,7 @@ export function largestDrop(hops: FunnelHop[]): FunnelHop | null {
   let best: FunnelHop | null = null;
   for (const hopRow of hops) {
     if (hopRow.dropOff == null || hopRow.dropOff <= 0) continue;
-    if (!best || hopRow.dropOff > best.dropOff) best = hopRow;
+    if (!best || (hopRow.dropOff ?? 0) > (best.dropOff ?? 0)) best = hopRow;
   }
   return best;
 }

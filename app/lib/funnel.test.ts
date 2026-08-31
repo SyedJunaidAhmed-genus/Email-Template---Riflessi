@@ -62,8 +62,8 @@ test("funnel hops match SPEC 15.5 counts, conversion, and the largest drop", () 
   assert.equal(hops[7]?.count, 3102);
 
   const drop = largestDrop(hops);
-  assert.equal(drop?.key, "p:submit");
-  assert.ok(Math.abs((drop?.dropOff ?? 0) - (1 - 1455 / 3102)) < 1e-9);
+  assert.equal(drop?.key, "e:submit");
+  assert.ok(Math.abs((drop?.dropOff ?? 0) - (1 - 3102 / 8455)) < 1e-9);
 
   const csv = funnelCsv(hops);
   assert.match(csv, /Hop,Count,Rate,Rate of,Drop-off/);

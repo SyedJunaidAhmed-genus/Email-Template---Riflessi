@@ -16,7 +16,8 @@
     "graphql-codegen": "graphql-codegen",
     "vite": "vite",
     "typecheck": "react-router typegen && tsc --noEmit",
-    "test:schema": "node --experimental-strip-types --no-warnings=ExperimentalWarning --test packages/schema/src/index.test.ts"
+    "test:schema": "node --experimental-strip-types --no-warnings=ExperimentalWarning --test packages/schema/src/index.test.ts",
+    "test:renderer": "node --experimental-strip-types --no-warnings=ExperimentalWarning --test packages/renderer/src/index.test.ts"
   },
   "type": "module",
   "engines": {

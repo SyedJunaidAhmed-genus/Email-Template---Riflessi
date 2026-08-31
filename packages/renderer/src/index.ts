@@ -1,0 +1,428 @@
+/**
+ * Popup document → DOM (SPEC 2.3 / 0.7).
+ * No framework. The storefront bundle and editor canvas must import this.
+ */
+import {
+  canRenderDocumentVersion,
+  POPUP_DOCUMENT_VERSION,
+  type Action,
+  type ElementNode,
+  type PopupDocument,
+  type Step,
+} from "@email-popup/schema";
+import { isolationCss, styleBlockToCss, textStyleCss, themeCustomProperties, tokenVar } from "./css.ts";
+
+export type Viewport = "mobile" | "desktop";
+
+export type RenderPopupOptions = {
+  document?: Document;
+  stepId?: string;
+  viewport?: Viewport;
+  reducedMotion?: boolean;
+  onClose?: () => void;
+  onAction?: (action: Action) => void;
+};
+
+export type RenderedPopup = {
+  root: HTMLElement;
+  destroy: () => void;
+  setStep: (stepId: string) => void;
+};
+
+const warnedVersions = new Set<number>();
+
+export function renderPopup(
+  doc: PopupDocument,
+  options: RenderPopupOptions = {},
+): RenderedPopup | null {
+  if (!canRenderDocumentVersion(doc.version, POPUP_DOCUMENT_VERSION)) {
+    if (!warnedVersions.has(doc.version)) {
+      warnedVersions.add(doc.version);
+      console.warn(
+        `[email-popup] document version ${doc.version} is newer than renderer ${POPUP_DOCUMENT_VERSION}; skipping render`,
+      );
+    }
+    return null;
+  }
+
+  const page = options.document ?? globalThis.document;
+  if (!page?.body) {
+    console.warn("[email-popup] no document.body; skipping render");
+    return null;
+  }
+
+  const viewport = options.viewport ?? "desktop";
+  const reducedMotion =
+    options.reducedMotion ??
+    Boolean(page.defaultView?.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
+
+  const rootId = `ep-root-${cssEscapeId(doc.id)}`;
+  const root = page.createElement("div");
+  root.id = rootId;
+  root.setAttribute("role", "dialog");
+  root.setAttribute("aria-modal", "true");
+  root.setAttribute("aria-label", doc.settings.a11yLabel);
+  root.setAttribute("data-ep-layout", doc.settings.layout);
+  root.style.cssText =
+    "position:fixed;outline:none;display:block;inset:0px;width:100%;height:100%;z-index:2147483647;";
+
+  const styleTag = page.createElement("style");
+  styleTag.textContent = `${isolationCss(rootId)} :host, #${rootId} { ${themeCustomProperties(doc.theme)} }`;
+  root.appendChild(styleTag);
+
+  const overlay = page.createElement("div");
+  overlay.setAttribute("data-ep-overlay", "true");
+  overlay.style.cssText = overlayCss(doc);
+  root.appendChild(overlay);
+
+  const stage = page.createElement("div");
+  stage.setAttribute("data-ep-stage", "true");
+  stage.style.cssText = stageCss(doc.settings.layout);
+  overlay.appendChild(stage);
+
+  let currentStepId = options.stepId ?? doc.steps[0]?.id;
+  let bodyOverflow: string | null = null;
+  let destroyed = false;
+  const cleanups: Array<() => void> = [];
+
+  const mountStep = () => {
+    stage.replaceChildren();
+    const step = doc.steps.find((item) => item.id === currentStepId) ?? doc.steps[0];
+    if (!step) return;
+    const shell = renderNode(page, doc, doc.shell, step, viewport, reducedMotion, {
+      onAction: options.onAction,
+      onClose: () => destroy(),
+    });
+    if (doc.settings.closeButton.enabled) {
+      shell.appendChild(closeButton(page, doc, () => destroy(), () => destroyed));
+    }
+    stage.appendChild(shell);
+  };
+
+  const onKey = (event: KeyboardEvent) => {
+    if (event.key === "Escape" && doc.settings.dismissOnEscape) {
+      event.preventDefault();
+      destroy();
+      return;
+    }
+    if (event.key !== "Tab") return;
+    const focusable = trapTargets(root);
+    if (focusable.length === 0) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    const active = page.activeElement;
+    if (event.shiftKey && active === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && active === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  };
+
+  if (doc.settings.dismissOnOverlayClick) {
+    overlay.addEventListener("click", (event) => {
+      if (event.target === overlay) destroy();
+    });
+  }
+
+  page.addEventListener("keydown", onKey);
+  cleanups.push(() => page.removeEventListener("keydown", onKey));
+
+  if (doc.settings.layout === "fullscreen") {
+    bodyOverflow = page.body.style.overflow;
+    page.body.style.overflow = "hidden";
+  }
+
+  page.body.appendChild(root);
+  mountStep();
+  const firstFocus = trapTargets(root)[0];
+  firstFocus?.focus?.();
+
+  function destroy() {
+    if (destroyed) return;
+    destroyed = true;
+    for (const fn of cleanups) fn();
+    if (bodyOverflow != null) page.body.style.overflow = bodyOverflow;
+    root.remove();
+    options.onClose?.();
+  }
+
+  return {
+    root,
+    destroy,
+    setStep(stepId: string) {
+      currentStepId = stepId;
+      mountStep();
+    },
+  };
+}
+
+type NodeHandlers = {
+  onAction?: (action: Action) => void;
+  onClose: () => void;
+};
+
+function renderNode(
+  page: Document,
+  doc: PopupDocument,
+  node: ElementNode,
+  step: Step,
+  viewport: Viewport,
+  reducedMotion: boolean,
+  handlers: NodeHandlers,
+): HTMLElement {
+  if (node.type === "placeholder") {
+    return renderNode(page, doc, step.content, step, viewport, reducedMotion, handlers);
+  }
+
+  const hidden =
+    (viewport === "mobile" && node.visibility?.mobile === false) ||
+    (viewport === "desktop" && node.visibility?.desktop === false);
+
+  const el = createElementForType(page, node);
+  el.setAttribute("data-ep-id", node.id);
+  el.setAttribute("data-ep-type", node.type);
+  if (hidden) el.style.display = "none";
+  else el.style.cssText = [el.style.cssText, styleBlockToCss(node.style, viewport)]
+    .filter(Boolean)
+    .join(";");
+
+  applyTypeProps(el, node, doc, reducedMotion);
+  bindActions(el, node, handlers);
+
+  for (const child of node.children ?? []) {
+    el.appendChild(renderNode(page, doc, child, step, viewport, reducedMotion, handlers));
+  }
+  return el;
+}
+
+function createElementForType(page: Document, node: ElementNode): HTMLElement {
+  switch (node.type) {
+    case "heading1":
+      return page.createElement("h1");
+    case "heading2":
+      return page.createElement("h2");
+    case "text":
+      return page.createElement("p");
+    case "inline_text":
+      return page.createElement("span");
+    case "image":
+      return page.createElement("img");
+    case "form":
+      return page.createElement("form");
+    case "input_name":
+    case "input_email":
+    case "input_phone":
+    case "input_birthday":
+      return page.createElement("input");
+    case "button":
+    case "submit_button":
+    case "plain_button":
+      return page.createElement("button");
+    case "choice_group":
+      return page.createElement("fieldset");
+    case "checkbox":
+    case "consent_block":
+    case "choice":
+      return page.createElement("label");
+    default:
+      return page.createElement("div");
+  }
+}
+
+function applyTypeProps(
+  el: HTMLElement,
+  node: ElementNode,
+  doc: PopupDocument,
+  reducedMotion: boolean,
+): void {
+  const props = node.props;
+  if (
+    node.type === "heading1" ||
+    node.type === "heading2" ||
+    node.type === "text" ||
+    node.type === "inline_text"
+  ) {
+    el.textContent = String(props.content ?? "");
+    const styleName =
+      node.type === "heading1" ? "heading1" : node.type === "heading2" ? "heading2" : "body";
+    el.style.cssText = [el.style.cssText, textStyleCss(doc.theme, styleName)].filter(Boolean).join(";");
+    return;
+  }
+  if (node.type === "image") {
+    const img = el as HTMLImageElement;
+    img.alt = String(props.alt ?? "");
+    img.src = String(props.assetId ?? "");
+    img.loading = "lazy";
+    return;
+  }
+  if (node.type === "button" || node.type === "plain_button" || node.type === "submit_button") {
+    const button = el as HTMLButtonElement;
+    button.type = node.type === "submit_button" ? "submit" : "button";
+    button.textContent = String(props.label ?? "");
+    const styleName = node.type === "plain_button" ? "plain" : "primary";
+    const btn = doc.theme.buttonStyles[styleName];
+    if (btn) {
+      button.style.cssText = [
+        button.style.cssText,
+        textStyleCss(doc.theme, btn.textStyle),
+        `background:${tokenVar(btn.backgroundToken)}`,
+        `color:${tokenVar(btn.foregroundToken)}`,
+        `border:${btn.borderWidth}px solid ${btn.borderToken ? tokenVar(btn.borderToken) : "transparent"}`,
+        `border-radius:${btn.radius}px`,
+        `padding:${btn.paddingY}px ${btn.paddingX}px`,
+        "cursor:pointer",
+      ].join(";");
+    }
+    return;
+  }
+  if (node.type === "input_email" || node.type === "input_phone" || node.type === "input_name") {
+    const input = el as HTMLInputElement;
+    input.placeholder = String(props.placeholder ?? "");
+    input.required = Boolean(props.required);
+    input.type =
+      node.type === "input_email" ? "email" : node.type === "input_phone" ? "tel" : "text";
+    applyInputStyle(input, doc);
+    return;
+  }
+  if (node.type === "input_birthday") {
+    const input = el as HTMLInputElement;
+    input.type = "text";
+    input.placeholder = String(props.format ?? "MM/DD");
+    input.required = Boolean(props.required);
+    applyInputStyle(input, doc);
+    return;
+  }
+  if (node.type === "checkbox") {
+    const box = el.ownerDocument.createElement("input");
+    box.type = "checkbox";
+    box.checked = Boolean(props.defaultChecked);
+    box.required = Boolean(props.required);
+    const span = el.ownerDocument.createElement("span");
+    span.textContent = String(props.label ?? "");
+    el.append(box, span);
+    return;
+  }
+  if (node.type === "consent_block") {
+    const box = el.ownerDocument.createElement("input");
+    box.type = "checkbox";
+    box.checked = false;
+    box.required = Boolean(props.requireExplicitCheckbox);
+    box.setAttribute("data-ep-consent", String(props.channel ?? "sms"));
+    const span = el.ownerDocument.createElement("span");
+    span.textContent =
+      props.channel === "email"
+        ? "I agree to receive email updates."
+        : "I agree to receive marketing text messages. Consent is not a condition of purchase.";
+    el.append(box, span);
+    return;
+  }
+  if (node.type === "choice") {
+    const input = el.ownerDocument.createElement("input");
+    input.type = "radio";
+    input.value = String(props.value ?? "");
+    const span = el.ownerDocument.createElement("span");
+    span.textContent = String(props.label ?? "");
+    el.append(input, span);
+    return;
+  }
+  if (node.type === "game") {
+    el.setAttribute("data-ep-game", String(props.gameId ?? ""));
+    el.textContent = "";
+    return;
+  }
+  if (node.type === "countdown") {
+    el.textContent = String(props.expiredText ?? "");
+    return;
+  }
+  if (node.type === "icon") {
+    el.setAttribute("data-ep-icon", String(props.name ?? ""));
+    return;
+  }
+  void reducedMotion;
+}
+
+function applyInputStyle(input: HTMLInputElement, doc: PopupDocument): void {
+  const spec = doc.theme.inputStyles.input;
+  if (!spec) return;
+  input.style.cssText = [
+    input.style.cssText,
+    textStyleCss(doc.theme, spec.textStyle),
+    `background:${tokenVar(spec.backgroundToken)}`,
+    `border:${spec.borderWidth}px solid ${tokenVar(spec.borderToken)}`,
+    `border-radius:${spec.radius}px`,
+    `padding:${spec.paddingY}px ${spec.paddingX}px`,
+  ].join(";");
+}
+
+function bindActions(el: HTMLElement, node: ElementNode, handlers: NodeHandlers): void {
+  if (!node.actions?.length) return;
+  el.addEventListener("click", (event) => {
+    event.preventDefault();
+    for (const action of node.actions ?? []) {
+      if (action.kind === "close") {
+        handlers.onClose();
+        return;
+      }
+      handlers.onAction?.(action);
+      if (action.kind === "goto_step") return;
+    }
+  });
+}
+
+function closeButton(
+  page: Document,
+  doc: PopupDocument,
+  onClose: () => void,
+  isDestroyed: () => boolean,
+): HTMLElement {
+  const button = page.createElement("button");
+  button.type = "button";
+  button.setAttribute("aria-label", "Close");
+  button.textContent = "×";
+  button.setAttribute("data-ep-close", "true");
+  const pos = doc.settings.closeButton.position;
+  const delay = Math.min(Math.max(doc.settings.closeButton.delayMs, 0), 3000);
+  button.style.cssText =
+    "position:absolute;top:8px;z-index:2;border:0;background:transparent;font-size:22px;line-height:1;cursor:pointer;color:inherit;" +
+    (pos === "top-left" || pos === "outside-top-right" ? "left:8px;" : "right:8px;");
+  if (delay > 0) {
+    button.disabled = true;
+    page.defaultView?.setTimeout(() => {
+      if (!isDestroyed()) button.disabled = false;
+    }, delay);
+  }
+  button.addEventListener("click", (event) => {
+    event.preventDefault();
+    if (!button.disabled) onClose();
+  });
+  return button;
+}
+
+function overlayCss(doc: PopupDocument): string {
+  const overlay = doc.settings.overlay;
+  const blur = overlay.blur > 0 ? `backdrop-filter:blur(${overlay.blur}px);` : "";
+  return `position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:${overlay.color};${blur}`;
+}
+
+function stageCss(layout: PopupDocument["settings"]["layout"]): string {
+  if (layout === "banner_top") return "position:absolute;top:0;left:0;right:0;width:100%;";
+  if (layout === "banner_bottom") return "position:absolute;bottom:0;left:0;right:0;width:100%;";
+  if (layout === "slide_in") return "position:absolute;right:0;top:0;bottom:0;width:min(360px,100%);";
+  if (layout === "fullscreen") return "position:absolute;inset:0;width:100%;height:100%;";
+  return "position:relative;width:min(var(--app-width), calc(100% - 32px));max-width:100%;";
+}
+
+function trapTargets(root: HTMLElement): HTMLElement[] {
+  const nodes = root.querySelectorAll(
+    "button:not([disabled]),[href],input:not([disabled]),select,textarea,[tabindex]:not([tabindex='-1'])",
+  );
+  return Array.from(nodes) as HTMLElement[];
+}
+
+function cssEscapeId(id: string): string {
+  return id.replace(/[^a-zA-Z0-9_-]/g, "-");
+}
+
+export { canRenderDocumentVersion, POPUP_DOCUMENT_VERSION };

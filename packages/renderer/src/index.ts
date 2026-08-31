@@ -27,19 +27,14 @@ export type RenderedPopup = {
   setStep: (stepId: string) => void;
 };
 
-const warnedVersions = new Set<number>();
-
 export function renderPopup(
   doc: PopupDocument,
   options: RenderPopupOptions = {},
 ): RenderedPopup | null {
   if (!canRenderDocumentVersion(doc.version, POPUP_DOCUMENT_VERSION)) {
-    if (!warnedVersions.has(doc.version)) {
-      warnedVersions.add(doc.version);
-      console.warn(
-        `[email-popup] document version ${doc.version} is newer than renderer ${POPUP_DOCUMENT_VERSION}; skipping render`,
-      );
-    }
+    console.warn(
+      `[email-popup] document version ${doc.version} is newer than renderer ${POPUP_DOCUMENT_VERSION}; skipping render`,
+    );
     return null;
   }
 
@@ -61,11 +56,12 @@ export function renderPopup(
   root.setAttribute("aria-modal", "true");
   root.setAttribute("aria-label", doc.settings.a11yLabel);
   root.setAttribute("data-ep-layout", doc.settings.layout);
+  const tokenCss = themeCustomProperties(doc.theme);
   root.style.cssText =
-    "position:fixed;outline:none;display:block;inset:0px;width:100%;height:100%;z-index:2147483647;";
+    `position:fixed;outline:none;display:block;inset:0px;width:100%;height:100%;z-index:2147483647;${tokenCss}`;
 
   const styleTag = page.createElement("style");
-  styleTag.textContent = `${isolationCss(rootId)} :host, #${rootId} { ${themeCustomProperties(doc.theme)} }`;
+  styleTag.textContent = `${isolationCss(rootId)} :host, #${rootId} { ${tokenCss} }`;
   root.appendChild(styleTag);
 
   const overlay = page.createElement("div");
@@ -83,31 +79,30 @@ export function renderPopup(
   let destroyed = false;
   let shellEl: HTMLElement | null = null;
   const cleanups: Array<() => void> = [];
-
   const handlers: NodeHandlers = {
     onAction: options.onAction,
     onClose: () => destroy(),
   };
 
-  const fillStep = () => {
-    const step = doc.steps.find((item) => item.id === currentStepId) ?? doc.steps[0];
-    const host = shellEl?.querySelector('[data-ep-type="placeholder"]');
-    if (!step || !host || !shellEl) return;
-    host.replaceChildren(
-      renderNode(page, doc, step.content, step, viewport, reducedMotion, handlers),
-    );
-    markImageLoading(shellEl);
-  };
-
-  const mountShell = () => {
+  const mountStep = (initial: boolean) => {
     const step = doc.steps.find((item) => item.id === currentStepId) ?? doc.steps[0];
     if (!step) return;
-    shellEl = renderNode(page, doc, doc.shell, step, viewport, reducedMotion, handlers);
-    if (doc.settings.closeButton.enabled) {
-      shellEl.appendChild(closeButton(page, doc, () => destroy(), () => destroyed));
+    const ctx: RenderCtx = { eagerImagesRemaining: initial ? 1 : 0 };
+    if (!shellEl) {
+      shellEl = renderNode(page, doc, doc.shell, step, viewport, reducedMotion, handlers, ctx);
+      if (doc.settings.closeButton.enabled) {
+        shellEl.appendChild(
+          closeButton(page, doc, () => destroy(), () => destroyed, (fn) => cleanups.push(fn)),
+        );
+      }
+      stage.appendChild(shellEl);
+      return;
     }
-    stage.appendChild(shellEl);
-    fillStep();
+    const slot = shellEl.querySelector("[data-ep-type='placeholder']");
+    if (!slot) return;
+    slot.replaceChildren(
+      renderNode(page, doc, step.content, step, viewport, reducedMotion, handlers, ctx),
+    );
   };
 
   const onKey = (event: KeyboardEvent) => {
@@ -132,9 +127,11 @@ export function renderPopup(
   };
 
   if (doc.settings.dismissOnOverlayClick) {
-    overlay.addEventListener("click", (event) => {
+    const onOverlayClick = (event: Event) => {
       if (event.target === overlay) destroy();
-    });
+    };
+    overlay.addEventListener("click", onOverlayClick);
+    cleanups.push(() => overlay.removeEventListener("click", onOverlayClick));
   }
 
   page.addEventListener("keydown", onKey);
@@ -146,7 +143,7 @@ export function renderPopup(
   }
 
   page.body.appendChild(root);
-  mountShell();
+  mountStep(true);
   const firstFocus = trapTargets(root)[0];
   firstFocus?.focus?.();
 
@@ -164,7 +161,7 @@ export function renderPopup(
     destroy,
     setStep(stepId: string) {
       currentStepId = stepId;
-      fillStep();
+      mountStep(false);
     },
   };
 }
@@ -174,12 +171,9 @@ type NodeHandlers = {
   onClose: () => void;
 };
 
-function markImageLoading(root: HTMLElement): void {
-  const imgs = root.querySelectorAll("img");
-  imgs.forEach((img, index) => {
-    img.loading = index === 0 ? "eager" : "lazy";
-  });
-}
+type RenderCtx = {
+  eagerImagesRemaining: number;
+};
 
 function renderNode(
   page: Document,
@@ -189,12 +183,19 @@ function renderNode(
   viewport: Viewport,
   reducedMotion: boolean,
   handlers: NodeHandlers,
+  ctx: RenderCtx,
 ): HTMLElement {
   if (node.type === "placeholder") {
-    const host = page.createElement("div");
-    host.setAttribute("data-ep-id", node.id);
-    host.setAttribute("data-ep-type", "placeholder");
-    return host;
+    const slot = page.createElement("div");
+    slot.setAttribute("data-ep-id", node.id);
+    slot.setAttribute("data-ep-type", "placeholder");
+    if (node.style && Object.keys(node.style).length > 0) {
+      slot.style.cssText = styleBlockToCss(node.style, viewport);
+    }
+    slot.appendChild(
+      renderNode(page, doc, step.content, step, viewport, reducedMotion, handlers, ctx),
+    );
+    return slot;
   }
 
   const hidden =
@@ -209,11 +210,11 @@ function renderNode(
     .filter(Boolean)
     .join(";");
 
-  applyTypeProps(el, node, doc, reducedMotion);
+  applyTypeProps(el, node, doc, reducedMotion, ctx);
   bindActions(el, node, handlers);
 
   for (const child of node.children ?? []) {
-    el.appendChild(renderNode(page, doc, child, step, viewport, reducedMotion, handlers));
+    el.appendChild(renderNode(page, doc, child, step, viewport, reducedMotion, handlers, ctx));
   }
   return el;
 }
@@ -257,6 +258,7 @@ function applyTypeProps(
   node: ElementNode,
   doc: PopupDocument,
   reducedMotion: boolean,
+  ctx: RenderCtx,
 ): void {
   const props = node.props;
   if (
@@ -275,7 +277,12 @@ function applyTypeProps(
     const img = el as HTMLImageElement;
     img.alt = String(props.alt ?? "");
     img.src = String(props.assetId ?? "");
-    img.loading = "lazy";
+    if (ctx.eagerImagesRemaining > 0) {
+      img.setAttribute("loading", "eager");
+      ctx.eagerImagesRemaining -= 1;
+    } else {
+      img.setAttribute("loading", "lazy");
+    }
     return;
   }
   if (node.type === "button" || node.type === "plain_button" || node.type === "submit_button") {
@@ -399,6 +406,7 @@ function closeButton(
   doc: PopupDocument,
   onClose: () => void,
   isDestroyed: () => boolean,
+  registerCleanup: (fn: () => void) => void,
 ): HTMLElement {
   const button = page.createElement("button");
   button.type = "button";
@@ -410,11 +418,13 @@ function closeButton(
   button.style.cssText =
     "position:absolute;top:8px;z-index:2;border:0;background:transparent;font-size:22px;line-height:1;cursor:pointer;color:inherit;" +
     (pos === "top-left" || pos === "outside-top-right" ? "left:8px;" : "right:8px;");
-  if (delay > 0) {
+  const view = page.defaultView;
+  if (delay > 0 && view) {
     button.disabled = true;
-    page.defaultView?.setTimeout(() => {
+    const timeoutId = view.setTimeout(() => {
       if (!isDestroyed()) button.disabled = false;
     }, delay);
+    registerCleanup(() => view.clearTimeout(timeoutId));
   }
   button.addEventListener("click", (event) => {
     event.preventDefault();

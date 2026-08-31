@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { parseHTML } from "linkedom";
 import { DEFAULT_THEME_TOKENS, type PopupDocument } from "@email-popup/schema";
 import { renderPopup } from "./index.ts";
+import { styleBlockToCss } from "./css.ts";
 
 function placeholderShell(): PopupDocument["shell"] {
   return {
@@ -94,6 +95,8 @@ test("renders a document into a dialog with shell + step content", () => {
   assert.match(html, /all: revert/);
   assert.match(html, /:host \*:where/);
   assert.match(html, /--ep-color-text:#111111/);
+  assert.match(html, /data-ep-type="placeholder"/);
+  assert.match(result.root.getAttribute("style") ?? "", /--ep-color-text:#111111/);
   assert.equal(document.body.contains(result.root), true);
   result.destroy();
   assert.equal(document.body.contains(result.root), false);
@@ -129,8 +132,14 @@ test("setStep swaps placeholder content", () => {
   });
   const result = renderPopup(doc, { document, stepId: "s_one" });
   assert.ok(result);
+  const shell = result.root.querySelector("[data-ep-id='shell']");
+  const slot = result.root.querySelector("[data-ep-type='placeholder']");
+  assert.ok(shell);
+  assert.ok(slot);
   assert.match(result.root.outerHTML, /First step/);
   result.setStep("s_two");
+  assert.equal(result.root.querySelector("[data-ep-id='shell']"), shell);
+  assert.equal(result.root.querySelector("[data-ep-type='placeholder']"), slot);
   assert.match(result.root.outerHTML, /Second step/);
   assert.doesNotMatch(result.root.outerHTML, /First step/);
   result.destroy();
@@ -211,9 +220,70 @@ test("refuses a newer document version without throwing", () => {
     assert.equal(result, null);
     assert.equal(document.body.querySelector("[role=dialog]"), null);
     assert.equal(warnings.length, 1);
+    const again = renderPopup(newer as PopupDocument, { document });
+    assert.equal(again, null);
+    assert.equal(warnings.length, 2);
   } finally {
     console.warn = original;
   }
+});
+
+test("destroy restores body overflow and drops the keydown listener", () => {
+  const document = page();
+  document.body.style.overflow = "auto";
+  const doc = emailDocument();
+  doc.settings.layout = "fullscreen";
+  doc.settings.closeButton.delayMs = 3000;
+  const removed: string[] = [];
+  const originalRemove = document.removeEventListener.bind(document);
+  document.removeEventListener = ((type: string, listener: EventListenerOrEventListenerObject, options?: boolean | EventListenerOptions) => {
+    removed.push(type);
+    return originalRemove(type, listener, options);
+  }) as typeof document.removeEventListener;
+  const result = renderPopup(doc, { document });
+  assert.ok(result);
+  assert.equal(document.body.style.overflow, "hidden");
+  result.destroy();
+  assert.equal(document.body.style.overflow, "auto");
+  assert.equal(removed.includes("keydown"), true);
+});
+
+test("customCss is sanitized before it is applied", () => {
+  const blocked = styleBlockToCss(
+    { customCss: "@import url(https://evil.example); color: red" },
+    "desktop",
+  );
+  assert.equal(blocked.includes("@import"), false);
+  assert.equal(blocked.includes("evil.example"), false);
+  const fixed = styleBlockToCss({ customCss: "position: fixed; color: blue" }, "desktop");
+  assert.equal(/position\s*:\s*fixed/i.test(fixed), false);
+  const allowed = styleBlockToCss({ customCss: "letter-spacing: 2px" }, "desktop");
+  assert.match(allowed, /letter-spacing: 2px/);
+});
+
+test("eager-loads the first image and lazy-loads the rest", () => {
+  const document = page();
+  const doc = emailDocument();
+  doc.steps[0].content.children = [
+    {
+      id: "hero",
+      type: "image",
+      props: { assetId: "https://cdn.example/hero.png", alt: "Hero" },
+      style: {},
+    },
+    {
+      id: "badge",
+      type: "image",
+      props: { assetId: "https://cdn.example/badge.png", alt: "Badge" },
+      style: {},
+    },
+  ];
+  const result = renderPopup(doc, { document });
+  assert.ok(result);
+  const images = [...result.root.querySelectorAll("img")];
+  assert.equal(images[0]?.getAttribute("loading"), "eager");
+  assert.equal(images[1]?.getAttribute("loading"), "lazy");
+  result.destroy();
 });
 
 test("close button calls onClose", () => {

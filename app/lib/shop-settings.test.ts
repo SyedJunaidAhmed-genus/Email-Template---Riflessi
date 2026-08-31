@@ -55,3 +55,16 @@ test("subscriber export is csv and settings page exposes the 18.3 controls", () 
   assert.match(page, /custom event names/i);
   assert.match(HOUSEKEEPING_LABEL, /expired unredeemed/);
 });
+
+test("housekeeping deletes the Shopify discount and marks issued_codes, never the row", () => {
+  const server = readFileSync(new URL("./shop-settings.server.ts", import.meta.url), "utf8");
+  const discounts = readFileSync(new URL("./shopify-discounts.server.ts", import.meta.url), "utf8");
+  const jobs = readFileSync(new URL("./jobs.server.ts", import.meta.url), "utf8");
+  assert.match(server, /cleanupExpiredUnredeemedDiscounts/);
+  assert.match(server, /cleaned_at/);
+  assert.match(server, /shopify_discount_id: null/);
+  assert.doesNotMatch(server, /from\("issued_codes"\)\s*\.delete\(/);
+  assert.match(discounts, /discountCodeDelete/);
+  assert.match(jobs, /CODE_CLEANUP_INTERVAL_MS/);
+  assert.match(jobs, /ensureCodeCleanupJob/);
+});

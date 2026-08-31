@@ -95,9 +95,25 @@ async function runJob(job: JobRow) {
         });
       }
     } else if (job.type === "code_cleanup") {
-      const { data: shop } = await supabase.from("shops").select("settings").eq("id", job.shop_id).maybeSingle();
-      const { runShopHousekeeping } = await import("./shop-settings.server");
-      await runShopHousekeeping(job.shop_id, shop?.settings);
+      const { data: shop } = await supabase
+        .from("shops")
+        .select("settings")
+        .eq("id", job.shop_id)
+        .maybeSingle();
+      const { runShopHousekeeping, ensureCodeCleanupJob, CODE_CLEANUP_INTERVAL_MS } = await import(
+        "./shop-settings.server"
+      );
+      await runShopHousekeeping({
+        shopId: job.shop_id,
+        shopDomain: job.shop_domain,
+        settingsRaw: shop?.settings,
+      });
+      await ensureCodeCleanupJob({
+        shopId: job.shop_id,
+        shopDomain: job.shop_domain,
+        settingsRaw: shop?.settings,
+        runAfter: new Date(Date.now() + CODE_CLEANUP_INTERVAL_MS),
+      });
     }
 
     await supabase

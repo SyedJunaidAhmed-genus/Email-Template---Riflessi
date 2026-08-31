@@ -138,3 +138,33 @@ export async function mintUniqueShopifyCode(input: {
   if (!created) return null;
   return { code, shopifyDiscountId: created.id };
 }
+
+const DISCOUNT_DELETE = `#graphql
+  mutation EmailPopupDiscountCodeDelete($id: ID!) {
+    discountCodeDelete(id: $id) {
+      deletedCodeDiscountId
+      userErrors { field message }
+    }
+  }
+`;
+
+export async function deleteShopifyDiscountCode(
+  admin: AdminGraphql,
+  discountId: string,
+): Promise<boolean> {
+  const response = await admin.graphql(DISCOUNT_DELETE, { variables: { id: discountId } });
+  const json = (await response.json()) as {
+    data?: {
+      discountCodeDelete?: {
+        deletedCodeDiscountId?: string | null;
+        userErrors?: Array<{ message: string }>;
+      };
+    };
+  };
+  const payload = json.data?.discountCodeDelete;
+  if (payload?.deletedCodeDiscountId) return true;
+  const message = (payload?.userErrors ?? []).map((error) => error.message).join(" ").toLowerCase();
+  if (response.status === 404 || /not found|already deleted|does not exist/.test(message)) return true;
+  if ((payload?.userErrors ?? []).length) return false;
+  return response.ok;
+}

@@ -27,6 +27,7 @@ import {
 } from "../lib/shop-settings";
 import {
   deleteAllSubscribers,
+  ensureCodeCleanupJob,
   listAllSubscribersForExport,
   runShopHousekeeping,
 } from "../lib/shop-settings.server";
@@ -181,7 +182,18 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       deleteExpiredCodes: form.get("deleteExpiredCodes") === "on",
     };
     await updateShopSettings(shop.id, { ...shop.settings, ...shopExtraSettingsPatch(next) });
-    if (next.deleteExpiredCodes) await runShopHousekeeping(shop.id, { ...shop.settings, ...shopExtraSettingsPatch(next) });
+    if (next.deleteExpiredCodes) {
+      await runShopHousekeeping({
+        shopId: shop.id,
+        shopDomain: shop.shop_domain,
+        settingsRaw: { ...shop.settings, ...shopExtraSettingsPatch(next) },
+      });
+      await ensureCodeCleanupJob({
+        shopId: shop.id,
+        shopDomain: shop.shop_domain,
+        settingsRaw: { ...shop.settings, ...shopExtraSettingsPatch(next) },
+      });
+    }
     throw embeddedRedirect(request, "/app/settings");
   }
   if (intent === "timezone") {

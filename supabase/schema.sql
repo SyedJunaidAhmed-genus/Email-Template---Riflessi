@@ -818,7 +818,8 @@ create table if not exists issued_codes (
   redeemed_at timestamptz,
   redeemed_order_id text,
   redeemed_order_total numeric(14,2),
-  expires_at timestamptz
+  expires_at timestamptz,
+  cleaned_at timestamptz
 );
 create unique index if not exists issued_codes_shop_code_uidx
   on issued_codes (shop_id, code);
@@ -826,6 +827,9 @@ create index if not exists issued_codes_subscriber_idx
   on issued_codes (shop_id, subscriber_id);
 create index if not exists issued_codes_unredeemed_idx
   on issued_codes (shop_id, issued_at desc) where redeemed_at is null;
+create index if not exists issued_codes_cleanup_idx
+  on issued_codes (shop_id, expires_at)
+  where redeemed_at is null and cleaned_at is null and shopify_discount_id is not null;
 
 alter table rewards enable row level security;
 alter table issued_codes enable row level security;

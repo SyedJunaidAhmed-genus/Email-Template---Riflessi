@@ -112,6 +112,12 @@ const shopify = shopifyApp({
         shopDomain: session.shop,
         type: "bootstrap",
       });
+      const { ensureCodeCleanupJob } = await import("./lib/shop-settings.server");
+      await ensureCodeCleanupJob({
+        shopId: shop.id,
+        shopDomain: session.shop,
+        settingsRaw: shop.settings,
+      });
       void processShopJobs(shop.id, session.shop).catch((error) => {
         console.error("afterAuth bootstrap failed", error);
       });

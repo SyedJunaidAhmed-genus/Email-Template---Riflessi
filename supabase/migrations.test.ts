@@ -111,3 +111,9 @@ test("021 stores the assembled GDPR data request package", () => {
   assert.match(sql, /due_at/);
   assert.match(sql, /customer_email/);
 });
+
+test("022 marks cleaned issued_codes instead of deleting them", () => {
+  const sql = readFileSync(new URL("./migrations/022_issued_codes_cleaned_at.sql", import.meta.url), "utf8");
+  assert.match(sql, /cleaned_at/);
+  assert.match(sql, /issued_codes/);
+});

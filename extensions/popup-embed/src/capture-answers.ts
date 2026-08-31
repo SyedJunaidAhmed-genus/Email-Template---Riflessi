@@ -13,10 +13,11 @@ export function validateCaptureFields(form: HTMLFormElement): string | null {
     if (type === "hidden" || type === "submit" || type === "button" || type === "reset") continue;
     if (type === "checkbox" || type === "radio") continue;
     const value = String(el.value ?? "").trim();
-    if (el.required && !value) {
+    const required = el.required || el.hasAttribute("required");
+    if (required && !value) {
       return el.getAttribute("data-ep-error-empty") || "This field is required";
     }
-    if (value && type === "email" && !looksLikeEmail(value)) {
+    if (value && (type === "email" || el.getAttribute("type") === "email") && !looksLikeEmail(value)) {
       return el.getAttribute("data-ep-error-invalid") || "Enter a valid email";
     }
   }

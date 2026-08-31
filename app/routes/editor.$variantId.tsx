@@ -319,6 +319,12 @@ export default function EditorShell() {
     setImportOpen(false);
   }, [importFetcher.state, importFetcher.data]);
 
+  useEffect(() => {
+    const remaining =
+      importFetcher.data && "remaining" in importFetcher.data ? importFetcher.data.remaining : undefined;
+    if (typeof remaining === "number") setImportRemaining(remaining);
+  }, [importFetcher.data]);
+
   const undo = () => {
     if (historyIndex <= 0) return;
     const next = historyIndex - 1;

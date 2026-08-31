@@ -1,7 +1,7 @@
 /* eslint-env node */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { sliceRowsToCampaignFacts, sliceRowsToShopFacts, type SliceDetailRow } from "./slice-facts.ts";
+import { sliceRowsToCampaignFacts, sliceRowsToShopFacts, sumCodesIssued, type SliceDetailRow } from "./slice-facts.ts";
 
 function row(partial: Partial<SliceDetailRow> & Pick<SliceDetailRow, "reportDate" | "variantId" | "campaignId">): SliceDetailRow {
   return {
@@ -57,4 +57,18 @@ test("slice campaign facts group revenue by campaign", () => {
   assert.equal(totals.c1?.impressions, 5);
   assert.equal(totals.c1?.attributed_revenue, 15);
   assert.equal(totals.c2?.attributed_revenue, 20);
+});
+
+test("codes issued respect the game filter instead of keeping shop-wide counts", () => {
+  const games = new Map<string, string | null>([
+    ["v1", "spin_wheel"],
+    ["v2", "plinko"],
+  ]);
+  const rows = [
+    { campaignId: "c1", variantId: "v1", issued: 10 },
+    { campaignId: "c1", variantId: "v2", issued: 4 },
+    { campaignId: "c2", variantId: "v2", issued: 7 },
+  ];
+  assert.deepEqual(sumCodesIssued(rows), { c1: 14, c2: 7 });
+  assert.deepEqual(sumCodesIssued(rows, games, "spin_wheel"), { c1: 10 });
 });

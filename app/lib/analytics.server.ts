@@ -1,6 +1,6 @@
 import supabase from "../db.server";
 import type { HoldoutDay, HoldoutTotals } from "./dashboard";
-import { mergeDurationBuckets, sliceRowsToCampaignFacts, sliceRowsToShopFacts, type SliceDetailRow } from "./slice-facts";
+import { mergeDurationBuckets, sliceRowsToCampaignFacts, sliceRowsToShopFacts, sumCodesIssued, type SliceDetailRow } from "./slice-facts";
 
 export async function bumpFacts(input: {
   shopId: string;
@@ -426,26 +426,67 @@ export async function loadHoldoutFacts(
   return { totals, trend };
 }
 
+export type CampaignCodeIssuedRow = {
+  campaignId: string;
+  variantId: string;
+  issued: number;
+};
+
 export async function loadCampaignCodesIssued(
   shopId: string,
   start: string,
   end: string,
-): Promise<Record<string, number>> {
+  slice?: {
+    sliced?: boolean;
+    device?: string;
+    visitorType?: string;
+    campaignId?: string;
+    variantId?: string;
+    country?: string;
+    utmSource?: string;
+    utmMedium?: string;
+    utmCampaign?: string;
+    pageType?: string;
+  },
+): Promise<CampaignCodeIssuedRow[]> {
+  if (slice?.sliced) {
+    let query = supabase
+      .from("daily_code_slice_facts")
+      .select("campaign_id, variant_id, issued")
+      .eq("shop_id", shopId)
+      .gte("report_date", start)
+      .lte("report_date", end);
+    if (slice.device && slice.device !== "all") query = query.eq("device", slice.device);
+    if (slice.visitorType && slice.visitorType !== "all") query = query.eq("visitor_type", slice.visitorType);
+    if (slice.campaignId) query = query.eq("campaign_id", slice.campaignId);
+    if (slice.variantId) query = query.eq("variant_id", slice.variantId);
+    if (slice.country) query = query.eq("country", slice.country);
+    if (slice.utmSource) query = query.eq("utm_source", slice.utmSource);
+    if (slice.utmMedium) query = query.eq("utm_medium", slice.utmMedium);
+    if (slice.utmCampaign) query = query.eq("utm_campaign", slice.utmCampaign);
+    if (slice.pageType) query = query.eq("page_type", slice.pageType);
+    const { data, error } = await query;
+    if (error) throw new Error(error.message);
+    return (data ?? []).map((row) => ({
+      campaignId: String(row.campaign_id),
+      variantId: String(row.variant_id),
+      issued: Number(row.issued || 0),
+    }));
+  }
+
   const { data, error } = await supabase
     .from("daily_variant_facts")
-    .select("campaign_id, codes_issued")
+    .select("campaign_id, variant_id, codes_issued")
     .eq("shop_id", shopId)
     .eq("device", "all")
     .gte("report_date", start)
     .lte("report_date", end);
   if (error) throw new Error(error.message);
-
-  const totals: Record<string, number> = {};
-  for (const row of data ?? []) {
-    const id = String(row.campaign_id);
-    totals[id] = (totals[id] ?? 0) + Number(row.codes_issued || 0);
-  }
-  return totals;
+  return (data ?? []).map((row) => ({
+    campaignId: String(row.campaign_id),
+    variantId: String(row.variant_id),
+    issued: Number(row.codes_issued || 0),
+  }));
 }
 
 export async function loadGameFacts(input: {
@@ -528,7 +569,7 @@ export async function loadGameFacts(input: {
 }
 
 export type { SliceDetailRow };
-export { sliceRowsToCampaignFacts, sliceRowsToShopFacts };
+export { sliceRowsToCampaignFacts, sliceRowsToShopFacts, sumCodesIssued };
 
 type SliceQueryInput = {
   shopId: string;

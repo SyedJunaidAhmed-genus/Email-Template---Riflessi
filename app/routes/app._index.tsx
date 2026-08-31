@@ -12,6 +12,7 @@ import {
   loadVariantGameIds,
   sliceRowsToCampaignFacts,
   sliceRowsToShopFacts,
+  sumCodesIssued,
 } from "../lib/analytics.server";
 import { listCampaigns } from "../lib/campaigns.server";
 import { embeddedRedirect } from "../lib/embedded-app.server";
@@ -125,7 +126,9 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     filters.compare && !sliced
       ? loadCampaignFacts(shop.id, range.compareStart, range.compareEnd)
       : Promise.resolve(emptyCampaignMap),
-    loadCampaignCodesIssued(shop.id, range.start, range.end),
+    sliced
+      ? loadCampaignCodesIssued(shop.id, range.start, range.end, { sliced: true, ...grain })
+      : loadCampaignCodesIssued(shop.id, range.start, range.end),
     loadVariantGameIds(shop.id),
     sliced
       ? loadSliceDetailRows({ shopId: shop.id, start: range.start, end: range.end, ...grain })
@@ -153,6 +156,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   const slicePreviousCampaignFacts = sliced
     ? sliceRowsToCampaignFacts(filteredPreviousSlice)
     : previousCampaignFacts;
+  const codesByCampaign = sumCodesIssued(codes, gameByVariant, filters.gameId || undefined);
 
   let campaignRows = sortCampaignRows(
     buildCampaignRows(
@@ -162,7 +166,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
         status: campaign.status,
         current: sliceCampaignFacts[campaign.id] ?? campaignEmpty,
         previous: slicePreviousCampaignFacts[campaign.id] ?? campaignEmpty,
-        codesIssued: codes[campaign.id] ?? 0,
+        codesIssued: codesByCampaign[campaign.id] ?? 0,
         attributedRevenue: (sliceCampaignFacts[campaign.id] ?? campaignEmpty).attributed_revenue,
       })),
     ),

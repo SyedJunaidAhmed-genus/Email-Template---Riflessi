@@ -61,6 +61,19 @@ export function sliceRowsToShopFacts(rows: SliceDetailRow[]): {
   return { current, trend: [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date)) };
 }
 
+export function sumCodesIssued(
+  rows: Array<{ campaignId: string; variantId: string; issued: number }>,
+  gameByVariant?: Map<string, string | null>,
+  gameId?: string,
+): Record<string, number> {
+  const totals: Record<string, number> = {};
+  for (const row of rows) {
+    if (gameId && gameByVariant?.get(row.variantId) !== gameId) continue;
+    totals[row.campaignId] = (totals[row.campaignId] ?? 0) + row.issued;
+  }
+  return totals;
+}
+
 export function sliceRowsToCampaignFacts(
   rows: SliceDetailRow[],
 ): Record<

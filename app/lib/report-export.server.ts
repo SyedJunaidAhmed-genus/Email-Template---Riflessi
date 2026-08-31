@@ -299,6 +299,7 @@ async function buildExportCsv(input: { shopId: string; kind: ReportExportKind; s
       loadSliceDetailRows,
       loadVariantGameIds,
       sliceRowsToCampaignFacts,
+      sumCodesIssued,
     } = await import("./analytics.server");
     const { buildCampaignRows, campaignRowsToCsv, parseCampaignSort, sortCampaignRows } = await import("./dashboard");
     const campaigns = await listCampaigns(input.shopId);
@@ -308,15 +309,15 @@ async function buildExportCsv(input: { shopId: string; kind: ReportExportKind; s
     type CampaignFactMap = Record<string, typeof empty>;
     const emptyCampaignMap: CampaignFactMap = {};
     const sliced = hasCodeSliceFilters(filters);
-    const [campaignFacts, codes, sliceRows, variants] = await Promise.all([
+    const [campaignFacts, codeRows, sliceRows, variants] = await Promise.all([
       sliced ? Promise.resolve(emptyCampaignMap) : loadCampaignFacts(input.shopId, range.start, range.end),
-      loadCampaignCodesIssued(input.shopId, range.start, range.end),
+      sliced
+        ? loadCampaignCodesIssued(input.shopId, range.start, range.end, { sliced: true, ...grain })
+        : loadCampaignCodesIssued(input.shopId, range.start, range.end),
       sliced
         ? loadSliceDetailRows({ shopId: input.shopId, start: range.start, end: range.end, ...grain })
         : Promise.resolve([]),
-      sliced && filters.gameId
-        ? loadVariantGameIds(input.shopId)
-        : Promise.resolve([] as Array<{ id: string; primaryGameId: string | null }>),
+      loadVariantGameIds(input.shopId),
     ]);
     const gameByVariant = new Map(variants.map((row) => [row.id, row.primaryGameId]));
     const facts = sliced
@@ -324,6 +325,7 @@ async function buildExportCsv(input: { shopId: string; kind: ReportExportKind; s
           sliceRows.filter((row) => !filters.gameId || gameByVariant.get(row.variantId) === filters.gameId),
         )
       : campaignFacts;
+    const codes = sumCodesIssued(codeRows, gameByVariant, filters.gameId || undefined);
     let campaignRows = sortCampaignRows(
       buildCampaignRows(
         campaigns.map((campaign) => ({

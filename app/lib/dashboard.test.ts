@@ -157,4 +157,6 @@ test("dashboard fact loaders never scan attributed_orders", () => {
   assert.match(route, /sliceRowsToShopFacts/);
   assert.match(route, /showHoldout/);
   assert.match(route, /showCompare/);
+  assert.match(route, /sumCodesIssued/);
+  assert.match(src, /daily_code_slice_facts/);
 });

@@ -1,0 +1,41 @@
+import type { GameModule } from "./types.ts";
+import { spinWheel } from "./spin-wheel.ts";
+
+/** Merchant editor loads games eagerly. Storefront still uses GAME_REGISTRY lazy chunks. */
+export const EDITOR_GAMES: Record<string, GameModule> = {
+  spin_wheel: spinWheel,
+};
+
+export function editorGame(id: string): GameModule | null {
+  return EDITOR_GAMES[id] ?? null;
+}
+
+export function mergeGameConfig(defaultConfig: unknown, stored: unknown): Record<string, unknown> {
+  const base =
+    defaultConfig && typeof defaultConfig === "object" ? (defaultConfig as Record<string, unknown>) : {};
+  const extra = stored && typeof stored === "object" ? (stored as Record<string, unknown>) : {};
+  return { ...base, ...extra };
+}
+
+export function setConfigKey(
+  config: Record<string, unknown>,
+  key: string,
+  value: unknown,
+): Record<string, unknown> {
+  return { ...config, [key]: value };
+}
+
+export function setConfigPath(
+  config: Record<string, unknown>,
+  path: string[],
+  value: unknown,
+): Record<string, unknown> {
+  if (path.length === 0) return config;
+  if (path.length === 1) return setConfigKey(config, path[0]!, value);
+  const [head, ...rest] = path;
+  const child =
+    config[head!] && typeof config[head!] === "object"
+      ? (config[head!] as Record<string, unknown>)
+      : {};
+  return { ...config, [head!]: setConfigPath(child, rest, value) };
+}

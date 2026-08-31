@@ -10,3 +10,4 @@ export { Menu, MenuItem } from "./Menu";
 export { ToastStack, useToasts, type ToastItem, type ToastTone } from "./Toast";
 export { EmptyState, Skeleton, SaveFailedBar, ErrorText } from "./states";
 export { OutcomeList, type OutcomeListProps } from "./OutcomeList";
+export { GameConfigForm, type GameConfigFormProps } from "./GameConfigForm";

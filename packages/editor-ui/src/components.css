@@ -332,3 +332,15 @@
   flex-wrap: wrap;
   gap: 4px;
 }
+
+.ep-ui-game-config {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.ep-ui-game-config__group {
+  margin: 0;
+  padding: 8px;
+  border: 1px solid var(--ep-hairline);
+  border-radius: var(--ep-radius-md);
+}

@@ -91,8 +91,13 @@ test("game config patches keep outcome list rows on the selected game", () => {
       { key: "win", label: "10% OFF", weight: 100 },
       { key: "s2", label: "Free shipping", weight: 0 },
     ],
+    buttonLabel: "SPIN TO WIN",
+    spinDurationMs: 5000,
   });
-  const slices = (findInDocument(next, "email_copy")?.props.config as { slices: Array<{ key: string }> }).slices;
-  assert.equal(slices.length, 2);
-  assert.equal(slices[1]?.key, "s2");
+  const config = findInDocument(next, "email_copy")?.props.config as {
+    slices: Array<{ key: string }>;
+    buttonLabel: string;
+  };
+  assert.equal(config.slices.length, 2);
+  assert.equal(config.buttonLabel, "SPIN TO WIN");
 });

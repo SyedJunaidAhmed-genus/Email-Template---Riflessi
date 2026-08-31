@@ -10,6 +10,7 @@ export type {
 export { GAME_IDS, gameChunkFileName, gameChunkSrc, isGameId, type GameId } from "./ids.ts";
 export { resolveOutcome } from "./resolve-outcome.ts";
 export { GAME_REGISTRY, loadRegisteredGame, type RegisteredGameId } from "./registry.ts";
+export { editorGame, EDITOR_GAMES, mergeGameConfig, setConfigKey, setConfigPath } from "./editor-config.ts";
 export { spinWheel, type SpinWheelConfig, type WheelSlice } from "./spin-wheel.ts";
 export {
   addOutcome,

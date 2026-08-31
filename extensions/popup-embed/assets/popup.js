@@ -6,7 +6,106 @@
 
   var shop = window.__EMAIL_POPUP_SHOP__;
   var proxy = window.__EMAIL_POPUP_PROXY__ || "/apps/capture";
+  var shopTz = window.__EMAIL_POPUP_TZ__ || "UTC";
   if (!shop) return;
+
+  var STATE_KEY = "__ep_state";
+
+  function loadState() {
+    try {
+      var raw = localStorage.getItem(STATE_KEY);
+      if (raw) {
+        var parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") {
+          parsed.campaigns = parsed.campaigns || {};
+          return parsed;
+        }
+      }
+    } catch (e) {
+      /* private browsing / blocked storage */
+    }
+    return { campaigns: {} };
+  }
+
+  function saveState(state) {
+    try {
+      localStorage.setItem(STATE_KEY, JSON.stringify(state));
+    } catch (e) {
+      /* private browsing / blocked storage */
+    }
+  }
+
+  function shopCalendarDay(ms) {
+    try {
+      return new Intl.DateTimeFormat("en-CA", {
+        timeZone: shopTz,
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }).format(new Date(ms));
+    } catch (e) {
+      return new Date(ms).toISOString().slice(0, 10);
+    }
+  }
+
+  function shouldCountUnique(campaignId) {
+    var state = loadState();
+    var row = state.campaigns[campaignId];
+    if (!row || !row.lastSeenAt) return true;
+    return shopCalendarDay(row.lastSeenAt) < shopCalendarDay(Date.now());
+  }
+
+  function markCampaignSeen(campaignId) {
+    var state = loadState();
+    state.campaigns[campaignId] = state.campaigns[campaignId] || {};
+    state.campaigns[campaignId].lastSeenAt = Date.now();
+    saveState(state);
+  }
+
+  function trackVisible(campaignId) {
+    try {
+      track(campaignId, "impression");
+      if (shouldCountUnique(campaignId)) {
+        track(campaignId, "unique");
+      }
+      markCampaignSeen(campaignId);
+    } catch (e) {
+      /* never break the storefront */
+    }
+  }
+
+  function onPopupPainted(overlay, campaignId) {
+    var sent = false;
+    function fire() {
+      if (sent) return;
+      sent = true;
+      trackVisible(campaignId);
+    }
+    requestAnimationFrame(function () {
+      try {
+        if (typeof IntersectionObserver === "undefined") {
+          fire();
+          return;
+        }
+        var observer = new IntersectionObserver(
+          function (entries) {
+            for (var i = 0; i < entries.length; i++) {
+              if (entries[i].isIntersecting) {
+                observer.disconnect();
+                fire();
+                return;
+              }
+            }
+          },
+          { threshold: 0.01 },
+        );
+        observer.observe(overlay);
+        setTimeout(fire, 1000);
+      } catch (e) {
+        fire();
+      }
+    });
+  }
 
   function seenKey(id) {
     return "email_popup_seen_" + id;
@@ -27,7 +126,9 @@
   function markSeen(id) {
     try {
       localStorage.setItem(seenKey(id), String(Date.now()));
-    } catch (e) {}
+    } catch (e) {
+      /* private browsing / blocked storage */
+    }
   }
 
   function track(campaignId, event) {
@@ -190,7 +291,16 @@
       if (ev.target === overlay) close.click();
     });
     document.body.appendChild(overlay);
-    track(campaign.id, "open");
+    try {
+      onPopupPainted(overlay, campaign.id);
+    } catch (e) {
+      /* never break the storefront */
+    }
+    try {
+      track(campaign.id, "open");
+    } catch (e) {
+      /* never break the storefront */
+    }
   }
 
   function arm(campaign) {
@@ -198,9 +308,6 @@
     var trigger = config.trigger || { type: "delay", delayMs: 4000 };
     var days = Number(config.frequencyDays || 7);
     if (wasSeen(campaign.id, days)) return;
-
-    track(campaign.id, "impression");
-    track(campaign.id, "unique");
 
     function show() {
       if (document.querySelector(".ac-overlay")) return;

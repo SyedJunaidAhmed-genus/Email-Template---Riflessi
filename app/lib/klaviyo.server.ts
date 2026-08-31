@@ -154,6 +154,42 @@ export async function disconnectKlaviyo(shopId: string) {
   await supabase.from("klaviyo_accounts").delete().eq("shop_id", shopId);
 }
 
+export async function requestKlaviyoProfileDeletion(
+  shopId: string,
+  input: { email?: string | null; phone?: string | null; profileId?: string | null },
+): Promise<{ skipped: boolean }> {
+  const account = await loadAccount(shopId);
+  if (!account?.is_active || !account.api_key_ciphertext) return { skipped: true };
+  const profile: { type: "profile"; id?: string; attributes?: Record<string, string> } = {
+    type: "profile",
+  };
+  if (input.profileId) {
+    profile.id = input.profileId;
+  } else if (input.email) {
+    profile.attributes = { email: input.email };
+  } else if (input.phone) {
+    profile.attributes = { phone_number: input.phone };
+  } else {
+    return { skipped: true };
+  }
+
+  const apiKey = plaintextApiKey(account.api_key_ciphertext);
+  const response = await klaviyoFetch(apiKey, "/data-privacy-deletion-jobs/", {
+    method: "POST",
+    body: JSON.stringify({
+      data: {
+        type: "data-privacy-deletion-job",
+        attributes: { profile: { data: profile } },
+      },
+    }),
+  });
+  if (response.ok || response.status === 404 || response.status === 409) {
+    return { skipped: false };
+  }
+  const body = await response.text();
+  throw new Error(`Klaviyo deletion failed (${response.status}): ${body.slice(0, 400)}`);
+}
+
 async function loadAccount(shopId: string): Promise<KlaviyoAccount | null> {
   const { data } = await supabase
     .from("klaviyo_accounts")

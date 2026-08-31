@@ -18,6 +18,9 @@ export async function listAllSubscribersForExport(shopId: string, limit = 10_000
 
 export async function deleteAllSubscribers(shopId: string): Promise<number> {
   await supabase.from("issued_codes").update({ subscriber_id: null }).eq("shop_id", shopId);
+  await supabase.from("attributed_orders").update({ subscriber_id: null }).eq("shop_id", shopId);
+  const { clearAllReportEmails } = await import("./gdpr.server");
+  await clearAllReportEmails(shopId);
   const { data, error } = await supabase.from("subscribers").delete().eq("shop_id", shopId).select("id");
   if (error) throw new Error(error.message);
   return data?.length ?? 0;

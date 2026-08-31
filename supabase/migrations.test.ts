@@ -104,3 +104,10 @@ test("020 caches screenshot imports and daily generation quota", () => {
   assert.match(sql, /image_hash/);
   assert.match(sql, /screenshot_import_usage/);
 });
+
+test("021 stores the assembled GDPR data request package", () => {
+  const sql = readFileSync(new URL("./migrations/021_gdpr_requests_assembled.sql", import.meta.url), "utf8");
+  assert.match(sql, /assembled/);
+  assert.match(sql, /due_at/);
+  assert.match(sql, /customer_email/);
+});

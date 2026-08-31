@@ -466,11 +466,18 @@ create table if not exists gdpr_requests (
   shop_domain text not null,
   topic text not null,
   payload jsonb,
+  customer_email text,
+  assembled jsonb,
+  status text not null default 'received',
+  due_at timestamptz,
   created_at timestamptz not null default now()
 );
 
 create index if not exists gdpr_requests_shop_idx
   on gdpr_requests (shop_domain, created_at desc);
+create index if not exists gdpr_requests_due_idx
+  on gdpr_requests (due_at)
+  where status = 'assembled';
 
 -- ---------------------------------------------------------------------------
 -- Seed platform templates (gaming HTML will be pasted later)

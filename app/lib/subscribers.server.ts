@@ -347,24 +347,13 @@ async function hydrateSubscriberRows(
 }
 
 export async function redactSubscriberByEmail(shopId: string, email: string) {
-  const normalized = normalizeEmail(email);
-  if (!normalized) return;
-  await supabase
-    .from("subscribers")
-    .delete()
-    .eq("shop_id", shopId)
-    .eq("email_normalized", normalized);
+  const { redactCustomerByPayload } = await import("./gdpr.server");
+  await redactCustomerByPayload(shopId, { email });
 }
 
 export async function exportSubscriberByEmail(shopId: string, email: string) {
-  const normalized = normalizeEmail(email);
-  if (!normalized) return [];
-  const { data } = await supabase
-    .from("subscribers")
-    .select("id, email, phone, created_at, source, campaign_id, klaviyo_status")
-    .eq("shop_id", shopId)
-    .eq("email_normalized", normalized);
-  return data ?? [];
+  const { assembleCustomerData } = await import("./gdpr.server");
+  return assembleCustomerData(shopId, { email });
 }
 
 export async function listSubscriberFilterOptions(shopId: string): Promise<{

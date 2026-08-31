@@ -302,6 +302,19 @@ test("close button calls onClose", () => {
   assert.equal(closed, 1);
 });
 
+test("styleRef selects a named shared text style", () => {
+  const document = page();
+  const doc = emailDocument();
+  const headline = doc.steps[0].content.children?.[0];
+  assert.ok(headline);
+  headline.styleRef = "body";
+  const result = renderPopup(doc, { document });
+  assert.ok(result);
+  const el = result.root.querySelector("[data-ep-id='headline']") as HTMLElement;
+  assert.match(el.getAttribute("style") || "", /font-size:15px/);
+  result.destroy();
+});
+
 test("shadow DOM is off by default and does not create a shadow host", () => {
   const document = page();
   const result = renderPopup(emailDocument(), { document });

@@ -5,12 +5,15 @@ import {
   contentPropKeys,
   documentAssetIds,
   patchProps,
+  patchSharedStyle,
   patchStyle,
   patchStyleRef,
   patchVisibility,
+  resolvedSharedStyle,
   sectionCounts,
   sharedStyleNames,
-  styleRefOthers,
+  sharedStyleOthers,
+  type StyleFamily,
   type StyleScope,
 } from "../lib/editor-properties";
 
@@ -42,7 +45,8 @@ export function EditorProperties({
   const [editShared, setEditShared] = useState(false);
   const counts = sectionCounts(node);
   const style = activeStyle(node, scope);
-  const others = styleRefOthers(doc, node.styleRef, node.id);
+  const resolved = resolvedSharedStyle(node);
+  const others = resolved ? sharedStyleOthers(doc, resolved.family, resolved.name, node.id) : 0;
   const names = sharedStyleNames(doc, node.type);
   const colors = Object.keys(doc.theme.colors);
 
@@ -103,7 +107,7 @@ export function EditorProperties({
                     </select>
                   </label>
                   <p className="ep-editor__muted">Used by {others} other elements</p>
-                  <button type="button" disabled={!node.styleRef} onClick={() => setEditShared(true)}>
+                  <button type="button" disabled={!resolved} onClick={() => setEditShared(true)}>
                     Edit shared style
                   </button>
                   <button type="button" onClick={() => setEditShared(false)}>
@@ -114,6 +118,14 @@ export function EditorProperties({
                       ? `Used by ${others} other elements`
                       : "Override styles for this element only"}
                   </p>
+                  {editShared && resolved ? (
+                    <SharedStyleEditor
+                      doc={doc}
+                      family={resolved.family}
+                      name={resolved.name}
+                      onChange={onChange}
+                    />
+                  ) : null}
                 </>
               ) : null}
               {key === "position" ? (
@@ -813,5 +825,119 @@ function AssetPicker({
         )}
       </details>
     </div>
+  );
+}
+
+function SharedStyleEditor({
+  doc,
+  family,
+  name,
+  onChange,
+}: {
+  doc: PopupDocument;
+  family: StyleFamily;
+  name: string;
+  onChange: (doc: PopupDocument) => void;
+}) {
+  const colors = Object.keys(doc.theme.colors);
+  const textNames = Object.keys(doc.theme.textStyles);
+  const patch = (next: Record<string, unknown>) => onChange(patchSharedStyle(doc, family, name, next));
+  if (family === "textStyles") {
+    const spec = doc.theme.textStyles[name];
+    if (!spec) return <p className="ep-editor__muted">Unknown text style.</p>;
+    return (
+      <>
+        <Select
+          label="Font"
+          value={spec.fontRef}
+          options={["display", "body"]}
+          onChange={(fontRef) => patch({ fontRef })}
+        />
+        <label>
+          Size
+          <input type="number" value={spec.size} onChange={(event) => patch({ size: Number(event.target.value) })} />
+        </label>
+        <label>
+          Weight
+          <input type="number" value={spec.weight} onChange={(event) => patch({ weight: Number(event.target.value) })} />
+        </label>
+        <label>
+          Line height
+          <input
+            type="number"
+            step={0.05}
+            value={spec.lineHeight}
+            onChange={(event) => patch({ lineHeight: Number(event.target.value) })}
+          />
+        </label>
+        <Select
+          label="Color"
+          value={spec.colorToken}
+          options={colors}
+          onChange={(colorToken) => patch({ colorToken })}
+        />
+      </>
+    );
+  }
+  if (family === "buttonStyles") {
+    const spec = doc.theme.buttonStyles[name];
+    if (!spec) return <p className="ep-editor__muted">Unknown button style.</p>;
+    return (
+      <>
+        <Select label="Text style" value={spec.textStyle} options={textNames} onChange={(textStyle) => patch({ textStyle })} />
+        <Select
+          label="Background"
+          value={spec.backgroundToken}
+          options={colors}
+          onChange={(backgroundToken) => patch({ backgroundToken })}
+        />
+        <Select
+          label="Foreground"
+          value={spec.foregroundToken}
+          options={colors}
+          onChange={(foregroundToken) => patch({ foregroundToken })}
+        />
+        <label>
+          Radius
+          <input type="number" value={spec.radius} onChange={(event) => patch({ radius: Number(event.target.value) })} />
+        </label>
+      </>
+    );
+  }
+  if (family === "inputStyles") {
+    const spec = doc.theme.inputStyles[name];
+    if (!spec) return <p className="ep-editor__muted">Unknown input style.</p>;
+    return (
+      <>
+        <Select
+          label="Background"
+          value={spec.backgroundToken}
+          options={colors}
+          onChange={(backgroundToken) => patch({ backgroundToken })}
+        />
+        <Select
+          label="Border"
+          value={spec.borderToken}
+          options={colors}
+          onChange={(borderToken) => patch({ borderToken })}
+        />
+      </>
+    );
+  }
+  const spec = doc.theme.cardStyles[name];
+  if (!spec) return <p className="ep-editor__muted">Unknown card style.</p>;
+  return (
+    <>
+      <Select
+        label="Background"
+        value={spec.backgroundToken}
+        options={colors}
+        onChange={(backgroundToken) => patch({ backgroundToken })}
+      />
+      <label>
+        Radius
+        <input type="number" value={spec.radius} onChange={(event) => patch({ radius: Number(event.target.value) })} />
+      </label>
+    </>
   );
 }

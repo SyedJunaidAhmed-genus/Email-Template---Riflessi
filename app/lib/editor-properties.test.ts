@@ -6,8 +6,10 @@ import {
   countCssRules,
   documentAssetIds,
   patchProps,
+  patchSharedStyle,
   patchStyle,
   sectionCounts,
+  sharedStyleOthers,
   styleRefOthers,
 } from "./editor-properties.ts";
 import { findInDocument, updateDocumentElement } from "./editor-tree.ts";
@@ -62,4 +64,17 @@ test("documentAssetIds lists image sources already in the popup", () => {
     "all",
   );
   assert.deepEqual(documentAssetIds(withImage), ["https://cdn.example/hero.png"]);
+});
+
+test("patchSharedStyle edits the theme token used by many elements", () => {
+  const doc = starterPopupDocument("v1", "Classic");
+  const next = patchSharedStyle(doc, "textStyles", "body", { size: 22 });
+  assert.equal(next.theme.textStyles.body.size, 22);
+  assert.equal(doc.theme.textStyles.body.size, 15);
+});
+
+test("sharedStyleOthers counts elements that resolve to the same named style", () => {
+  let doc = starterPopupDocument("v1", "Classic");
+  doc = updateDocumentElement(doc, "shell", (node) => ({ ...node, type: "text", props: { content: "x" }, styleRef: "body" }));
+  assert.equal(sharedStyleOthers(doc, "textStyles", "body", "email_copy"), 1);
 });

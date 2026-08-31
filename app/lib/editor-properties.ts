@@ -184,3 +184,62 @@ export function patchVisibility(
 ): PopupDocument {
   return updateDocumentElement(doc, id, (node) => ({ ...node, visibility }));
 }
+
+export type StyleFamily = "textStyles" | "buttonStyles" | "inputStyles" | "cardStyles";
+
+export function styleFamilyForType(type: string): StyleFamily | null {
+  if (type === "button" || type === "submit_button" || type === "plain_button") return "buttonStyles";
+  if (type.startsWith("input_")) return "inputStyles";
+  if (type === "container" || type === "form") return "cardStyles";
+  if (type === "heading1" || type === "heading2" || type === "text" || type === "inline_text") {
+    return "textStyles";
+  }
+  return null;
+}
+
+export function defaultSharedName(type: string): string | null {
+  if (type === "heading1") return "heading1";
+  if (type === "heading2") return "heading2";
+  if (type === "text" || type === "inline_text") return "body";
+  if (type === "plain_button") return "plain";
+  if (type === "button" || type === "submit_button") return "primary";
+  if (type.startsWith("input_")) return "input";
+  return null;
+}
+
+export function resolvedSharedStyle(node: ElementNode): { family: StyleFamily; name: string } | null {
+  const family = styleFamilyForType(node.type);
+  if (!family) return null;
+  const name = node.styleRef || defaultSharedName(node.type);
+  if (!name) return null;
+  return { family, name };
+}
+
+export function sharedStyleOthers(
+  doc: PopupDocument,
+  family: StyleFamily,
+  name: string,
+  exceptId: string,
+): number {
+  let count = 0;
+  const walk = (node: ElementNode) => {
+    const resolved = resolvedSharedStyle(node);
+    if (node.id !== exceptId && resolved?.family === family && resolved.name === name) count += 1;
+    for (const child of node.children ?? []) walk(child);
+  };
+  walk(doc.shell);
+  for (const step of doc.steps) walk(step.content);
+  return count;
+}
+
+export function patchSharedStyle(
+  doc: PopupDocument,
+  family: StyleFamily,
+  name: string,
+  patch: Record<string, unknown>,
+): PopupDocument {
+  const bag = { ...doc.theme[family] } as Record<string, Record<string, unknown>>;
+  const current = bag[name] ?? {};
+  bag[name] = { ...current, ...patch };
+  return { ...doc, theme: { ...doc.theme, [family]: bag } };
+}

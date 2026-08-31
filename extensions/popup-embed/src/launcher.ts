@@ -1,7 +1,15 @@
 /** Stage 1 launcher (SPEC 6.2). Must stay under 8 KB gzipped. */
 import { eligibilityAllowsLaunch } from "./eligibility.ts";
+import { sendTrackPayload } from "./events.ts";
 import type { WindowGlobals } from "./globals.ts";
-import { loadVisitor } from "./identity.ts";
+import {
+  calendarDay,
+  assignHoldout,
+  holdoutFromState,
+  sessionPatch,
+  shouldRecordSession,
+} from "./holdout.ts";
+import { loadVisitor, patchCampaign } from "./identity.ts";
 
 declare const __EP_BUILD_ID__: string;
 
@@ -49,10 +57,40 @@ async function run(shop: string, proxy: string, w: Window & WindowGlobals): Prom
       enabled?: boolean;
       timezone?: string;
       appVersion?: string;
-      campaigns?: unknown[];
+      campaigns?: Array<{ id?: string; holdoutPercent?: number; config?: { holdoutPercent?: number } }>;
     };
     if (!eligibilityAllowsLaunch(data)) return;
     if (data.timezone) w.__EMAIL_POPUP_TZ__ = data.timezone;
+    const campaign = data.campaigns?.[0];
+    const campaignId = campaign?.id;
+    if (!campaignId) return;
+    const state = loadVisitor();
+    const inHoldout = assignHoldout({
+      vid: state.vid,
+      campaignId,
+      holdoutPercent: campaign.holdoutPercent ?? campaign.config?.holdoutPercent,
+      existing: holdoutFromState(state, campaignId),
+    });
+    const day = calendarDay(Date.now(), data.timezone || w.__EMAIL_POPUP_TZ__ || "UTC");
+    if (shouldRecordSession({ row: state.campaigns[campaignId], inHoldout, day })) {
+      patchCampaign(campaignId, sessionPatch(inHoldout, day));
+      sendTrackPayload({
+        proxy,
+        shop,
+        vid: state.vid,
+        events: [
+          {
+            t: Date.now(),
+            campaignId,
+            event: inHoldout ? "holdout_session" : "exposed_session",
+            payload: {},
+          },
+        ],
+      });
+    } else {
+      patchCampaign(campaignId, { holdout: inHoldout });
+    }
+    if (inHoldout) return;
     const base = w.__EMAIL_POPUP_APP_SRC__;
     if (!base) return;
     const version = data.appVersion || w.__EMAIL_POPUP_BUILD__ || __EP_BUILD_ID__;

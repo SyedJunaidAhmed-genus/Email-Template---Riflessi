@@ -53,6 +53,7 @@ export type CampaignConfig = {
   discountCode: string;
   trigger: PopupTrigger;
   frequencyDays: number;
+  holdoutPercent: number;
   design: PopupDesign;
 };
 
@@ -66,6 +67,7 @@ export const DEFAULT_CAMPAIGN_CONFIG: CampaignConfig = {
   discountCode: "",
   trigger: { type: "delay", delayMs: 4000, scrollPercent: 40 },
   frequencyDays: 7,
+  holdoutPercent: 5,
   design: {
     background: "#ffffff",
     text: "#111111",

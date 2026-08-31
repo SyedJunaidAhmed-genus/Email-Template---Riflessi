@@ -13,7 +13,7 @@ assert.match(src, /prefers-reduced-data/);
 assert.match(src, /designMode/);
 assert.match(src, /inject|appendChild|app\.js|APP_SRC/);
 assert.match(src, /loadVisitor|__ep_vid/);
-assert.match(src, /data\.appVersion/);
+assert.match(src, /holdout_session/);
 const appSrc = readFileSync("extensions/popup-embed/src/app.ts", "utf8");
 assert.match(appSrc, /enabled !== true/);
 assert.match(appSrc, /sendBeacon|createEventBatcher/);

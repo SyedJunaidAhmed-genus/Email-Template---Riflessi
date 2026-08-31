@@ -65,3 +65,32 @@ export function createEventBatcher(input: {
 
   return { enqueue, drain };
 }
+
+export function sendTrackPayload(input: {
+  proxy: string;
+  shop: string;
+  vid: string;
+  events: TrackEvent[];
+}): void {
+  if (!input.events.length) return;
+  const body = JSON.stringify({ vid: input.vid, events: input.events });
+  const url = input.proxy + "/track?shop=" + encodeURIComponent(input.shop);
+  try {
+    if (typeof navigator !== "undefined" && typeof navigator.sendBeacon === "function") {
+      const blob = new Blob([body], { type: "application/json" });
+      if (navigator.sendBeacon(url, blob)) return;
+    }
+  } catch {
+    /* fall through */
+  }
+  try {
+    fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body,
+      keepalive: true,
+    }).catch(() => {});
+  } catch {
+    /* never break the storefront */
+  }
+}

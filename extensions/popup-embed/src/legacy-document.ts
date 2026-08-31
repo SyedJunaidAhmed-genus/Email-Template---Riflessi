@@ -8,6 +8,7 @@ type LegacyConfig = {
   collectSms?: boolean;
   trigger?: { type?: string; delayMs?: number; scrollPercent?: number };
   frequencyDays?: number;
+  holdoutPercent?: number;
   design?: { background?: string; text?: string; accent?: string; overlay?: string };
 };
 
@@ -15,6 +16,7 @@ export type LegacyCampaign = {
   id: string;
   name?: string;
   document?: PopupDocument;
+  holdoutPercent?: number;
   config?: LegacyConfig;
 };
 

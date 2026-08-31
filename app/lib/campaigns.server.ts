@@ -10,9 +10,14 @@ import {
 
 function mergeConfig(raw: unknown): CampaignConfig {
   const value = (raw && typeof raw === "object" ? raw : {}) as Partial<CampaignConfig>;
+  const holdoutRaw = Number(value.holdoutPercent ?? DEFAULT_CAMPAIGN_CONFIG.holdoutPercent);
+  const holdoutPercent = Number.isFinite(holdoutRaw)
+    ? Math.min(50, Math.max(0, holdoutRaw))
+    : DEFAULT_CAMPAIGN_CONFIG.holdoutPercent;
   return {
     ...DEFAULT_CAMPAIGN_CONFIG,
     ...value,
+    holdoutPercent,
     trigger: { ...DEFAULT_CAMPAIGN_CONFIG.trigger, ...(value.trigger || {}) },
     design: { ...DEFAULT_CAMPAIGN_CONFIG.design, ...(value.design || {}) },
   };

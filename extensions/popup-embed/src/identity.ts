@@ -10,6 +10,8 @@ export type EpCampaignState = {
   converted?: boolean;
   variantId?: string;
   holdout?: boolean;
+  lastHoldoutSessionAt?: string;
+  lastExposedSessionAt?: string;
 };
 
 export type EpState = {

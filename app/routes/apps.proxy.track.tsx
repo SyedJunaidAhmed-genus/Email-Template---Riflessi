@@ -1,7 +1,7 @@
 import type { ActionFunctionArgs } from "react-router";
 import { authenticateStorefrontProxy, jsonHeaders } from "../lib/proxy.server";
 import { getCampaign } from "../lib/campaigns.server";
-import { bumpFacts } from "../lib/analytics.server";
+import { bumpFacts, bumpHoldoutFacts } from "../lib/analytics.server";
 import { shopDate } from "../lib/dates";
 
 type TrackItem = {
@@ -35,6 +35,16 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       if (!campaignId || !event) continue;
       const campaign = await getCampaign(shop.id, campaignId);
       if (!campaign) continue;
+      if (event === "holdout_session" || event === "exposed_session") {
+        await bumpHoldoutFacts({
+          shopId: shop.id,
+          campaignId: campaign.id,
+          reportDate,
+          holdoutSessions: event === "holdout_session" ? 1 : 0,
+          exposedSessions: event === "exposed_session" ? 1 : 0,
+        });
+        continue;
+      }
       await bumpFacts({
         shopId: shop.id,
         campaignId: campaign.id,

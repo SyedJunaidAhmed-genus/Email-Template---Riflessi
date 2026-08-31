@@ -19,6 +19,7 @@ export type CampaignsEligibility = {
   campaigns: Array<{
     id: string;
     name: string;
+    holdoutPercent: number;
     config: CampaignRecord["config"];
   }>;
 };
@@ -43,6 +44,7 @@ function mapCampaigns(rows: CampaignRecord[]) {
   return rows.slice(0, 3).map((campaign) => ({
     id: campaign.id,
     name: campaign.name,
+    holdoutPercent: campaign.config.holdoutPercent,
     config: campaign.config,
   }));
 }

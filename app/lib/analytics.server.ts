@@ -27,6 +27,23 @@ export async function bumpFacts(input: {
   if (error) console.error("bump_campaign_facts", error);
 }
 
+export async function bumpHoldoutFacts(input: {
+  shopId: string;
+  campaignId: string;
+  reportDate: string;
+  holdoutSessions?: number;
+  exposedSessions?: number;
+}) {
+  const { error } = await supabase.rpc("bump_holdout_facts", {
+    p_shop_id: input.shopId,
+    p_campaign_id: input.campaignId,
+    p_date: input.reportDate,
+    p_holdout_sessions: input.holdoutSessions ?? 0,
+    p_exposed_sessions: input.exposedSessions ?? 0,
+  });
+  if (error) console.error("bump_holdout_facts", error);
+}
+
 export type ShopFacts = {
   impressions: number;
   unique_visitors: number;

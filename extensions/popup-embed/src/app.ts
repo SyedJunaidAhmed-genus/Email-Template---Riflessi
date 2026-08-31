@@ -1,7 +1,8 @@
 /** Stage 2 app (SPEC 6.2). Loaded only if the launcher found a campaign. */
 import { renderPopup } from "@email-popup/renderer";
-import { createEventBatcher, type TrackEvent } from "./events.ts";
+import { createEventBatcher, sendTrackPayload } from "./events.ts";
 import type { WindowGlobals } from "./globals.ts";
+import { assignHoldout, holdoutFromState } from "./holdout.ts";
 import {
   campaignWasSeen,
   loadVisitor,
@@ -17,7 +18,7 @@ const visitor = loadVisitor();
 
 const batcher = createEventBatcher({
   flush(events) {
-    postTrack(events);
+    sendTrackPayload({ proxy, shop: shop || "", vid: visitor.vid, events });
   },
 });
 
@@ -33,26 +34,6 @@ try {
   if (shop) void start();
 } catch {
   /* never break the storefront */
-}
-
-function postTrack(events: TrackEvent[]): void {
-  if (!shop || events.length === 0) return;
-  const body = JSON.stringify({ vid: visitor.vid, events });
-  const url = proxy + "/track?shop=" + encodeURIComponent(shop);
-  try {
-    if (typeof navigator !== "undefined" && typeof navigator.sendBeacon === "function") {
-      const blob = new Blob([body], { type: "application/json" });
-      if (navigator.sendBeacon(url, blob)) return;
-    }
-  } catch {
-    /* fall through */
-  }
-  fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body,
-    keepalive: true,
-  }).catch(() => {});
 }
 
 function track(
@@ -84,12 +65,23 @@ async function start(): Promise<void> {
     const data = (await res.json()) as {
       enabled?: boolean;
       timezone?: string;
-      campaigns?: LegacyCampaign[];
+      campaigns?: Array<LegacyCampaign & { holdoutPercent?: number }>;
     };
     if (data.enabled !== true) return;
     if (data.timezone) shopTz = data.timezone;
     const campaign = data.campaigns?.[0];
     if (!campaign) return;
+    const state = loadVisitor();
+    if (
+      assignHoldout({
+        vid: state.vid,
+        campaignId: campaign.id,
+        holdoutPercent: campaign.holdoutPercent ?? campaign.config?.holdoutPercent,
+        existing: holdoutFromState(state, campaign.id),
+      })
+    ) {
+      return;
+    }
     arm(campaign);
   } catch {
     /* fail closed */

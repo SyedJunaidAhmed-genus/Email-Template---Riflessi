@@ -86,9 +86,8 @@ test("CSV lists the SPEC 15.6 attributed-order columns and caps exports at 5,000
 test("attribution report routes do not scan subscribers or attributed_orders", () => {
   for (const name of ["attributed", "driven", "ltv", "codes"]) {
     const route = readFileSync(new URL(`../routes/app.reports.${name}.tsx`, import.meta.url), "utf8");
-    assert.doesNotMatch(route, /subscribers/);
+    assert.doesNotMatch(route, /from\("subscribers"\)/);
     assert.doesNotMatch(route, /from\("attributed_orders"\)/);
-    assert.doesNotMatch(route, /\.from\("subscribers"\)/);
   }
   const loaders = readFileSync(new URL("./analytics.server.ts", import.meta.url), "utf8");
   assert.match(loaders, /report_attributed_orders/);

@@ -7,6 +7,7 @@ import {
   hourInZone,
   matchesTargeting,
   parseTargeting,
+  targetingAllowsShow,
   TARGETING_OPS,
 } from "./targeting.ts";
 
@@ -80,4 +81,24 @@ test("parse wrapping a single rule stays one level deep", () => {
 test("hourInZone is a clock hour", () => {
   const hour = hourInZone(Date.parse("2026-01-01T15:00:00Z"), "UTC");
   assert.equal(hour, 15);
+});
+
+test("targetingAllowsShow fails closed when evaluation throws", () => {
+  const broken = {
+    path: "/x",
+    pageType: "",
+    referrerDomain: "",
+    search: "",
+    country: "US",
+    cartTotal: 0,
+    hour: 0,
+    loggedIn: false,
+  };
+  Object.defineProperty(broken, "path", {
+    get() {
+      throw new Error("boom");
+    },
+  });
+  assert.equal(targetingAllowsShow({ op: "and", all: [{ op: "path_matches", pattern: "/*" }] }, broken), false);
+  assert.equal(targetingAllowsShow({ op: "and", all: [] }, base), true);
 });

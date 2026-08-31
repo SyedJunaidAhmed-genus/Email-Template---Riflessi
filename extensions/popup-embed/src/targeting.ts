@@ -168,7 +168,7 @@ export function ruleMatches(rule: TargetingRule, ctx: TargetingContext): boolean
   }
 }
 
-/** Empty all/any lists match (no restriction). */
+/** Empty all/any lists match (no restriction). Fail closed if evaluation throws. */
 export function matchesTargeting(targeting: Targeting, ctx: TargetingContext): boolean {
   if (targeting.op === "or") {
     if (!targeting.any.length) return true;
@@ -176,4 +176,12 @@ export function matchesTargeting(targeting: Targeting, ctx: TargetingContext): b
   }
   if (!targeting.all.length) return true;
   return targeting.all.every((rule) => ruleMatches(rule, ctx));
+}
+
+export function targetingAllowsShow(raw: unknown, ctx: TargetingContext): boolean {
+  try {
+    return matchesTargeting(parseTargeting(raw), ctx);
+  } catch {
+    return false;
+  }
 }

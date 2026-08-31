@@ -22,8 +22,7 @@ import {
 } from "./triggers.ts";
 import {
   hourInZone,
-  matchesTargeting,
-  parseTargeting,
+  targetingAllowsShow,
 } from "./targeting.ts";
 import { assignVariant } from "./variant.ts";
 
@@ -93,6 +92,38 @@ async function start(): Promise<void> {
     useShadowDom = data.useShadowDom === true;
     const campaign = data.campaigns?.[0];
     if (!campaign) return;
+    let cartTotal: number | null = null;
+    try {
+      const cartRes = await fetch("/cart.js");
+      const cart = (await cartRes.json()) as { total_price?: number };
+      cartTotal = Number(cart.total_price || 0) / 100;
+    } catch {
+      cartTotal = null;
+    }
+    const shopify = (window as Window & {
+      ShopifyAnalytics?: { meta?: { page?: { pageType?: string } } };
+      Shopify?: { customer?: unknown };
+    });
+    let referrerHost = "";
+    try {
+      referrerHost = document.referrer ? new URL(document.referrer).hostname : "";
+    } catch {
+      referrerHost = "";
+    }
+    if (
+      !targetingAllowsShow(campaign.targeting, {
+        path: location.pathname,
+        pageType: String(shopify.ShopifyAnalytics?.meta?.page?.pageType || ""),
+        referrerDomain: referrerHost,
+        search: location.search,
+        country: String(data.country || ""),
+        cartTotal,
+        hour: hourInZone(Date.now(), shopTz),
+        loggedIn: Boolean(shopify.Shopify?.customer),
+      })
+    ) {
+      return;
+    }
     const state = loadVisitor();
     const decided = decideHoldout({
       vid: state.vid,
@@ -116,40 +147,6 @@ async function start(): Promise<void> {
       patchCampaign(campaign.id, { variantId });
     } catch {
       /* never throw */
-    }
-    try {
-      let cartTotal: number | null = null;
-      try {
-        const cartRes = await fetch("/cart.js");
-        const cart = (await cartRes.json()) as { total_price?: number };
-        cartTotal = Number(cart.total_price || 0) / 100;
-      } catch {
-        cartTotal = null;
-      }
-      const shopify = (window as Window & { ShopifyAnalytics?: { meta?: { page?: { pageType?: string } } }; Shopify?: { customer?: unknown } });
-      const referrerHost = (() => {
-        try {
-          return document.referrer ? new URL(document.referrer).hostname : "";
-        } catch {
-          return "";
-        }
-      })();
-      if (
-        !matchesTargeting(parseTargeting(campaign.targeting), {
-          path: location.pathname,
-          pageType: String(shopify.ShopifyAnalytics?.meta?.page?.pageType || ""),
-          referrerDomain: referrerHost,
-          search: location.search,
-          country: String(data.country || ""),
-          cartTotal,
-          hour: hourInZone(Date.now(), shopTz),
-          loggedIn: Boolean(shopify.Shopify?.customer),
-        })
-      ) {
-        return;
-      }
-    } catch {
-      /* fail open to triggers if targeting throws */
     }
     arm(campaign, variantId);
   } catch {

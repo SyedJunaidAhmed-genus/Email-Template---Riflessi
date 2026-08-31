@@ -15,6 +15,7 @@ export { spinWheel, type SpinWheelConfig, type WheelSlice } from "./spin-wheel.t
 export { mysteryBox, type MysteryBoxConfig } from "./mystery-box.ts";
 export { pickACard, type PickACardConfig } from "./pick-a-card.ts";
 export { scratchCard, type ScratchCardConfig } from "./scratch-card.ts";
+export { plinko, type PlinkoConfig } from "./plinko.ts";
 export { mountCardReveal, type CardRevealOptions } from "./card-reveal.ts";
 export {
   addOutcome,

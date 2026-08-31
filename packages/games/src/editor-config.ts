@@ -1,6 +1,7 @@
 import type { GameModule } from "./types.ts";
 import { mysteryBox } from "./mystery-box.ts";
 import { pickACard } from "./pick-a-card.ts";
+import { plinko } from "./plinko.ts";
 import { scratchCard } from "./scratch-card.ts";
 import { spinWheel } from "./spin-wheel.ts";
 
@@ -10,6 +11,7 @@ export const EDITOR_GAMES: Record<string, GameModule> = {
   mystery_box: mysteryBox,
   pick_a_card: pickACard,
   scratch_card: scratchCard,
+  plinko,
 };
 
 export function editorGame(id: string): GameModule | null {

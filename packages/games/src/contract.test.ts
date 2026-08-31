@@ -21,8 +21,10 @@ test("unknown game ids do not load", async () => {
   assert.ok(GAME_IDS.includes("mystery_box"));
   assert.ok(GAME_IDS.includes("pick_a_card"));
   assert.ok(GAME_IDS.includes("scratch_card"));
+  assert.ok(GAME_IDS.includes("plinko"));
   assert.equal(typeof GAME_REGISTRY.pick_a_card, "function");
   assert.equal(typeof GAME_REGISTRY.scratch_card, "function");
+  assert.equal(typeof GAME_REGISTRY.plinko, "function");
 });
 
 test("spin_wheel default config is a guaranteed win", () => {

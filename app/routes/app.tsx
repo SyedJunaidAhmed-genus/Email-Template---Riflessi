@@ -40,6 +40,7 @@ export default function App() {
               Dashboard
             </a>
             <a href="/app/campaigns">Campaigns</a>
+            <a href="/app/reports/games">Reports</a>
             <a href="/app/subscribers">Subscribers</a>
             <a href="/app/integrations">Integrations</a>
             <a href="/app/settings">Settings</a>

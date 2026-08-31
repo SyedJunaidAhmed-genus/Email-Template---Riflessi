@@ -15,9 +15,13 @@ import {
   shopKey,
   visitorKey,
 } from "../lib/rate-limit";
+import { bumpGameFacts } from "../lib/analytics.server";
+import { shopDate } from "../lib/dates";
 import {
   captureReward,
   contentLengthTooLarge,
+  parseTrackDevice,
+  parseTrackVisitorType,
   readSmsConsent,
   requestCountry,
   smsConsentWithoutCheckbox,
@@ -131,6 +135,20 @@ export const action = async ({ request }: ActionFunctionArgs) => {
         emailText,
       }),
     });
+
+    if (variantRow) {
+      const reportDate = shopDate(new Date(), shop.iana_timezone) ?? new Date().toISOString().slice(0, 10);
+      await bumpGameFacts({
+        shopId: shop.id,
+        campaignId: campaign.id,
+        variantId: variantRow.id,
+        reportDate,
+        device: parseTrackDevice(body.device),
+        visitorType: parseTrackVisitorType(body.visitorType),
+        submits: 1,
+        emails: result.subscriber.email ? 1 : 0,
+      });
+    }
 
     if (result.created && tagSettings.tagCustomers) {
       await enqueueJob({

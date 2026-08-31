@@ -11,6 +11,7 @@ import {
   loadVisitor,
   patchCampaign,
   shouldCountUnique,
+  visitorTypeFromState,
 } from "./identity.ts";
 import { frequencyBlocksShow, markSessionShown, parseFrequency, sessionAlreadyShown } from "./frequency.ts";
 import { campaignToDocument, type LegacyCampaign } from "./legacy-document.ts";
@@ -41,7 +42,14 @@ const visitor = loadVisitor();
 
 const batcher = createEventBatcher({
   flush(events) {
-    sendTrackPayload({ proxy, shop: shop || "", vid: visitor.vid, events });
+    sendTrackPayload({
+      proxy,
+      shop: shop || "",
+      vid: visitor.vid,
+      device: currentDevice(window.innerWidth),
+      visitorType: visitorTypeFromState(visitor),
+      events,
+    });
   },
 });
 
@@ -333,6 +341,8 @@ function bindCapture(
           ...(gameId ? { game: gameId } : {}),
         },
         storefrontCountry: String(w.__EMAIL_POPUP_CTX__?.country || ""),
+        device: currentDevice(window.innerWidth),
+        visitorType: visitorTypeFromState(visitor),
       }),
     })
       .then((res) =>

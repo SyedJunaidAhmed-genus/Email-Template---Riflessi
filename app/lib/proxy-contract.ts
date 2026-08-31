@@ -94,6 +94,18 @@ export function storefrontCampaignConfig<T extends Record<string, unknown>>(conf
   return rest;
 }
 
+export function parseTrackDevice(value: unknown): "all" | "mobile" | "desktop" | "tablet" {
+  const raw = String(value || "");
+  if (raw === "mobile" || raw === "desktop" || raw === "tablet") return raw;
+  return "all";
+}
+
+export function parseTrackVisitorType(value: unknown): "all" | "new" | "returning" {
+  const raw = String(value || "");
+  if (raw === "new" || raw === "returning") return raw;
+  return "all";
+}
+
 export function isUuid(value: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
     value,

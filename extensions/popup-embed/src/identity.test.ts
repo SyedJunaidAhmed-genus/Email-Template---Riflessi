@@ -12,6 +12,7 @@ import {
   shouldCountUnique,
   shopCalendarDay,
   type IdentityHost,
+  visitorTypeFromState,
 } from "./identity.ts";
 
 function memoryHost(seed: Record<string, string> = {}): IdentityHost & { store: Record<string, string>; cookies: Record<string, string> } {
@@ -128,6 +129,11 @@ test("unique counts once per shop-local day, not every page load", () => {
   assert.equal(shouldCountUnique(morning, laterSameDay, tz), false);
   const nextDay = Date.parse("2026-09-01T08:00:00.000Z");
   assert.equal(shouldCountUnique(morning, nextDay, tz), true);
+});
+
+test("visitor type is new on first session and returning after firstSeen", () => {
+  assert.equal(visitorTypeFromState({ firstSeen: 10, sessionStart: 10 }), "new");
+  assert.equal(visitorTypeFromState({ firstSeen: 10, sessionStart: 20 }), "returning");
 });
 
 test("invalid shop timezone falls back to UTC day", () => {

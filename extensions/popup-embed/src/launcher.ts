@@ -7,7 +7,7 @@ import {
   decideHoldout,
   holdoutFromState,
 } from "./holdout.ts";
-import { loadVisitor, patchCampaign } from "./identity.ts";
+import { loadVisitor, patchCampaign, visitorTypeFromState } from "./identity.ts";
 import { parseFrequency, sessionAlreadyShown } from "./frequency.ts";
 import { shouldDecideHoldout } from "./launch-gate.ts";
 import { readPageContext } from "./page-context.ts";
@@ -125,6 +125,8 @@ async function run(shop: string, proxy: string, w: Window & WindowGlobals): Prom
         proxy,
         shop,
         vid: state.vid,
+        device: window.innerWidth < 768 ? "mobile" : "desktop",
+        visitorType: visitorTypeFromState(state),
         events: [
           {
             t: Date.now(),

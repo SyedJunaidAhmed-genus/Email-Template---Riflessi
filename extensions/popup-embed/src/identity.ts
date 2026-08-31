@@ -119,6 +119,10 @@ function parseState(raw: string | null, vid: string, now: number): EpState | nul
   }
 }
 
+export function visitorTypeFromState(state: Pick<EpState, "firstSeen" | "sessionStart">): "new" | "returning" {
+  return state.firstSeen < state.sessionStart ? "returning" : "new";
+}
+
 export function loadVisitor(host: IdentityHost = browserIdentityHost()): EpState {
   const now = host.now();
   if (!sessionStart) sessionStart = now;

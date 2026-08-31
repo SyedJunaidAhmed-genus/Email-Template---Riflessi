@@ -1,7 +1,7 @@
 import type { ActionFunctionArgs } from "react-router";
 import { authenticateStorefrontProxy, jsonHeaders } from "../lib/proxy.server";
 import { getCampaign } from "../lib/campaigns.server";
-import { bumpFacts, bumpHoldoutFacts, bumpVariantFacts } from "../lib/analytics.server";
+import { bumpFacts, bumpHoldoutFacts, bumpVariantFacts, bumpGameFacts } from "../lib/analytics.server";
 import { recordHoldoutVisitor } from "../lib/attribution.server";
 import { shopDate } from "../lib/dates";
 import {
@@ -10,7 +10,15 @@ import {
   proxyRateLimiter,
   visitorKey,
 } from "../lib/rate-limit";
-import { contentLengthTooLarge, isKnownTrackEvent, isUuid, trackEventToVariantFacts } from "../lib/proxy-contract";
+import {
+  contentLengthTooLarge,
+  isKnownTrackEvent,
+  isUuid,
+  parseTrackDevice,
+  parseTrackVisitorType,
+  trackEventToVariantFacts,
+} from "../lib/proxy-contract";
+import { durationBucket } from "../lib/game-report";
 
 type TrackItem = {
   campaignId?: unknown;
@@ -51,6 +59,8 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       : [{ campaignId: body.campaignId, event: body.event }];
 
     const reportDate = shopDate(new Date(), shop.iana_timezone) ?? new Date().toISOString().slice(0, 10);
+    const device = parseTrackDevice(body.device);
+    const visitorType = parseTrackVisitorType(body.visitorType);
 
     for (const item of items) {
       const campaignId = String(item?.campaignId || "");
@@ -98,6 +108,10 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       const variantId = typeof item.variantId === "string" ? item.variantId : "";
       const variantDelta = trackEventToVariantFacts(event);
       if (variantDelta && isUuid(variantId)) {
+        const payload =
+          item.payload && typeof item.payload === "object"
+            ? (item.payload as Record<string, unknown>)
+            : {};
         await bumpVariantFacts({
           shopId: shop.id,
           campaignId: campaign.id,
@@ -109,6 +123,19 @@ export const action = async ({ request }: ActionFunctionArgs) => {
           gameStarts: variantDelta.gameStarts,
           gameCompletes: variantDelta.gameCompletes,
           stepAdvances: variantDelta.stepAdvances,
+        });
+        const durationMs = Number(payload.durationMs);
+        await bumpGameFacts({
+          shopId: shop.id,
+          campaignId: campaign.id,
+          variantId,
+          reportDate,
+          device,
+          visitorType,
+          impressions: variantDelta.impressions,
+          gameStarts: variantDelta.gameStarts,
+          gameCompletes: variantDelta.gameCompletes,
+          durationBucket: event === "game_complete" ? durationBucket(durationMs) : null,
         });
       }
     }

@@ -105,6 +105,39 @@ export async function bumpHoldoutFacts(input: {
   if (error) console.error("bump_holdout_facts", error);
 }
 
+export async function bumpGameFacts(input: {
+  shopId: string;
+  campaignId: string;
+  variantId: string;
+  reportDate: string;
+  device?: string;
+  visitorType?: string;
+  impressions?: number;
+  gameStarts?: number;
+  gameCompletes?: number;
+  submits?: number;
+  emails?: number;
+  revenue?: number;
+  durationBucket?: number | null;
+}): Promise<void> {
+  const { error } = await supabase.rpc("bump_game_facts", {
+    p_shop_id: input.shopId,
+    p_campaign_id: input.campaignId,
+    p_variant_id: input.variantId,
+    p_date: input.reportDate,
+    p_device: input.device ?? "all",
+    p_visitor_type: input.visitorType ?? "all",
+    p_impressions: input.impressions ?? 0,
+    p_game_starts: input.gameStarts ?? 0,
+    p_game_completes: input.gameCompletes ?? 0,
+    p_submits: input.submits ?? 0,
+    p_emails: input.emails ?? 0,
+    p_revenue: input.revenue ?? 0,
+    p_duration_bucket: input.durationBucket ?? -1,
+  });
+  if (error) console.error("bump_game_facts", error);
+}
+
 export type ShopFacts = {
   impressions: number;
   unique_visitors: number;
@@ -290,5 +323,108 @@ export async function loadCampaignCodesIssued(
     totals[id] = (totals[id] ?? 0) + Number(row.codes_issued || 0);
   }
   return totals;
+}
+
+export async function loadGameFacts(input: {
+  shopId: string;
+  start: string;
+  end: string;
+  device: string;
+  visitorType: string;
+  campaignId?: string;
+  variantId?: string;
+}): Promise<
+  Array<{
+    variantId: string;
+    campaignId: string;
+    impressions: number;
+    gameStarts: number;
+    gameCompletes: number;
+    submits: number;
+    emails: number;
+    attributedRevenue: number;
+    durationBuckets: number[];
+  }>
+> {
+  let query = supabase
+    .from("daily_game_facts")
+    .select(
+      "variant_id, campaign_id, impressions, game_starts, game_completes, submits, emails_captured, attributed_revenue, duration_b0, duration_b1, duration_b2, duration_b3, duration_b4, duration_b5, duration_b6, duration_b7, duration_b8, duration_b9",
+    )
+    .eq("shop_id", input.shopId)
+    .eq("device", input.device)
+    .eq("visitor_type", input.visitorType)
+    .gte("report_date", input.start)
+    .lte("report_date", input.end);
+  if (input.campaignId) query = query.eq("campaign_id", input.campaignId);
+  if (input.variantId) query = query.eq("variant_id", input.variantId);
+  const { data, error } = await query;
+  if (error) throw new Error(error.message);
+
+  const byVariant = new Map<
+    string,
+    {
+      variantId: string;
+      campaignId: string;
+      impressions: number;
+      gameStarts: number;
+      gameCompletes: number;
+      submits: number;
+      emails: number;
+      attributedRevenue: number;
+      durationBuckets: number[];
+    }
+  >();
+  for (const row of data ?? []) {
+    const variantId = String(row.variant_id);
+    const current = byVariant.get(variantId) ?? {
+      variantId,
+      campaignId: String(row.campaign_id),
+      impressions: 0,
+      gameStarts: 0,
+      gameCompletes: 0,
+      submits: 0,
+      emails: 0,
+      attributedRevenue: 0,
+      durationBuckets: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    };
+    current.impressions += Number(row.impressions || 0);
+    current.gameStarts += Number(row.game_starts || 0);
+    current.gameCompletes += Number(row.game_completes || 0);
+    current.submits += Number(row.submits || 0);
+    current.emails += Number(row.emails_captured || 0);
+    current.attributedRevenue += Number(row.attributed_revenue || 0);
+    const buckets = [
+      Number(row.duration_b0 || 0),
+      Number(row.duration_b1 || 0),
+      Number(row.duration_b2 || 0),
+      Number(row.duration_b3 || 0),
+      Number(row.duration_b4 || 0),
+      Number(row.duration_b5 || 0),
+      Number(row.duration_b6 || 0),
+      Number(row.duration_b7 || 0),
+      Number(row.duration_b8 || 0),
+      Number(row.duration_b9 || 0),
+    ];
+    current.durationBuckets = current.durationBuckets.map((count, i) => count + (buckets[i] ?? 0));
+    byVariant.set(variantId, current);
+  }
+  return [...byVariant.values()];
+}
+
+export async function loadVariantGameIds(
+  shopId: string,
+): Promise<Array<{ id: string; campaignId: string; name: string; primaryGameId: string | null }>> {
+  const { data, error } = await supabase
+    .from("variants")
+    .select("id, campaign_id, name, primary_game_id")
+    .eq("shop_id", shopId);
+  if (error) throw new Error(error.message);
+  return (data ?? []).map((row) => ({
+    id: String(row.id),
+    campaignId: String(row.campaign_id),
+    name: String(row.name || ""),
+    primaryGameId: row.primary_game_id ? String(row.primary_game_id) : null,
+  }));
 }
 

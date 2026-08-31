@@ -89,9 +89,16 @@ export function sendTrackPayload(input: {
   shop: string;
   vid: string;
   events: TrackEvent[];
+  device?: string;
+  visitorType?: string;
 }): void {
   if (!input.events.length) return;
-  const body = JSON.stringify({ vid: input.vid, events: input.events });
+  const body = JSON.stringify({
+    vid: input.vid,
+    device: input.device,
+    visitorType: input.visitorType,
+    events: input.events,
+  });
   const url = input.proxy + "/track?shop=" + encodeURIComponent(input.shop);
   try {
     if (typeof navigator !== "undefined" && typeof navigator.sendBeacon === "function") {

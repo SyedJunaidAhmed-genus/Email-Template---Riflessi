@@ -59,3 +59,11 @@ test("014 rolls attributed revenue into daily facts so dashboards never scan ord
   assert.match(sql, /daily_shop_facts/);
   assert.match(sql, /daily_campaign_facts/);
 });
+
+test("015 stores daily_game_facts for device and visitor splits", () => {
+  const sql = readFileSync(new URL("./migrations/015_daily_game_facts.sql", import.meta.url), "utf8");
+  assert.match(sql, /daily_game_facts/);
+  assert.match(sql, /visitor_type/);
+  assert.match(sql, /bump_game_facts/);
+  assert.match(sql, /duration_b0/);
+});

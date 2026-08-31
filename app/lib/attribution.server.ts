@@ -1,5 +1,5 @@
 import supabase from "../db.server";
-import { bumpHoldoutFacts, bumpAttributedFacts } from "./analytics.server";
+import { bumpHoldoutFacts, bumpAttributedFacts, bumpGameFacts } from "./analytics.server";
 import {
   chooseAttribution,
   parseOrderDiscountCodes,
@@ -176,6 +176,15 @@ export async function attributeShopifyOrder(input: {
         reportDate,
         revenue: money.total,
       });
+      if (chosen.variantId) {
+        await bumpGameFacts({
+          shopId: input.shopId,
+          campaignId: chosen.campaignId,
+          variantId: chosen.variantId,
+          reportDate,
+          revenue: money.total,
+        });
+      }
     }
   }
 

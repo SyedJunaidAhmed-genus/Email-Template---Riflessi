@@ -76,6 +76,8 @@ test("sendTrackPayload posts vid and events to the track proxy", () => {
       proxy: "/apps/capture",
       shop: "x.myshopify.com",
       vid: "vid-1",
+      device: "mobile",
+      visitorType: "new",
       events: [{ t: 1, campaignId: "c1", event: "holdout_session", payload: {} }],
     });
   } finally {
@@ -85,6 +87,8 @@ test("sendTrackPayload posts vid and events to the track proxy", () => {
   assert.match(calls[0].url, /\/track\?shop=x\.myshopify\.com/);
   assert.match(calls[0].body, /holdout_session/);
   assert.match(calls[0].body, /vid-1/);
+  assert.match(calls[0].body, /"device":"mobile"/);
+  assert.match(calls[0].body, /"visitorType":"new"/);
 });
 
 test("game start and complete payloads carry gameId for analytics", () => {

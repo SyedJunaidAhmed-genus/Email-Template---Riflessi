@@ -11,7 +11,7 @@ import {
   signOpsPayload,
 } from "./ops-auth.ts";
 import { rejectMerchantWithoutOps, requireOpsSession } from "./ops-auth.server.ts";
-import { shopDisabledTooLong, type OpsShopRow } from "./ops.ts";
+import { requireOpsReason, shopDisabledTooLong, type OpsShopRow } from "./ops.ts";
 import { shopMerchantPausePatch, shopOpsDisablePatch } from "./delivery.ts";
 
 const OPS_PATHS = ["/ops", "/ops/global", "/ops/audit", "/ops/login", "/ops/logout"];
@@ -80,6 +80,12 @@ test("ops disable patch still never writes merchant pause columns", () => {
   const merchant = shopMerchantPausePatch({ paused: true, by: "m", at: "t" });
   assert.equal("popups_paused_by_merchant" in ops, false);
   assert.equal("popups_disabled" in merchant, false);
+});
+
+test("disable and enable both reject a blank reason", () => {
+  assert.equal(requireOpsReason(""), null);
+  assert.equal(requireOpsReason("  "), null);
+  assert.equal(requireOpsReason("incident closed"), "incident closed");
 });
 
 test("shops disabled more than 24 hours are flagged for a person", () => {

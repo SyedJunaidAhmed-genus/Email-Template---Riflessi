@@ -1,8 +1,8 @@
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
-import { Form, useLoaderData } from "react-router";
+import { Form, useActionData, useLoaderData } from "react-router";
 import { requireOpsSession } from "../lib/ops-auth.server";
 import { listOpsShops, opsSetShopDisabled, opsSetShopPin } from "../lib/ops.server";
-import { shopDisabledTooLong } from "../lib/ops";
+import { requireOpsReason, shopDisabledTooLong } from "../lib/ops";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   requireOpsSession(request);
@@ -17,16 +17,17 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   const form = await request.formData();
   const intent = String(form.get("intent") || "");
   const shopId = String(form.get("shopId") || "");
-  const reason = String(form.get("reason") || "").trim();
+  const reason = requireOpsReason(String(form.get("reason") || ""));
   if (intent === "disable") {
     if (!reason) return { error: "Reason is required" };
     await opsSetShopDisabled({ actor: session.email, shopId, disabled: true, reason });
   } else if (intent === "enable") {
+    if (!reason) return { error: "Reason is required" };
     await opsSetShopDisabled({
       actor: session.email,
       shopId,
       disabled: false,
-      reason: reason || "re-enabled",
+      reason,
     });
   } else if (intent === "pin") {
     const pinned = String(form.get("pinnedAppVersion") || "").trim();
@@ -41,10 +42,12 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 
 export default function OpsShops() {
   const { q, shops, now } = useLoaderData<typeof loader>();
+  const data = useActionData<typeof action>();
   const stale = shops.filter((shop) => shopDisabledTooLong(shop, now));
   return (
     <div>
       <h1>Shops</h1>
+      {data && "error" in data && data.error ? <p>{data.error}</p> : null}
       {stale.length > 0 ? (
         <p>
           {stale.length} shop{stale.length === 1 ? "" : "s"} disabled more than 24 hours.
@@ -95,7 +98,7 @@ export default function OpsShops() {
                     name="intent"
                     value={shop.popups_disabled ? "enable" : "disable"}
                   />
-                  <input name="reason" placeholder="Reason" required={!shop.popups_disabled} />
+                  <input name="reason" placeholder="Reason" required />
                   <button type="submit">{shop.popups_disabled ? "Enable" : "Disable"}</button>
                 </Form>
               </td>

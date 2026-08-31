@@ -16,3 +16,10 @@ export function shopDisabledTooLong(row: OpsShopRow, nowMs = Date.now()): boolea
   if (Number.isNaN(at)) return false;
   return nowMs - at > STALE_MS;
 }
+
+/** Disable and enable both need a person-written reason (SPEC 6.10.1). */
+export function requireOpsReason(raw: string): string | null {
+  const reason = raw.trim();
+  return reason ? reason : null;
+}
+

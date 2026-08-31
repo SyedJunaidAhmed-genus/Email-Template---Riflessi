@@ -1,6 +1,7 @@
 import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import { Form, useActionData, useLoaderData } from "react-router";
 import { requireOpsSession } from "../lib/ops-auth.server";
+import { requireOpsReason } from "../lib/ops";
 import { getKillSwitch, opsSetGlobal, opsSetGlobalPin } from "../lib/ops.server";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
@@ -14,12 +15,13 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   const intent = String(form.get("intent") || "");
   if (intent === "disable") {
     const confirm = String(form.get("confirm") || "");
-    const reason = String(form.get("reason") || "").trim();
+    const reason = requireOpsReason(String(form.get("reason") || ""));
     if (confirm !== "DISABLE") return { error: "Type DISABLE to confirm" };
     if (!reason) return { error: "Reason is required" };
     await opsSetGlobal({ actor: session.email, disabled: true, reason });
   } else if (intent === "enable") {
-    const reason = String(form.get("reason") || "").trim() || "re-enabled";
+    const reason = requireOpsReason(String(form.get("reason") || ""));
+    if (!reason) return { error: "Reason is required" };
     await opsSetGlobal({ actor: session.email, disabled: false, reason });
   } else if (intent === "pin") {
     const pinned = String(form.get("pinnedAppVersion") || "").trim();
@@ -40,7 +42,7 @@ export default function OpsGlobal() {
       {row.global_disabled ? (
         <Form method="post">
           <input type="hidden" name="intent" value="enable" />
-          <input name="reason" placeholder="Reason" />
+          <input name="reason" placeholder="Reason" required />
           <button type="submit">Enable globally</button>
         </Form>
       ) : (

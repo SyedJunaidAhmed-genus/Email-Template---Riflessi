@@ -185,3 +185,13 @@ export function targetingAllowsShow(raw: unknown, ctx: TargetingContext): boolea
     return false;
   }
 }
+
+export function targetingNeedsCart(raw: unknown): boolean {
+  try {
+    const targeting = parseTargeting(raw);
+    const rules = targeting.op === "or" ? targeting.any : targeting.all;
+    return rules.some((rule) => rule.op === "cart_total");
+  } catch {
+    return false;
+  }
+}

@@ -14,6 +14,16 @@
   window.__EMAIL_POPUP_TZ__ = {{ shop.iana_timezone | json }};
   window.__EMAIL_POPUP_APP_SRC__ = {{ 'app.js' | asset_url | json }};
   window.__EMAIL_POPUP_BUILD__ = "dev";
+  window.__EMAIL_POPUP_CTX__ = {
+    pageType: {{ request.page_type | json }},
+    template: {{ template.name | json }},
+    productId: {% if product %}{{ product.id | json }}{% else %}null{% endif %},
+    collectionId: {% if collection %}{{ collection.id | json }}{% else %}null{% endif %},
+    customerId: {% if customer %}{{ customer.id | json }}{% else %}null{% endif %},
+    cartTotal: {{ cart.total_price | default: 0 }},
+    currency: {{ cart.currency.iso_code | json }},
+    locale: {{ request.locale.iso_code | json }}
+  };
 </script>
 <script src="{{ 'launcher.js' | asset_url }}" async></script>
 

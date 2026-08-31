@@ -1,6 +1,6 @@
 {
   "include": ["env.d.ts", "**/*.ts", "**/*.tsx", ".react-router/types/**/*"],
-  "exclude": ["node_modules", "packages/schema/src/index.test.ts", "packages/renderer/src/index.test.ts", "app/lib/crypto.server.test.ts", "app/lib/editor-token.test.ts", "app/lib/editor-tree.test.ts", "app/lib/editor-properties.test.ts", "app/lib/editor-steps.test.ts", "app/lib/editor-persist.test.ts", "app/lib/campaign-patch.test.ts", "extensions/popup-embed/src/triggers.test.ts", "extensions/popup-embed/src/targeting.test.ts", "extensions/popup-embed/src/frequency.test.ts", "scripts"],
+  "exclude": ["node_modules", "packages/schema/src/index.test.ts", "packages/renderer/src/index.test.ts", "app/lib/crypto.server.test.ts", "app/lib/editor-token.test.ts", "app/lib/editor-tree.test.ts", "app/lib/editor-properties.test.ts", "app/lib/editor-steps.test.ts", "app/lib/editor-persist.test.ts", "app/lib/campaign-patch.test.ts", "extensions/popup-embed/src/triggers.test.ts", "extensions/popup-embed/src/targeting.test.ts", "extensions/popup-embed/src/frequency.test.ts", "extensions/popup-embed/src/launch-gate.test.ts", "scripts"],
   "compilerOptions": {
     "lib": ["DOM", "DOM.Iterable", "ES2022"],
     "strict": true,

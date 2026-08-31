@@ -8,7 +8,10 @@ import {
   holdoutFromState,
 } from "./holdout.ts";
 import { loadVisitor, patchCampaign } from "./identity.ts";
-import { frequencyBlocksShow, parseFrequency, sessionAlreadyShown } from "./frequency.ts";
+import { parseFrequency, sessionAlreadyShown } from "./frequency.ts";
+import { shouldDecideHoldout } from "./launch-gate.ts";
+import { readPageContext } from "./page-context.ts";
+import { hourInZone, targetingNeedsCart } from "./targeting.ts";
 
 declare const __EP_BUILD_ID__: string;
 
@@ -57,8 +60,10 @@ async function run(shop: string, proxy: string, w: Window & WindowGlobals): Prom
       timezone?: string;
       shopTimezone?: string;
       appVersion?: string;
+      country?: string;
       campaigns?: Array<{
         id?: string;
+        targeting?: unknown;
         holdoutPercent?: number;
         frequency?: { reshowAfterCloseDays?: number; suppressIfAnyPopupSeenDays?: number; preloadImages?: boolean };
         config?: { holdoutPercent?: number; frequencyDays?: number };
@@ -70,10 +75,33 @@ async function run(shop: string, proxy: string, w: Window & WindowGlobals): Prom
     const campaign = data.campaigns?.[0];
     const campaignId = campaign?.id;
     if (!campaignId) return;
+    const page = readPageContext(w);
+    let cartTotal = page.cartTotal;
+    if (cartTotal == null && targetingNeedsCart(campaign.targeting)) {
+      try {
+        const cartRes = await fetch("/cart.js");
+        const cart = (await cartRes.json()) as { total_price?: number };
+        cartTotal = Number(cart.total_price || 0) / 100;
+      } catch {
+        cartTotal = null;
+      }
+    }
+    const ctx = {
+      path: page.path,
+      pageType: page.pageType,
+      referrerDomain: page.referrerDomain,
+      search: page.search,
+      country: String(data.country || ""),
+      cartTotal,
+      hour: hourInZone(Date.now(), tz || w.__EMAIL_POPUP_TZ__ || "UTC"),
+      loggedIn: page.loggedIn,
+    };
     const state = loadVisitor();
     const frequency = parseFrequency(campaign.frequency, campaign.config?.frequencyDays);
     if (
-      frequencyBlocksShow({
+      !shouldDecideHoldout({
+        targeting: campaign.targeting,
+        ctx,
         now: Date.now(),
         frequency,
         state,

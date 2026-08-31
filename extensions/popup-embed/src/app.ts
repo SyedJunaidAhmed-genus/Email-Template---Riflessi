@@ -23,7 +23,9 @@ import {
 import {
   hourInZone,
   targetingAllowsShow,
+  targetingNeedsCart,
 } from "./targeting.ts";
+import { readPageContext } from "./page-context.ts";
 import { assignVariant } from "./variant.ts";
 
 const w = window as Window & WindowGlobals;
@@ -92,38 +94,28 @@ async function start(): Promise<void> {
     useShadowDom = data.useShadowDom === true;
     const campaign = data.campaigns?.[0];
     if (!campaign) return;
-    let cartTotal: number | null = null;
-    try {
-      const cartRes = await fetch("/cart.js");
-      const cart = (await cartRes.json()) as { total_price?: number };
-      cartTotal = Number(cart.total_price || 0) / 100;
-    } catch {
-      cartTotal = null;
+    const page = readPageContext(w);
+    let cartTotal = page.cartTotal;
+    if (cartTotal == null && targetingNeedsCart(campaign.targeting)) {
+      try {
+        const cartRes = await fetch("/cart.js");
+        const cart = (await cartRes.json()) as { total_price?: number };
+        cartTotal = Number(cart.total_price || 0) / 100;
+      } catch {
+        cartTotal = null;
+      }
     }
-    const shopify = (window as Window & {
-      ShopifyAnalytics?: { meta?: { page?: { pageType?: string } } };
-      Shopify?: { customer?: unknown };
-    });
-    let referrerHost = "";
-    try {
-      referrerHost = document.referrer ? new URL(document.referrer).hostname : "";
-    } catch {
-      referrerHost = "";
-    }
-    if (
-      !targetingAllowsShow(campaign.targeting, {
-        path: location.pathname,
-        pageType: String(shopify.ShopifyAnalytics?.meta?.page?.pageType || ""),
-        referrerDomain: referrerHost,
-        search: location.search,
-        country: String(data.country || ""),
-        cartTotal,
-        hour: hourInZone(Date.now(), shopTz),
-        loggedIn: Boolean(shopify.Shopify?.customer),
-      })
-    ) {
-      return;
-    }
+    const ctx = {
+      path: page.path,
+      pageType: page.pageType,
+      referrerDomain: page.referrerDomain,
+      search: page.search,
+      country: String(data.country || ""),
+      cartTotal,
+      hour: hourInZone(Date.now(), shopTz),
+      loggedIn: page.loggedIn,
+    };
+    if (!targetingAllowsShow(campaign.targeting, ctx)) return;
     if (frequencyBlocksCampaign(campaign)) return;
     const state = loadVisitor();
     const decided = decideHoldout({

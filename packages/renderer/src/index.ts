@@ -372,7 +372,16 @@ function applyTypeProps(
   }
   if (node.type === "game") {
     el.setAttribute("data-ep-game", String(props.gameId ?? ""));
-    el.textContent = "";
+    el.replaceChildren();
+    const payload = el.ownerDocument.createElement("script");
+    payload.type = "application/json";
+    payload.setAttribute("data-ep-game-config", "true");
+    try {
+      payload.textContent = JSON.stringify(props.config ?? {});
+    } catch {
+      payload.textContent = "{}";
+    }
+    el.append(payload);
     return;
   }
   if (node.type === "countdown") {

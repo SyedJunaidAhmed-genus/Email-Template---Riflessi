@@ -371,3 +371,29 @@ test("choice_group stamps questionKey onto option inputs", () => {
   assert.equal(dry.name, "ep-q-q");
   result.destroy();
 });
+
+test("game host carries gameId and JSON config for lazy mount", () => {
+  const document = page();
+  const doc = emailDocument({
+    steps: [
+      {
+        id: "s_game",
+        type: "game",
+        name: "Wheel",
+        content: {
+          id: "g",
+          type: "game",
+          props: { gameId: "spin_wheel", config: { buttonLabel: "SPIN TO WIN" } },
+          style: {},
+        },
+      },
+    ],
+  });
+  const result = renderPopup(doc, { document });
+  assert.ok(result);
+  const host = result.root.querySelector("[data-ep-game='spin_wheel']");
+  assert.ok(host);
+  const json = host.querySelector("script[data-ep-game-config]")?.textContent;
+  assert.equal(JSON.parse(json || "{}").buttonLabel, "SPIN TO WIN");
+  result.destroy();
+});

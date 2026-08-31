@@ -28,6 +28,7 @@ import {
 import { readPageContext } from "./page-context.ts";
 import { assignVariant } from "./variant.ts";
 import { collectGameId, collectPopupAnswers } from "./capture-answers.ts";
+import { mountPopupGames } from "./game-host.ts";
 
 const w = window as Window & WindowGlobals;
 const shop = w.__EMAIL_POPUP_SHOP__;
@@ -254,8 +255,41 @@ function showCampaign(campaign: LegacyCampaign, variantId: string): void {
   });
   if (!rendered) return;
   markSessionShown(window.sessionStorage, campaign.id);
+  const innerDestroy = rendered.destroy;
+  let destroyGames = () => {};
+  rendered.destroy = () => {
+    destroyGames();
+    innerDestroy();
+  };
   bindCapture(rendered.root, campaign, variantId, () => rendered?.destroy());
   onPopupPainted(rendered.root, campaign.id, variantId);
+  const appSrc = w.__EMAIL_POPUP_APP_SRC__ || "";
+  void mountPopupGames({
+    root: rendered.root,
+    theme: doc.theme,
+    appSrc,
+    isMobile: currentDevice(window.innerWidth) === "mobile",
+    prefersReducedMotion: Boolean(
+      window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches,
+    ),
+    onEvent: (gameId, event) => {
+      if (event.type === "start") {
+        track(campaign.id, "game_start", { variantId, payload: { gameId } });
+      }
+      if (event.type === "complete") {
+        track(campaign.id, "game_complete", {
+          variantId,
+          payload: { gameId, result: event.result, score: event.score, outcomeKey: event.outcomeKey },
+        });
+      }
+    },
+  })
+    .then((stop) => {
+      destroyGames = stop;
+    })
+    .catch(() => {
+      /* fail silent */
+    });
 }
 
 function bindCapture(

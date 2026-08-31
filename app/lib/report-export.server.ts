@@ -304,9 +304,12 @@ async function buildExportCsv(input: { shopId: string; kind: ReportExportKind; s
     const campaigns = await listCampaigns(input.shopId);
     const sort = parseCampaignSort(params.get("sort"), params.get("dir"));
     const grain = sliceQuery(filters);
+    const empty = { impressions: 0, submits: 0, emails_captured: 0, sms_captured: 0, attributed_revenue: 0 };
+    type CampaignFactMap = Record<string, typeof empty>;
+    const emptyCampaignMap: CampaignFactMap = {};
     const sliced = hasCodeSliceFilters(filters);
     const [campaignFacts, codes, sliceRows, variants] = await Promise.all([
-      sliced ? Promise.resolve({}) : loadCampaignFacts(input.shopId, range.start, range.end),
+      sliced ? Promise.resolve(emptyCampaignMap) : loadCampaignFacts(input.shopId, range.start, range.end),
       loadCampaignCodesIssued(input.shopId, range.start, range.end),
       sliced
         ? loadSliceDetailRows({ shopId: input.shopId, start: range.start, end: range.end, ...grain })
@@ -321,7 +324,6 @@ async function buildExportCsv(input: { shopId: string; kind: ReportExportKind; s
           sliceRows.filter((row) => !filters.gameId || gameByVariant.get(row.variantId) === filters.gameId),
         )
       : campaignFacts;
-    const empty = { impressions: 0, submits: 0, emails_captured: 0, sms_captured: 0, attributed_revenue: 0 };
     let campaignRows = sortCampaignRows(
       buildCampaignRows(
         campaigns.map((campaign) => ({

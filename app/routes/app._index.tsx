@@ -89,6 +89,15 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     },
     trend: [],
   };
+  const campaignEmpty = {
+    impressions: 0,
+    submits: 0,
+    emails_captured: 0,
+    sms_captured: 0,
+    attributed_revenue: 0,
+  };
+  type CampaignFactMap = Record<string, typeof campaignEmpty>;
+  const emptyCampaignMap: CampaignFactMap = {};
 
   const [
     facts,
@@ -112,10 +121,10 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     filters.compare && !sliced
       ? loadHoldoutFacts(shop.id, range.compareStart, range.compareEnd)
       : Promise.resolve(emptyHoldout),
-    sliced ? Promise.resolve({}) : loadCampaignFacts(shop.id, range.start, range.end),
+    sliced ? Promise.resolve(emptyCampaignMap) : loadCampaignFacts(shop.id, range.start, range.end),
     filters.compare && !sliced
       ? loadCampaignFacts(shop.id, range.compareStart, range.compareEnd)
-      : Promise.resolve({}),
+      : Promise.resolve(emptyCampaignMap),
     loadCampaignCodesIssued(shop.id, range.start, range.end),
     loadVariantGameIds(shop.id),
     sliced
@@ -131,13 +140,6 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
       : Promise.resolve([]),
   ]);
 
-  const campaignEmpty = {
-    impressions: 0,
-    submits: 0,
-    emails_captured: 0,
-    sms_captured: 0,
-    attributed_revenue: 0,
-  };
   const gameByVariant = new Map(variants.map((row) => [row.id, row.primaryGameId]));
   const filteredSlice = sliceRows.filter(
     (row) => !filters.gameId || gameByVariant.get(row.variantId) === filters.gameId,

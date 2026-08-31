@@ -289,12 +289,19 @@ export type PopupDocument = {
 export type ConfigField =
   | { key: string; type: "text"; label: string; help?: string; maxLength?: number }
   | { key: string; type: "number"; label: string; min?: number; max?: number; step?: number; suffix?: string }
-  | { key: string; type: "toggle"; label: string; help?: string }
+  | { key: string; type: "toggle"; label: string; help?: string; locked?: boolean }
   | { key: string; type: "select"; label: string; options: Array<{ value: string; label: string }> }
   | { key: string; type: "color_token"; label: string }
   | { key: string; type: "image"; label: string }
   | { key: string; type: "reward"; label: string }
-  | { key: string; type: "outcome_list"; label: string; minItems: number; maxItems: number }
+  | {
+      key: string;
+      type: "outcome_list";
+      label: string;
+      minItems: number;
+      maxItems: number;
+      valueMode?: "weight" | "minScore";
+    }
   | { key: string; type: "group"; label: string; fields: ConfigField[] };
 
 export const DEFAULT_THEME_TOKENS: ThemeTokens = {

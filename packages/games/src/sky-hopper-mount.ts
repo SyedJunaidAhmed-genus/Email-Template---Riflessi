@@ -1,18 +1,12 @@
 import type { GameContext, GameInstance } from "./types.ts";
 import { resolveOutcome } from "./resolve-outcome.ts";
-import {
-  createWorld,
-  flap,
-  gapRng,
-  HOPPER_TUNING,
-  stepWorld,
-  type HopperWorld,
-} from "./sky-hopper-sim.ts";
+import { createWorld, flap, gapRng, HOPPER_TUNING, stepWorld } from "./sky-hopper-sim.ts";
 import type { SkyHopperConfig } from "./sky-hopper.ts";
 
 const STEP = 1 / 60;
 const VIEW_W = 360;
 const VIEW_H = 480;
+const FADE_MS = 180;
 
 export function mountSkyHopper(ctx: GameContext<SkyHopperConfig>): GameInstance {
   const root = ctx.root;
@@ -56,7 +50,8 @@ export function mountSkyHopper(ctx: GameContext<SkyHopperConfig>): GameInstance 
   let acc = 0;
   let last = performance.now();
   let raf = 0;
-  let paused = Boolean(ctx.prefersReducedMotion);
+  let fadeTimer = 0;
+  let paused = false;
   let started = false;
   let finished = false;
   const nextGap = () => rng();
@@ -95,7 +90,7 @@ export function mountSkyHopper(ctx: GameContext<SkyHopperConfig>): GameInstance 
     finished = true;
     paused = true;
     if (raf) cancelAnimationFrame(raf);
-    const picked = pickResult(ctx.config, score);
+    const picked = hopperOutcome(ctx.config, score);
     live.textContent = String(score);
     claim.style.display = "";
     skip.disabled = true;
@@ -168,13 +163,24 @@ export function mountSkyHopper(ctx: GameContext<SkyHopperConfig>): GameInstance 
   overlay();
   paint();
   live.textContent = ctx.config.prompt || ctx.t("Tap to fly");
-  if (!ctx.prefersReducedMotion) raf = requestAnimationFrame(tick);
+  if (ctx.prefersReducedMotion) {
+    canvas.style.transition = `opacity ${FADE_MS}ms ease`;
+    canvas.style.opacity = "0";
+    claim.style.display = "";
+    fadeTimer = window.setTimeout(() => {
+      ensureStart();
+      finish(0);
+    }, FADE_MS);
+  } else {
+    raf = requestAnimationFrame(tick);
+  }
 
   return {
     destroy() {
       finished = true;
       paused = true;
       if (raf) cancelAnimationFrame(raf);
+      if (fadeTimer) window.clearTimeout(fadeTimer);
       canvas.removeEventListener("pointerdown", onFlap);
       doc.removeEventListener("keydown", onKey);
       doc.removeEventListener("visibilitychange", onVis);
@@ -193,21 +199,25 @@ export function mountSkyHopper(ctx: GameContext<SkyHopperConfig>): GameInstance 
   };
 }
 
-function pickResult(config: SkyHopperConfig, score: number) {
+export function hopperOutcome(config: SkyHopperConfig, score: number) {
   if (config.mode === "scoreTiers") {
+    const fallbackKey = config.fallbackRewardId || "fallback";
     return resolveOutcome(
       {
         mode: "tiers",
         tiers: (config.tiers || []).map((row) => ({
-          minScore: Number.isFinite(row.weight) ? row.weight : 0,
-          key: row.key,
+          minScore: Number.isFinite(row.minScore) ? Number(row.minScore) : 0,
+          key: row.rewardId || row.key,
         })),
-        fallbackKey: "fallback",
+        fallbackKey,
       },
       { score },
     );
   }
-  return resolveOutcome({ mode: "always", outcomeKey: "win" }, { score });
+  return resolveOutcome(
+    { mode: "always", outcomeKey: config.fallbackRewardId || "win" },
+    { score },
+  );
 }
 
 function buttonCss(ctx: GameContext<SkyHopperConfig>): string {

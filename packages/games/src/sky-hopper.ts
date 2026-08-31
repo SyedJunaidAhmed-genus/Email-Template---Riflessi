@@ -45,7 +45,7 @@ export const skyHopper: GameModule<SkyHopperConfig> = {
         { value: "scoreTiers", label: "Score tiers" },
       ],
     },
-    { key: "tiers", type: "outcome_list", label: "Score tiers", minItems: 0, maxItems: 6 },
+    { key: "tiers", type: "outcome_list", label: "Score tiers", minItems: 0, maxItems: 6, valueMode: "minScore" },
     {
       key: "fallbackRewardId",
       type: "reward",
@@ -57,13 +57,14 @@ export const skyHopper: GameModule<SkyHopperConfig> = {
       type: "toggle",
       label: "Skip and claim",
       help: "Always on. Visitors who cannot play still get a reward.",
+      locked: true,
     },
   ],
   defaultConfig: {
     timeLimitSeconds: 20,
     difficulty: "easy",
     mode: "alwaysWin",
-    tiers: [{ key: "gold", label: "Gold", weight: 3 }],
+    tiers: [{ key: "gold", label: "Gold", weight: 0, minScore: 3 }],
     prompt: "Tap to fly",
     showSkipButton: true,
   },
@@ -80,6 +81,9 @@ export const skyHopper: GameModule<SkyHopperConfig> = {
     }
     if (config.mode === "scoreTiers" && !config.fallbackRewardId) {
       errors.push("Score tiers need a fallback reward.");
+    }
+    if (config.showSkipButton === false) {
+      errors.push("Skip and claim cannot be turned off.");
     }
     return errors.length ? { ok: false, errors } : { ok: true };
   },

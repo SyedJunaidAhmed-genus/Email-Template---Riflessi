@@ -73,6 +73,7 @@ function GameConfigField({
         rows={current}
         minItems={field.minItems}
         maxItems={field.maxItems}
+        valueMode={field.valueMode}
         rewardOptions={rewardOptions}
         onChange={set}
       />
@@ -83,7 +84,15 @@ function GameConfigField({
     return (
       <label className="ep-ui-field">
         <span className="ep-ui-field__label">
-          <input type="checkbox" checked={Boolean(current)} onChange={(event) => set(event.target.checked)} />
+          <input
+            type="checkbox"
+            checked={field.locked ? true : Boolean(current)}
+            disabled={Boolean(field.locked)}
+            onChange={(event) => {
+              if (field.locked) return;
+              set(event.target.checked);
+            }}
+          />
           {field.label}
         </span>
         {field.help ? <span className="ep-ui-field__hint">{field.help}</span> : null}

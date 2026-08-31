@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { parseHTML } from "linkedom";
 import { DEFAULT_THEME_TOKENS } from "@email-popup/schema";
 import { loadRegisteredGame } from "./registry.ts";
+import { hopperOutcome } from "./sky-hopper-mount.ts";
 import { circleHitsRect, createWorld, flap, HOPPER_TUNING, stepWorld } from "./sky-hopper-sim.ts";
 import { skyHopper } from "./sky-hopper.ts";
 
@@ -61,14 +62,31 @@ test("sky_hopper is a skill registry line with skip always on", async () => {
   assert.equal(skyHopper.defaultConfig.mode, "alwaysWin");
   assert.equal(skyHopper.defaultConfig.showSkipButton, true);
   assert.equal(skyHopper.defaultConfig.timeLimitSeconds, 20);
+  assert.equal(skyHopper.defaultConfig.tiers[0]?.minScore, 3);
+  const skipField = skyHopper.configSchema.find((field) => field.key === "showSkipButton");
+  assert.equal(skipField && skipField.type === "toggle" && skipField.locked, true);
+  assert.equal(skyHopper.validate({ ...skyHopper.defaultConfig, showSkipButton: false }).ok, false);
 });
 
-test("Skip and claim completes without restarting", () => {
+test("score tiers use minScore and the merchant fallback reward", () => {
+  const config: typeof skyHopper.defaultConfig = {
+    ...skyHopper.defaultConfig,
+    mode: "scoreTiers",
+    fallbackRewardId: "bronze",
+    tiers: [{ key: "gold", label: "Gold", weight: 0, minScore: 3, rewardId: "gold_pack" }],
+  };
+  assert.equal(hopperOutcome(config, 0).outcomeKey, "bronze");
+  assert.equal(hopperOutcome(config, 0).result, "lose");
+  assert.equal(hopperOutcome(config, 3).outcomeKey, "gold_pack");
+  assert.equal(hopperOutcome(config, 3).result, "win");
+});
+
+test("reduced motion jumps to the outcome and skip stays on screen", async () => {
   const host = page();
   const events: Array<{ type: string; outcomeKey?: string; score?: number }> = [];
   const instance = skyHopper.mount({
     root: host,
-    config: { ...skyHopper.defaultConfig, seed: 1 },
+    config: { ...skyHopper.defaultConfig, showSkipButton: false, seed: 1 },
     theme: DEFAULT_THEME_TOKENS,
     prefersReducedMotion: true,
     isMobile: true,
@@ -79,13 +97,11 @@ test("Skip and claim completes without restarting", () => {
     (button.textContent || "").includes("Skip and claim"),
   );
   assert.equal(skip?.type, "button");
-  skip?.click();
+  await new Promise((resolve) => setTimeout(resolve, 250));
   assert.equal(events.some((event) => event.type === "start"), true);
   const done = events.find((event) => event.type === "complete");
   assert.equal(done?.outcomeKey, "win");
   assert.equal(done?.score, 0);
-  skip?.click();
-  assert.equal(events.filter((event) => event.type === "complete").length, 1);
   instance.destroy();
   assert.equal(host.childNodes.length, 0);
 });

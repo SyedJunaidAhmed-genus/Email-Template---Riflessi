@@ -14,6 +14,7 @@ export type OutcomeListProps = {
   rows: unknown;
   minItems: number;
   maxItems: number;
+  valueMode?: "weight" | "minScore";
   rewardOptions?: Array<{ value: string; label: string }>;
   onChange: (rows: OutcomeRow[]) => void;
 };
@@ -23,6 +24,7 @@ export function OutcomeList({
   rows: raw,
   minItems,
   maxItems,
+  valueMode = "weight",
   rewardOptions = [],
   onChange,
 }: OutcomeListProps) {
@@ -39,17 +41,31 @@ export function OutcomeList({
                 onChange={(event) => onChange(patchOutcome(rows, index, { label: event.target.value }))}
               />
             </Field>
-            <Field label="Win probability" hint="%">
-              <TextInput
-                type="number"
-                min={0}
-                max={100}
-                value={row.weight}
-                onChange={(event) =>
-                  onChange(patchOutcome(rows, index, { weight: Number(event.target.value) }))
-                }
-              />
-            </Field>
+            {valueMode === "minScore" ? (
+              <Field label="Min score">
+                <TextInput
+                  type="number"
+                  min={0}
+                  max={99}
+                  value={row.minScore ?? 0}
+                  onChange={(event) =>
+                    onChange(patchOutcome(rows, index, { minScore: Number(event.target.value) }))
+                  }
+                />
+              </Field>
+            ) : (
+              <Field label="Win probability" hint="%">
+                <TextInput
+                  type="number"
+                  min={0}
+                  max={100}
+                  value={row.weight}
+                  onChange={(event) =>
+                    onChange(patchOutcome(rows, index, { weight: Number(event.target.value) }))
+                  }
+                />
+              </Field>
+            )}
             <Field label="Reward">
               {rewardOptions.length ? (
                 <Select
@@ -106,7 +122,14 @@ export function OutcomeList({
         variant="secondary"
         disabled={rows.length >= maxItems}
         disabledReason={`At most ${maxItems}`}
-        onClick={() => onChange(addOutcome(rows, maxItems))}
+        onClick={() => {
+          const next = addOutcome(rows, maxItems);
+          if (valueMode !== "minScore" || next.length <= rows.length) {
+            onChange(next);
+            return;
+          }
+          onChange(patchOutcome(next, next.length - 1, { label: "Reward", minScore: 0, weight: 0 }));
+        }}
       >
         Add
       </Button>

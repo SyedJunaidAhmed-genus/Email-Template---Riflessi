@@ -10,7 +10,15 @@ test("parseOutcomeRows keeps extra fields like colorToken", () => {
     { key: "s2", label: "Try again", weight: 0 },
   ]);
   assert.equal(rows[0]?.weight, 100);
+  assert.equal(rows[0]?.minScore, undefined);
   assert.equal((rows[0] as { colorToken?: string }).colorToken, "accent");
+});
+
+test("parseOutcomeRows keeps minScore for skill tiers", () => {
+  const rows = parseOutcomeRows([{ key: "gold", label: "Gold", weight: 0, minScore: 3 }]);
+  assert.equal(rows[0]?.minScore, 3);
+  const patched = patchOutcome(rows, 0, { minScore: 5 });
+  assert.equal(patched[0]?.minScore, 5);
 });
 
 test("add and remove respect min and max", () => {

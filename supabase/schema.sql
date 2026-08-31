@@ -634,3 +634,353 @@ begin
 end;
 $$;
 alter table daily_holdout_facts enable row level security;
+
+-- SPEC 4.1–4.9 additions (migrations 002–009)
+-- ---------------------------------------------------------------------------
+-- Shop-level design tokens and campaign variants (SPEC 4.1).
+-- Retain at most 50 revisions per variant; prune on write.
+
+create table if not exists shop_themes (
+  shop_id uuid primary key references shops(id) on delete cascade,
+  tokens jsonb not null default '{}'::jsonb,
+  imported_from_storefront_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create trigger shop_themes_updated_at before update on shop_themes
+  for each row execute function set_updated_at();
+
+create table if not exists variants (
+  id uuid primary key default gen_random_uuid(),
+  shop_id uuid not null references shops(id) on delete cascade,
+  campaign_id uuid not null references campaigns(id) on delete cascade,
+  name text not null,
+  document jsonb not null default '{}'::jsonb,
+  traffic_weight integer not null default 100
+    check (traffic_weight between 0 and 100),
+  status text not null default 'active'
+    check (status in ('active', 'paused', 'archived')),
+  is_control boolean not null default false,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists variants_campaign_idx
+  on variants (shop_id, campaign_id, status);
+create trigger variants_updated_at before update on variants
+  for each row execute function set_updated_at();
+
+create table if not exists variant_revisions (
+  id uuid primary key default gen_random_uuid(),
+  shop_id uuid not null references shops(id) on delete cascade,
+  variant_id uuid not null references variants(id) on delete cascade,
+  document jsonb not null,
+  label text,
+  created_by text,
+  created_at timestamptz not null default now()
+);
+create index if not exists variant_revisions_variant_idx
+  on variant_revisions (variant_id, created_at desc);
+
+create or replace function prune_variant_revisions()
+returns trigger
+language plpgsql
+as $$
+begin
+  delete from variant_revisions
+  where id in (
+    select id from variant_revisions
+    where variant_id = new.variant_id
+    order by created_at desc
+    offset 50
+  );
+  return new;
+end;
+$$;
+
+drop trigger if exists variant_revisions_prune on variant_revisions;
+create trigger variant_revisions_prune
+  after insert on variant_revisions
+  for each row execute function prune_variant_revisions();
+
+alter table shop_themes enable row level security;
+alter table variants enable row level security;
+alter table variant_revisions enable row level security;
+
+-- Triggers, targeting and frequency as typed campaign columns (SPEC 4.2).
+
+alter table campaigns
+  add column if not exists priority integer not null default 0,
+  add column if not exists triggers jsonb not null default '[]'::jsonb,
+  add column if not exists targeting jsonb not null default '{}'::jsonb,
+  add column if not exists frequency jsonb not null default
+    '{"reshowAfterCloseDays": 5, "suppressIfAnyPopupSeenDays": 1}'::jsonb,
+  add column if not exists holdout_percent numeric(5,2) not null default 5.00
+    check (holdout_percent >= 0 and holdout_percent <= 50),
+  add column if not exists archived_at timestamptz;
+
+create index if not exists campaigns_shop_priority_idx
+  on campaigns (shop_id, priority desc, published_at desc)
+  where status = 'published';
+
+-- Rewards and issued discount codes (SPEC 4.3).
+
+create table if not exists rewards (
+  id uuid primary key default gen_random_uuid(),
+  shop_id uuid not null references shops(id) on delete cascade,
+  name text not null,
+  kind text not null
+    check (kind in ('percentage', 'fixed_amount', 'free_shipping', 'message_only')),
+  value numeric(12,2),
+  currency_code text,
+  code_mode text not null default 'unique'
+    check (code_mode in ('unique', 'shared')),
+  shared_code text,
+  code_prefix text not null default 'WELCOME',
+  minimum_subtotal numeric(12,2),
+  applies_to jsonb not null default '{"scope":"all"}'::jsonb,
+  expires_after_hours integer,
+  usage_limit integer default 1,
+  combines_with jsonb not null default
+    '{"orderDiscounts":false,"productDiscounts":false,"shippingDiscounts":true}'::jsonb,
+  shopify_price_rule_id text,
+  is_active boolean not null default true,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists rewards_shop_idx on rewards (shop_id, is_active);
+create trigger rewards_updated_at before update on rewards
+  for each row execute function set_updated_at();
+
+create table if not exists issued_codes (
+  id uuid primary key default gen_random_uuid(),
+  shop_id uuid not null references shops(id) on delete cascade,
+  reward_id uuid not null references rewards(id) on delete cascade,
+  subscriber_id uuid references subscribers(id) on delete set null,
+  campaign_id uuid references campaigns(id) on delete set null,
+  variant_id uuid references variants(id) on delete set null,
+  code text not null,
+  shopify_discount_id text,
+  issued_at timestamptz not null default now(),
+  redeemed_at timestamptz,
+  redeemed_order_id text,
+  redeemed_order_total numeric(14,2),
+  expires_at timestamptz
+);
+create unique index if not exists issued_codes_shop_code_uidx
+  on issued_codes (shop_id, code);
+create index if not exists issued_codes_subscriber_idx
+  on issued_codes (shop_id, subscriber_id);
+create index if not exists issued_codes_unredeemed_idx
+  on issued_codes (shop_id, issued_at desc) where redeemed_at is null;
+
+alter table rewards enable row level security;
+alter table issued_codes enable row level security;
+
+-- Daily variant / step / answer / holdout facts. Never a row per event (SPEC 4.4).
+
+create table if not exists daily_variant_facts (
+  shop_id uuid not null references shops(id) on delete cascade,
+  campaign_id uuid not null references campaigns(id) on delete cascade,
+  variant_id uuid not null references variants(id) on delete cascade,
+  report_date date not null,
+  device text not null default 'all' check (device in ('all','mobile','desktop','tablet')),
+  impressions integer not null default 0,
+  opens integer not null default 0,
+  closes integer not null default 0,
+  game_starts integer not null default 0,
+  game_completes integer not null default 0,
+  step_advances integer not null default 0,
+  submits integer not null default 0,
+  emails_captured integer not null default 0,
+  sms_captured integer not null default 0,
+  codes_issued integer not null default 0,
+  updated_at timestamptz not null default now(),
+  primary key (shop_id, variant_id, report_date, device)
+);
+create index if not exists daily_variant_facts_campaign_idx
+  on daily_variant_facts (shop_id, campaign_id, report_date desc);
+
+create table if not exists daily_step_facts (
+  shop_id uuid not null references shops(id) on delete cascade,
+  variant_id uuid not null references variants(id) on delete cascade,
+  step_id text not null,
+  report_date date not null,
+  views integer not null default 0,
+  advances integer not null default 0,
+  exits integer not null default 0,
+  updated_at timestamptz not null default now(),
+  primary key (shop_id, variant_id, step_id, report_date)
+);
+
+create table if not exists answer_facts (
+  shop_id uuid not null references shops(id) on delete cascade,
+  variant_id uuid not null references variants(id) on delete cascade,
+  step_id text not null,
+  answer_key text not null,
+  report_date date not null,
+  count integer not null default 0,
+  submits integer not null default 0,
+  primary key (shop_id, variant_id, step_id, answer_key, report_date)
+);
+
+create table if not exists daily_holdout_facts (
+  shop_id uuid not null references shops(id) on delete cascade,
+  campaign_id uuid not null references campaigns(id) on delete cascade,
+  report_date date not null,
+  holdout_sessions integer not null default 0,
+  exposed_sessions integer not null default 0,
+  holdout_orders integer not null default 0,
+  exposed_orders integer not null default 0,
+  holdout_revenue numeric(14,2) not null default 0,
+  exposed_revenue numeric(14,2) not null default 0,
+  updated_at timestamptz not null default now(),
+  primary key (shop_id, campaign_id, report_date)
+);
+
+alter table daily_variant_facts enable row level security;
+alter table daily_step_facts enable row level security;
+alter table answer_facts enable row level security;
+alter table daily_holdout_facts enable row level security;
+
+-- A/B tests (SPEC 4.5).
+
+create table if not exists ab_tests (
+  id uuid primary key default gen_random_uuid(),
+  shop_id uuid not null references shops(id) on delete cascade,
+  campaign_id uuid not null references campaigns(id) on delete cascade,
+  name text not null,
+  metric text not null default 'submit_rate'
+    check (metric in ('submit_rate','email_rate','sms_rate','revenue_per_visitor')),
+  started_at timestamptz not null default now(),
+  ended_at timestamptz,
+  outcome text not null default 'ongoing'
+    check (outcome in ('ongoing','winner','inconclusive','stopped')),
+  winner_variant_id uuid references variants(id) on delete set null,
+  minimum_sample_per_variant integer not null default 1000,
+  created_at timestamptz not null default now()
+);
+create index if not exists ab_tests_campaign_idx
+  on ab_tests (shop_id, campaign_id, started_at desc);
+
+alter table ab_tests enable row level security;
+
+-- Orders attributed to a signup or a code (SPEC 4.6).
+
+create table if not exists attributed_orders (
+  id uuid primary key default gen_random_uuid(),
+  shop_id uuid not null references shops(id) on delete cascade,
+  shopify_order_id text not null,
+  subscriber_id uuid references subscribers(id) on delete set null,
+  campaign_id uuid references campaigns(id) on delete set null,
+  variant_id uuid references variants(id) on delete set null,
+  issued_code_id uuid references issued_codes(id) on delete set null,
+  attribution_type text not null
+    check (attribution_type in ('code', 'signup_window', 'holdout_control')),
+  order_total numeric(14,2) not null default 0,
+  currency_code text,
+  ordered_at timestamptz not null,
+  created_at timestamptz not null default now()
+);
+create unique index if not exists attributed_orders_shop_order_uidx
+  on attributed_orders (shop_id, shopify_order_id);
+create index if not exists attributed_orders_campaign_idx
+  on attributed_orders (shop_id, campaign_id, ordered_at desc);
+
+alter table attributed_orders enable row level security;
+
+-- Subscriber fields for variants, quiz answers, consent evidence, Shopify tags (SPEC 4.7).
+-- consent_snapshot is append-only in application code. Never rewrite it.
+
+alter table subscribers
+  add column if not exists variant_id uuid references variants(id) on delete set null,
+  add column if not exists answers jsonb not null default '{}'::jsonb,
+  add column if not exists game_played text,
+  add column if not exists device text,
+  add column if not exists utm jsonb not null default '{}'::jsonb,
+  add column if not exists consent_snapshot jsonb not null default '{}'::jsonb,
+  add column if not exists shopify_tag_status text not null default 'pending'
+    check (shopify_tag_status in ('pending','synced','error','skipped'));
+
+create index if not exists subscribers_shop_variant_idx
+  on subscribers (shop_id, variant_id, created_at desc);
+create index if not exists subscribers_game_idx
+  on subscribers (shop_id, game_played, created_at desc)
+  where game_played is not null;
+
+-- bump_variant_facts: concurrent-safe increment of daily_variant_facts (SPEC 4.9).
+-- Upserts the device-specific row and the device = 'all' row separately.
+-- File is 009 because task 0.2 is migrations 002–009 plus this function.
+-- Kill-switch migration 010 is a later task.
+
+create or replace function bump_variant_facts(
+  p_shop_id uuid,
+  p_campaign_id uuid,
+  p_variant_id uuid,
+  p_date date,
+  p_device text default 'all',
+  p_impressions integer default 0,
+  p_opens integer default 0,
+  p_closes integer default 0,
+  p_game_starts integer default 0,
+  p_game_completes integer default 0,
+  p_step_advances integer default 0,
+  p_submits integer default 0,
+  p_emails integer default 0,
+  p_sms integer default 0,
+  p_codes integer default 0
+)
+returns void
+language plpgsql
+as $$
+begin
+  insert into daily_variant_facts (
+    shop_id, campaign_id, variant_id, report_date, device,
+    impressions, opens, closes, game_starts, game_completes, step_advances,
+    submits, emails_captured, sms_captured, codes_issued, updated_at
+  )
+  values (
+    p_shop_id, p_campaign_id, p_variant_id, p_date, p_device,
+    p_impressions, p_opens, p_closes, p_game_starts, p_game_completes, p_step_advances,
+    p_submits, p_emails, p_sms, p_codes, now()
+  )
+  on conflict (shop_id, variant_id, report_date, device)
+  do update set
+    impressions = daily_variant_facts.impressions + excluded.impressions,
+    opens = daily_variant_facts.opens + excluded.opens,
+    closes = daily_variant_facts.closes + excluded.closes,
+    game_starts = daily_variant_facts.game_starts + excluded.game_starts,
+    game_completes = daily_variant_facts.game_completes + excluded.game_completes,
+    step_advances = daily_variant_facts.step_advances + excluded.step_advances,
+    submits = daily_variant_facts.submits + excluded.submits,
+    emails_captured = daily_variant_facts.emails_captured + excluded.emails_captured,
+    sms_captured = daily_variant_facts.sms_captured + excluded.sms_captured,
+    codes_issued = daily_variant_facts.codes_issued + excluded.codes_issued,
+    updated_at = now();
+
+  if p_device is distinct from 'all' then
+    insert into daily_variant_facts (
+      shop_id, campaign_id, variant_id, report_date, device,
+      impressions, opens, closes, game_starts, game_completes, step_advances,
+      submits, emails_captured, sms_captured, codes_issued, updated_at
+    )
+    values (
+      p_shop_id, p_campaign_id, p_variant_id, p_date, 'all',
+      p_impressions, p_opens, p_closes, p_game_starts, p_game_completes, p_step_advances,
+      p_submits, p_emails, p_sms, p_codes, now()
+    )
+    on conflict (shop_id, variant_id, report_date, device)
+    do update set
+      impressions = daily_variant_facts.impressions + excluded.impressions,
+      opens = daily_variant_facts.opens + excluded.opens,
+      closes = daily_variant_facts.closes + excluded.closes,
+      game_starts = daily_variant_facts.game_starts + excluded.game_starts,
+      game_completes = daily_variant_facts.game_completes + excluded.game_completes,
+      step_advances = daily_variant_facts.step_advances + excluded.step_advances,
+      submits = daily_variant_facts.submits + excluded.submits,
+      emails_captured = daily_variant_facts.emails_captured + excluded.emails_captured,
+      sms_captured = daily_variant_facts.sms_captured + excluded.sms_captured,
+      codes_issued = daily_variant_facts.codes_issued + excluded.codes_issued,
+      updated_at = now();
+  end if;
+end;
+$$;

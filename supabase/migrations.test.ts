@@ -1,0 +1,29 @@
+/* eslint-env node */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
+test("002–009 migrations and bump_variant_facts land together", () => {
+  const names = [
+    "002_variants_and_documents.sql",
+    "003_campaign_rules.sql",
+    "004_rewards.sql",
+    "005_events_and_game_facts.sql",
+    "006_ab_tests.sql",
+    "007_attribution.sql",
+    "008_subscriber_extensions.sql",
+    "009_rollup_functions.sql",
+  ];
+  for (const name of names) {
+    const sql = readFileSync(new URL(`./migrations/${name}`, import.meta.url), "utf8");
+    assert.ok(sql.length > 40, name);
+  }
+  const rollup = readFileSync(
+    new URL("./migrations/009_rollup_functions.sql", import.meta.url),
+    "utf8",
+  );
+  assert.match(rollup, /create or replace function bump_variant_facts\(/);
+  assert.match(rollup, /p_device text default 'all'/);
+  assert.match(rollup, /on conflict \(shop_id, variant_id, report_date, device\)/);
+  assert.match(rollup, /if p_device is distinct from 'all'/);
+});

@@ -65,6 +65,25 @@ async function runJob(job: JobRow) {
       await syncShopProfile(job.shop_id, job.shop_domain);
     } else if (job.type === "klaviyo_flush") {
       await flushKlaviyoForShop(job.shop_id);
+    } else if (job.type === "reward_pool") {
+      const rewardId = String(job.payload?.rewardId || "");
+      if (rewardId) {
+        const { unauthenticated } = await import("../shopify.server");
+        const { admin } = await unauthenticated.admin(job.shop_domain);
+        const { data: shop } = await supabase
+          .from("shops")
+          .select("currency_code")
+          .eq("id", job.shop_id)
+          .maybeSingle();
+        const { refillRewardPool } = await import("./rewards.server");
+        await refillRewardPool({
+          shopId: job.shop_id,
+          shopDomain: job.shop_domain,
+          currency: String(shop?.currency_code || "USD"),
+          rewardId,
+          admin,
+        });
+      }
     }
 
     await supabase

@@ -2,6 +2,8 @@ import type { ActionFunctionArgs } from "react-router";
 import { authenticateStorefrontProxy, jsonHeaders } from "../lib/proxy.server";
 import { getCampaign } from "../lib/campaigns.server";
 import { captureSubscriber } from "../lib/subscribers.server";
+import { getReward, issueCodeForCapture } from "../lib/rewards.server";
+import { PENDING_CODE_COPY } from "../lib/rewards";
 import { isKlaviyoConnected } from "../lib/klaviyo.server";
 import { processPendingJobs } from "../lib/jobs.server";
 import {
@@ -97,15 +99,48 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 
     void processPendingJobs(2).catch((error) => console.error("capture drain", error));
 
+    let code: string | null = campaign.config.discountCode || null;
+    let pendingCode = false;
+    if (campaign.config.rewardId) {
+      try {
+        const reward = await getReward(shop.id, campaign.config.rewardId);
+        if (reward) {
+          const { unauthenticated } = await import("../shopify.server");
+          let admin = null;
+          try {
+            ({ admin } = await unauthenticated.admin(shopDomain));
+          } catch {
+            admin = null;
+          }
+          const issued = await issueCodeForCapture({
+            shopId: shop.id,
+            shopDomain,
+            currency: shop.currency_code || "USD",
+            campaignId: campaign.id,
+            subscriberId: result.subscriber.id,
+            reward,
+            admin,
+          });
+          code = issued.code;
+          pendingCode = issued.pendingCode;
+        }
+      } catch {
+        code = null;
+        pendingCode = true;
+      }
+    }
+
     return Response.json(
       {
         ok: true,
         created: result.created,
-        discountCode: campaign.config.discountCode || null,
-        successMessage: campaign.config.successMessage,
+        discountCode: code,
+        pendingCode,
+        successMessage: pendingCode ? PENDING_CODE_COPY : campaign.config.successMessage,
         reward: captureReward({
           shopDomain,
-          code: campaign.config.discountCode || null,
+          code,
+          pendingCode,
         }),
         nextStepId: null,
       },

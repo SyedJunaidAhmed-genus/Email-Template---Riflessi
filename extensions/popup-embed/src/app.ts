@@ -235,7 +235,8 @@ function collectHttpUrls(value: unknown, out: string[]): void {
 function showCampaign(campaign: LegacyCampaign, variantId: string): void {
   const doc = campaignToDocument(campaign);
   if (!doc) return;
-  const rendered = renderPopup(doc, {
+  let rendered: ReturnType<typeof renderPopup> = null;
+  rendered = renderPopup(doc, {
     useShadow: useShadowDom,
     onClose: () => {
       const now = Date.now();
@@ -245,11 +246,16 @@ function showCampaign(campaign: LegacyCampaign, variantId: string): void {
   });
   if (!rendered) return;
   markSessionShown(window.sessionStorage, campaign.id);
-  bindCapture(rendered.root, campaign, variantId);
+  bindCapture(rendered.root, campaign, variantId, () => rendered?.destroy());
   onPopupPainted(rendered.root, campaign.id, variantId);
 }
 
-function bindCapture(root: HTMLElement, campaign: LegacyCampaign, variantId: string): void {
+function bindCapture(
+  root: HTMLElement,
+  campaign: LegacyCampaign,
+  variantId: string,
+  closePopup: () => void,
+): void {
   root.addEventListener("submit", (event) => {
     event.preventDefault();
     const form = event.target as HTMLFormElement;
@@ -277,7 +283,8 @@ function bindCapture(root: HTMLElement, campaign: LegacyCampaign, variantId: str
           error?: string;
           successMessage?: string;
           discountCode?: string;
-          reward?: { code?: string | null };
+          pendingCode?: boolean;
+          reward?: { code?: string | null; applyUrl?: string | null; pendingCode?: boolean };
         }) => {
           if (!res.ok) throw new Error(json.error || "Could not subscribe");
           return json;
@@ -290,10 +297,47 @@ function bindCapture(root: HTMLElement, campaign: LegacyCampaign, variantId: str
           { converted: true, lastClosedAt: now },
           { lastPopupAt: now, lastClosedAt: now, subscribed: true },
         );
+        const wrap = document.createElement("div");
         const ok = document.createElement("p");
+        const pending = json.pendingCode || json.reward?.pendingCode;
         const code = json.discountCode || json.reward?.code;
-        ok.textContent = (json.successMessage || "You are in.") + (code ? " Code: " + code : "");
-        form.replaceWith(ok);
+        const applyUrl = json.reward?.applyUrl || "";
+        if (pending) ok.textContent = json.successMessage || "Your code is on its way by email";
+        else ok.textContent = (json.successMessage || "You are in.") + (code ? " Code: " + code : "");
+        wrap.appendChild(ok);
+        if (code && applyUrl) {
+          const copy = document.createElement("button");
+          copy.type = "button";
+          copy.textContent = "Copy code";
+          copy.addEventListener("click", () => {
+            try {
+              void navigator.clipboard?.writeText(code);
+            } catch {
+              /* ignore */
+            }
+          });
+          const shopNow = document.createElement("button");
+          shopNow.type = "button";
+          shopNow.textContent = "Shop now";
+          shopNow.addEventListener("click", () => {
+            location.href = applyUrl;
+          });
+          const cont = document.createElement("button");
+          cont.type = "button";
+          cont.textContent = "Continue shopping";
+          cont.addEventListener("click", () => {
+            try {
+              void fetch(applyUrl, { credentials: "omit" });
+            } catch {
+              /* ignore */
+            }
+            closePopup();
+          });
+          wrap.appendChild(copy);
+          wrap.appendChild(shopNow);
+          wrap.appendChild(cont);
+        }
+        form.replaceWith(wrap);
       })
       .catch((error: Error) => {
         const err = document.createElement("p");

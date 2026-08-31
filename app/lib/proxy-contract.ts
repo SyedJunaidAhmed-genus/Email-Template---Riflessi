@@ -57,20 +57,24 @@ export function smsConsentWithoutCheckbox(body: Record<string, unknown>): boolea
 export function captureReward(input: {
   shopDomain: string;
   code: string | null;
+  pendingCode?: boolean;
 }): {
   kind: "code";
   value: null;
   code: string | null;
   expiresAt: null;
   applyUrl: string | null;
+  pendingCode: boolean;
 } {
-  const code = input.code?.trim() || null;
+  const pending = input.pendingCode === true;
+  const code = pending ? null : input.code?.trim() || null;
   return {
     kind: "code",
     value: null,
     code,
     expiresAt: null,
     applyUrl: code ? `https://${input.shopDomain}/discount/${encodeURIComponent(code)}` : null,
+    pendingCode: pending,
   };
 }
 

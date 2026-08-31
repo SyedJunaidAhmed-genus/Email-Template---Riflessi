@@ -27,3 +27,9 @@ test("002–009 migrations and bump_variant_facts land together", () => {
   assert.match(rollup, /on conflict \(shop_id, variant_id, report_date, device\)/);
   assert.match(rollup, /if p_device is distinct from 'all'/);
 });
+
+test("010 claim_pool_code uses FOR UPDATE SKIP LOCKED", () => {
+  const sql = readFileSync(new URL("./migrations/010_claim_pool_code.sql", import.meta.url), "utf8");
+  assert.match(sql, /for update skip locked/i);
+  assert.match(sql, /subscriber_id is null/);
+});

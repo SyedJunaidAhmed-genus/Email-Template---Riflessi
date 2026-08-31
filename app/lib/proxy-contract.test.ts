@@ -50,6 +50,10 @@ test("capture reward points at the shop discount URL when a code exists", () => 
   const none = captureReward({ shopDomain: "a.myshopify.com", code: "" });
   assert.equal(none.code, null);
   assert.equal(none.applyUrl, null);
+  assert.equal(none.pendingCode, false);
+  const pending = captureReward({ shopDomain: "a.myshopify.com", code: null, pendingCode: true });
+  assert.equal(pending.pendingCode, true);
+  assert.equal(pending.code, null);
 });
 
 test("shopTimezone wins over timezone for the embed", () => {

@@ -20,12 +20,15 @@ import { CampaignTriggers, triggersFromForm } from "../components/campaign-trigg
 import { CampaignTargeting, targetingFromForm } from "../components/campaign-targeting";
 import { parseFrequency } from "../lib/frequency";
 import { AppEmbedSetupBanner } from "../components/ui";
+import { createReward, listRewards } from "../lib/rewards.server";
+import { REWARD_KINDS, UNIQUE_TRADEOFF } from "../lib/rewards";
 
 export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   const { shop } = await requireShop(request);
   const campaign = await getCampaign(shop.id, String(params.id));
   if (!campaign) throw new Response("Not found", { status: 404 });
-  return { campaign };
+  const rewards = await listRewards(shop.id);
+  return { campaign, rewards };
 };
 
 function configFromForm(form: FormData): CampaignConfig {
@@ -41,6 +44,7 @@ function configFromForm(form: FormData): CampaignConfig {
     collectEmail: form.get("collectEmail") === "on",
     collectSms: form.get("collectSms") === "on",
     discountCode: String(form.get("discountCode") || ""),
+    rewardId: String(form.get("rewardId") || ""),
     frequencyDays: Number(form.get("frequencyDays") || 7),
     trigger: {
       type: triggerType === "exit" || triggerType === "scroll" ? triggerType : "delay",
@@ -57,10 +61,39 @@ function configFromForm(form: FormData): CampaignConfig {
 }
 
 export const action = async ({ request, params }: ActionFunctionArgs) => {
-  const { shop, session } = await requireShop(request);
+  const { shop, session, admin } = await requireShop(request);
   const campaignId = String(params.id);
   const form = await request.formData();
   const intent = String(form.get("intent") || "save");
+
+  if (intent === "saveReward") {
+    const kindRaw = String(form.get("kind") || "percentage");
+    const kind = REWARD_KINDS.includes(kindRaw as (typeof REWARD_KINDS)[number])
+      ? (kindRaw as (typeof REWARD_KINDS)[number])
+      : "percentage";
+    const reward = await createReward({
+      shopId: shop.id,
+      shopDomain: shop.shop_domain,
+      currency: shop.currency_code || "USD",
+      name: String(form.get("rewardName") || "Welcome discount"),
+      kind,
+      value: kind === "message_only" || kind === "free_shipping" ? null : Number(form.get("value") || 10),
+      codeMode: form.get("codeMode") === "shared" ? "shared" : "unique",
+      sharedCode: String(form.get("sharedCode") || "") || null,
+      codePrefix: String(form.get("codePrefix") || "WELCOME"),
+      expiresAfterHours: form.get("expiresAfterHours")
+        ? Number(form.get("expiresAfterHours"))
+        : null,
+      admin,
+    });
+    const campaign = await getCampaign(shop.id, campaignId);
+    if (campaign) {
+      await updateCampaign(shop.id, campaignId, {
+        config: { ...campaign.config, rewardId: reward.id },
+      });
+    }
+    return { success: "Reward saved and attached to this campaign." };
+  }
 
   if (intent === "openEditor") {
     const campaign = await getCampaign(shop.id, campaignId);
@@ -109,7 +142,7 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
 };
 
 export default function CampaignEditor() {
-  const { campaign } = useLoaderData<typeof loader>();
+  const { campaign, rewards } = useLoaderData<typeof loader>();
   const actionData = useActionData<typeof action>();
   const navigation = useNavigation();
   const config = campaign.config;
@@ -168,11 +201,7 @@ export default function CampaignEditor() {
                 label="Success message"
                 value={config.successMessage}
               />
-              <s-text-field
-                name="discountCode"
-                label="Discount code shown after signup (optional)"
-                value={config.discountCode}
-              />
+              <input type="hidden" name="discountCode" value={config.discountCode} />
             </s-stack>
           </s-section>
 
@@ -193,6 +222,23 @@ export default function CampaignEditor() {
 
           <CampaignTriggers initial={campaign.triggers} />
           <CampaignTargeting initial={campaign.targeting} />
+
+          <s-section heading="Reward">
+            <s-stack direction="block" gap="base">
+              <s-text color="subdued">{UNIQUE_TRADEOFF}</s-text>
+              <label>
+                Reward for this campaign
+                <select name="rewardId" defaultValue={config.rewardId || ""}>
+                  <option value="">None</option>
+                  {rewards.map((reward) => (
+                    <option key={reward.id} value={reward.id}>
+                      {reward.name} ({reward.codeMode})
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </s-stack>
+          </s-section>
 
           <s-section heading="Frequency">
             <s-stack direction="block" gap="base">
@@ -228,6 +274,38 @@ export default function CampaignEditor() {
               Save
             </s-button>
           </s-stack>
+        </Form>
+
+        <Form method="post">
+          <input type="hidden" name="intent" value="saveReward" />
+          <s-section heading="New reward">
+            <s-stack direction="block" gap="base">
+              <s-text-field name="rewardName" label="Name" value="Welcome discount" />
+              <label>
+                Kind
+                <select name="kind" defaultValue="percentage">
+                  <option value="percentage">Percentage</option>
+                  <option value="fixed_amount">Fixed amount</option>
+                  <option value="free_shipping">Free shipping</option>
+                  <option value="message_only">Message only</option>
+                </select>
+              </label>
+              <s-text-field name="value" label="Value (percent or amount)" value="10" />
+              <label>
+                Code mode
+                <select name="codeMode" defaultValue="unique">
+                  <option value="unique">Unique (one code per subscriber)</option>
+                  <option value="shared">Shared (one code for everyone)</option>
+                </select>
+              </label>
+              <s-text color="subdued">{UNIQUE_TRADEOFF}</s-text>
+              <s-text-field name="codePrefix" label="Unique code prefix" value="WELCOME" />
+              <s-text-field name="sharedCode" label="Shared code (if shared)" value="" />
+              <s-button type="submit" variant="secondary" {...(busy ? { loading: true } : {})}>
+                Create reward
+              </s-button>
+            </s-stack>
+          </s-section>
         </Form>
 
         <Form method="post">

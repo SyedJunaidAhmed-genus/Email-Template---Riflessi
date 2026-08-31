@@ -34,7 +34,7 @@ export type ShopRecord = {
   pinned_app_version: string | null;
 };
 
-export type SyncJobType = "bootstrap" | "klaviyo_flush" | "sync_shop";
+export type SyncJobType = "bootstrap" | "klaviyo_flush" | "sync_shop" | "reward_pool";
 
 export type CampaignStatus = "draft" | "published" | "paused";
 
@@ -59,6 +59,7 @@ export type CampaignConfig = {
   collectEmail: boolean;
   collectSms: boolean;
   discountCode: string;
+  rewardId: string;
   trigger: PopupTrigger;
   frequencyDays: number;
   holdoutPercent: number;
@@ -73,6 +74,7 @@ export const DEFAULT_CAMPAIGN_CONFIG: CampaignConfig = {
   collectEmail: true,
   collectSms: false,
   discountCode: "",
+  rewardId: "",
   trigger: { type: "delay", delayMs: 4000, scrollPercent: 40 },
   frequencyDays: 7,
   holdoutPercent: 5,

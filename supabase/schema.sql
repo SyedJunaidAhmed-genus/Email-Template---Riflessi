@@ -665,11 +665,15 @@ create table if not exists variants (
   status text not null default 'active'
     check (status in ('active', 'paused', 'archived')),
   is_control boolean not null default false,
+  primary_game_id text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
 create index if not exists variants_campaign_idx
   on variants (shop_id, campaign_id, status);
+create index if not exists variants_primary_game_idx
+  on variants (shop_id, primary_game_id)
+  where primary_game_id is not null;
 create trigger variants_updated_at before update on variants
   for each row execute function set_updated_at();
 

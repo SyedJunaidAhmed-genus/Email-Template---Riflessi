@@ -1,7 +1,7 @@
 /* eslint-env node */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { EVENT_BATCH_SIZE, createEventBatcher, sendTrackPayload, type TrackEvent } from "./events.ts";
+import { EVENT_BATCH_SIZE, createEventBatcher, sendTrackPayload, storefrontGameTrack, type TrackEvent } from "./events.ts";
 
 test("flushes after 8 events without waiting", () => {
   const flushed: TrackEvent[][] = [];
@@ -85,4 +85,22 @@ test("sendTrackPayload posts vid and events to the track proxy", () => {
   assert.match(calls[0].url, /\/track\?shop=x\.myshopify\.com/);
   assert.match(calls[0].body, /holdout_session/);
   assert.match(calls[0].body, /vid-1/);
+});
+
+test("game start and complete payloads carry gameId for analytics", () => {
+  assert.deepEqual(storefrontGameTrack("scratch_card", "start"), {
+    event: "game_start",
+    payload: { gameId: "scratch_card" },
+  });
+  const done = storefrontGameTrack("scratch_card", "complete", {
+    result: "win",
+    score: 2,
+    outcomeKey: "win",
+    durationMs: 1400,
+  });
+  assert.equal(done.event, "game_complete");
+  assert.equal(done.payload.gameId, "scratch_card");
+  assert.equal(done.payload.result, "win");
+  assert.equal(done.payload.score, 2);
+  assert.equal(done.payload.durationMs, 1400);
 });

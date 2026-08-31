@@ -45,3 +45,9 @@ test("012 records holdout visitors for order attribution", () => {
   assert.match(sql, /holdout_visitors/);
   assert.match(sql, /shopify_customer_id/);
 });
+
+test("013 stores primary_game_id on variants for game reports", () => {
+  const sql = readFileSync(new URL("./migrations/013_primary_game_id.sql", import.meta.url), "utf8");
+  assert.match(sql, /primary_game_id/);
+  assert.match(sql, /variants/);
+});

@@ -1,6 +1,6 @@
 /** Stage 2 app (SPEC 6.2). Loaded only if the launcher found a campaign. */
 import { renderPopup } from "@email-popup/renderer";
-import { createEventBatcher, sendTrackPayload } from "./events.ts";
+import { createEventBatcher, sendTrackPayload, storefrontGameTrack } from "./events.ts";
 import type { WindowGlobals } from "./globals.ts";
 import {
   calendarDay,
@@ -264,6 +264,7 @@ function showCampaign(campaign: LegacyCampaign, variantId: string): void {
   bindCapture(rendered.root, campaign, variantId, () => rendered?.destroy());
   onPopupPainted(rendered.root, campaign.id, variantId);
   const appSrc = w.__EMAIL_POPUP_APP_SRC__ || "";
+  const gameStartedAt = new Map<string, number>();
   void mountPopupGames({
     root: rendered.root,
     theme: doc.theme,
@@ -274,13 +275,19 @@ function showCampaign(campaign: LegacyCampaign, variantId: string): void {
     ),
     onEvent: (gameId, event) => {
       if (event.type === "start") {
-        track(campaign.id, "game_start", { variantId, payload: { gameId } });
+        gameStartedAt.set(gameId, Date.now());
+        const { event: name, payload } = storefrontGameTrack(gameId, "start");
+        track(campaign.id, name, { variantId, payload });
       }
       if (event.type === "complete") {
-        track(campaign.id, "game_complete", {
-          variantId,
-          payload: { gameId, result: event.result, score: event.score, outcomeKey: event.outcomeKey },
+        const started = gameStartedAt.get(gameId);
+        const { event: name, payload } = storefrontGameTrack(gameId, "complete", {
+          result: event.result,
+          score: event.score,
+          outcomeKey: event.outcomeKey,
+          durationMs: started != null ? Date.now() - started : undefined,
         });
+        track(campaign.id, name, { variantId, payload });
       }
     },
   })

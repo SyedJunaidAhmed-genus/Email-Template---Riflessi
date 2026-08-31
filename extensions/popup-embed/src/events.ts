@@ -66,6 +66,24 @@ export function createEventBatcher(input: {
   return { enqueue, drain };
 }
 
+/** Storefront payloads for SPEC 6.11 game_start / game_complete. */
+export function storefrontGameTrack(
+  gameId: string,
+  kind: "start" | "complete",
+  extra: {
+    result?: "win" | "lose";
+    score?: number;
+    outcomeKey?: string;
+    durationMs?: number;
+  } = {},
+): { event: "game_start" | "game_complete"; payload: Record<string, unknown> } {
+  if (kind === "start") return { event: "game_start", payload: { gameId } };
+  const payload: Record<string, unknown> = { gameId, result: extra.result, outcomeKey: extra.outcomeKey };
+  if (extra.score != null) payload.score = extra.score;
+  if (extra.durationMs != null) payload.durationMs = extra.durationMs;
+  return { event: "game_complete", payload };
+}
+
 export function sendTrackPayload(input: {
   proxy: string;
   shop: string;

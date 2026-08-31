@@ -4,6 +4,7 @@ import { starterPopupDocument } from "./editor-document";
 import { isSkeletonId, skeletonDocument } from "./skeletons";
 import { isSkinId, skinnedDocument } from "./skins";
 import { editorWorkingDocument } from "./editor-persist";
+import { primaryGameIdFromDocument } from "./primary-game";
 import type { PopupDocument } from "@email-popup/schema";
 import { validatePopupDocument } from "@email-popup/schema";
 
@@ -97,6 +98,7 @@ export async function getOrCreateDefaultVariant(input: {
       campaign_id: input.campaignId,
       name: input.name,
       document,
+      primary_game_id: primaryGameIdFromDocument(document),
       traffic_weight: 100,
       status: "active",
       is_control: true,
@@ -175,7 +177,11 @@ export async function publishVariantDocument(input: {
   });
   const { error } = await supabase
     .from("variants")
-    .update({ document: checked.document, name: checked.document.name })
+    .update({
+      document: checked.document,
+      name: checked.document.name,
+      primary_game_id: primaryGameIdFromDocument(checked.document),
+    })
     .eq("id", input.variantId)
     .eq("shop_id", input.shopId);
   if (error) throw new Error(error.message);

@@ -88,6 +88,7 @@ test("track events map onto variant fact counters", () => {
   assert.equal(trackEventToVariantFacts("impression")?.impressions, 1);
   assert.equal(trackEventToVariantFacts("open")?.opens, 1);
   assert.equal(trackEventToVariantFacts("game_start")?.gameStarts, 1);
+  assert.equal(trackEventToVariantFacts("game_complete")?.gameCompletes, 1);
   assert.equal(trackEventToVariantFacts("unique")?.impressions, 0);
   assert.equal(trackEventToVariantFacts("holdout_session"), null);
   assert.equal(isUuid("not-a-uuid"), false);

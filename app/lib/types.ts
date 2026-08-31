@@ -1,5 +1,6 @@
 import type { Trigger } from "./triggers";
 import type { Targeting } from "./targeting";
+import type { Frequency } from "./frequency";
 
 export type ShopSettings = {
   double_opt_in: boolean;
@@ -104,6 +105,7 @@ export type CampaignRecord = {
   updated_at: string;
   triggers: Trigger[];
   targeting: Targeting;
+  frequency: Frequency;
 };
 
 export type SubscriberRecord = {

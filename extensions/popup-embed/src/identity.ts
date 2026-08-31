@@ -19,6 +19,7 @@ export type EpState = {
   firstSeen: number;
   sessionStart: number;
   lastPopupAt: number | null;
+  lastClosedAt: number | null;
   campaigns: Record<string, EpCampaignState>;
   subscribed: boolean;
 };
@@ -108,6 +109,7 @@ function parseState(raw: string | null, vid: string, now: number): EpState | nul
       firstSeen: typeof parsed.firstSeen === "number" ? parsed.firstSeen : now,
       sessionStart: now,
       lastPopupAt: typeof parsed.lastPopupAt === "number" ? parsed.lastPopupAt : null,
+      lastClosedAt: typeof parsed.lastClosedAt === "number" ? parsed.lastClosedAt : null,
       campaigns:
         parsed.campaigns && typeof parsed.campaigns === "object" ? parsed.campaigns : {},
       subscribed: Boolean(parsed.subscribed),
@@ -163,6 +165,7 @@ export function loadVisitor(host: IdentityHost = browserIdentityHost()): EpState
           firstSeen: now,
           sessionStart,
           lastPopupAt: null,
+          lastClosedAt: null,
           campaigns: {},
           subscribed: false,
         };
@@ -183,13 +186,14 @@ export function persistState(state: EpState, host: IdentityHost = browserIdentit
 export function patchCampaign(
   campaignId: string,
   patch: Partial<EpCampaignState>,
-  extras: Partial<Pick<EpState, "lastPopupAt" | "subscribed">> = {},
+  extras: Partial<Pick<EpState, "lastPopupAt" | "lastClosedAt" | "subscribed">> = {},
   host: IdentityHost = browserIdentityHost(),
 ): EpState {
   const state = loadVisitor(host);
   const prev = state.campaigns[campaignId] || {};
   state.campaigns[campaignId] = { ...prev, ...patch };
   if (extras.lastPopupAt !== undefined) state.lastPopupAt = extras.lastPopupAt;
+  if (extras.lastClosedAt !== undefined) state.lastClosedAt = extras.lastClosedAt;
   if (extras.subscribed !== undefined) state.subscribed = extras.subscribed;
   persistState(state, host);
   return state;

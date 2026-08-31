@@ -8,11 +8,11 @@ import {
   holdoutFromState,
 } from "./holdout.ts";
 import {
-  campaignWasSeen,
   loadVisitor,
   patchCampaign,
   shouldCountUnique,
 } from "./identity.ts";
+import { frequencyBlocksShow, markSessionShown, parseFrequency, sessionAlreadyShown } from "./frequency.ts";
 import { campaignToDocument, type LegacyCampaign } from "./legacy-document.ts";
 import {
   armTriggers,
@@ -124,6 +124,7 @@ async function start(): Promise<void> {
     ) {
       return;
     }
+    if (frequencyBlocksCampaign(campaign)) return;
     const state = loadVisitor();
     const decided = decideHoldout({
       vid: state.vid,
@@ -154,15 +155,27 @@ async function start(): Promise<void> {
   }
 }
 
+function frequencyBlocksCampaign(campaign: LegacyCampaign): boolean {
+  const frequency = parseFrequency(campaign.frequency, campaign.config?.frequencyDays);
+  const state = loadVisitor();
+  return frequencyBlocksShow({
+    now: Date.now(),
+    frequency,
+    state,
+    campaign: state.campaigns[campaign.id],
+    sessionShown: sessionAlreadyShown(window.sessionStorage, campaign.id),
+  });
+}
+
 function arm(campaign: LegacyCampaign, variantId: string): void {
-  const config = campaign.config || {};
-  if (campaignWasSeen(loadVisitor(), campaign.id, Number(campaign.frequency?.reshowAfterCloseDays || config.frequencyDays || 7), Date.now())) {
-    return;
-  }
-  const show = () => {
+  if (frequencyBlocksCampaign(campaign)) return;
+  const fire = () => {
     if (document.querySelector("[data-ep-overlay]")) return;
+    if (frequencyBlocksCampaign(campaign)) return;
     showCampaign(campaign, variantId);
   };
+  const frequency = parseFrequency(campaign.frequency, campaign.config?.frequencyDays);
+  const show = frequency.preloadImages ? () => preloadThenShow(campaign, fire) : fire;
   try {
     const pageCount = bumpPageCount(window.sessionStorage);
     armTriggers(campaignTriggers(campaign), show, {
@@ -185,6 +198,48 @@ function arm(campaign: LegacyCampaign, variantId: string): void {
   }
 }
 
+function preloadThenShow(campaign: LegacyCampaign, show: () => void): void {
+  const urls: string[] = [];
+  const doc = campaignToDocument(campaign);
+  collectHttpUrls(doc?.steps?.[0], urls);
+  if (!urls.length) {
+    show();
+    return;
+  }
+  let left = urls.length;
+  let done = false;
+  const finish = () => {
+    if (done) return;
+    done = true;
+    show();
+  };
+  window.setTimeout(finish, 4000);
+  for (const url of urls) {
+    try {
+      const img = new Image();
+      img.onload = () => {
+        left -= 1;
+        if (left <= 0) finish();
+      };
+      img.onerror = () => {
+        left -= 1;
+        if (left <= 0) finish();
+      };
+      img.src = url;
+    } catch {
+      left -= 1;
+      if (left <= 0) finish();
+    }
+  }
+}
+
+function collectHttpUrls(value: unknown, out: string[]): void {
+  if (typeof value === "string" && /^https?:\/\//i.test(value)) out.push(value);
+  else if (value && typeof value === "object") {
+    for (const child of Object.values(value as Record<string, unknown>)) collectHttpUrls(child, out);
+  }
+}
+
 function showCampaign(campaign: LegacyCampaign, variantId: string): void {
   const doc = campaignToDocument(campaign);
   if (!doc) return;
@@ -192,11 +247,12 @@ function showCampaign(campaign: LegacyCampaign, variantId: string): void {
     useShadow: useShadowDom,
     onClose: () => {
       const now = Date.now();
-      patchCampaign(campaign.id, { lastClosedAt: now }, { lastPopupAt: now });
+      patchCampaign(campaign.id, { lastClosedAt: now }, { lastPopupAt: now, lastClosedAt: now });
       track(campaign.id, "close", { variantId, payload: { method: "x" } });
     },
   });
   if (!rendered) return;
+  markSessionShown(window.sessionStorage, campaign.id);
   bindCapture(rendered.root, campaign, variantId);
   onPopupPainted(rendered.root, campaign.id, variantId);
 }
@@ -240,7 +296,7 @@ function bindCapture(root: HTMLElement, campaign: LegacyCampaign, variantId: str
         patchCampaign(
           campaign.id,
           { converted: true, lastClosedAt: now },
-          { lastPopupAt: now, subscribed: true },
+          { lastPopupAt: now, lastClosedAt: now, subscribed: true },
         );
         const ok = document.createElement("p");
         const code = json.discountCode || json.reward?.code;
@@ -266,6 +322,7 @@ function onPopupPainted(overlay: HTMLElement, campaignId: string, variantId: str
         track(campaignId, "unique", { variantId });
       }
       const now = Date.now();
+      markSessionShown(window.sessionStorage, campaignId);
       patchCampaign(campaignId, { lastSeenAt: now }, { lastPopupAt: now });
     } catch {
       /* fail silent */

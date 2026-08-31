@@ -18,7 +18,7 @@ import { DEFAULT_CAMPAIGN_CONFIG, type CampaignConfig } from "../lib/types";
 import { embeddedRedirect } from "../lib/embedded-app.server";
 import { CampaignTriggers, triggersFromForm } from "../components/campaign-triggers";
 import { CampaignTargeting, targetingFromForm } from "../components/campaign-targeting";
-import { campaignTriggers } from "../lib/triggers";
+import { parseFrequency } from "../lib/frequency";
 
 export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   const { shop } = await requireShop(request);
@@ -97,6 +97,11 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
     config: configFromForm(form),
     triggers: triggersFromForm(form),
     targeting: targetingFromForm(form),
+    frequency: parseFrequency({
+      reshowAfterCloseDays: Number(form.get("reshowAfterCloseDays")),
+      suppressIfAnyPopupSeenDays: Number(form.get("suppressIfAnyPopupSeenDays")),
+      preloadImages: form.get("preloadImages") === "on",
+    }),
   });
 
   return { success: "Saved." };
@@ -189,11 +194,23 @@ export default function CampaignEditor() {
           <CampaignTargeting initial={campaign.targeting} />
 
           <s-section heading="Frequency">
-            <s-text-field
-              name="frequencyDays"
-              label="Do not show again for (days)"
-              value={String(config.frequencyDays)}
-            />
+            <s-stack direction="block" gap="base">
+              <s-text-field
+                name="reshowAfterCloseDays"
+                label="Do not show this popup again for (days) after close"
+                value={String(campaign.frequency.reshowAfterCloseDays)}
+              />
+              <s-text-field
+                name="suppressIfAnyPopupSeenDays"
+                label="Do not show any popup for (days) after this visitor saw one"
+                value={String(campaign.frequency.suppressIfAnyPopupSeenDays)}
+              />
+              <s-checkbox
+                name="preloadImages"
+                label="Wait for images before showing"
+                checked={campaign.frequency.preloadImages}
+              />
+            </s-stack>
           </s-section>
 
           <s-section heading="Design">

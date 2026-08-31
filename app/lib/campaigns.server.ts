@@ -10,6 +10,7 @@ import {
 } from "./types";
 import { campaignTriggers } from "./triggers";
 import { parseTargeting } from "./targeting";
+import { parseFrequency } from "./frequency";
 
 function mergeConfig(raw: unknown): CampaignConfig {
   const value = (raw && typeof raw === "object" ? raw : {}) as Partial<CampaignConfig>;
@@ -42,6 +43,7 @@ function toCampaign(row: Record<string, unknown>): CampaignRecord {
       config: mergeConfig(row.config),
     }),
     targeting: parseTargeting(row.targeting),
+    frequency: parseFrequency(row.frequency, mergeConfig(row.config).frequencyDays),
   };
 }
 
@@ -128,6 +130,7 @@ export async function createCampaign(input: {
       config,
       triggers: campaignTriggers({ config }),
       targeting: parseTargeting({}),
+      frequency: parseFrequency({}),
     })
     .select("*")
     .single();

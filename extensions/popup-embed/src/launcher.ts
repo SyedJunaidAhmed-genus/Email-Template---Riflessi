@@ -7,7 +7,8 @@ import {
   decideHoldout,
   holdoutFromState,
 } from "./holdout.ts";
-import { loadVisitor, patchCampaign, campaignWasSeen } from "./identity.ts";
+import { loadVisitor, patchCampaign } from "./identity.ts";
+import { frequencyBlocksShow, parseFrequency, sessionAlreadyShown } from "./frequency.ts";
 
 declare const __EP_BUILD_ID__: string;
 
@@ -59,7 +60,7 @@ async function run(shop: string, proxy: string, w: Window & WindowGlobals): Prom
       campaigns?: Array<{
         id?: string;
         holdoutPercent?: number;
-        frequency?: { reshowAfterCloseDays?: number };
+        frequency?: { reshowAfterCloseDays?: number; suppressIfAnyPopupSeenDays?: number; preloadImages?: boolean };
         config?: { holdoutPercent?: number; frequencyDays?: number };
       }>;
     };
@@ -70,10 +71,18 @@ async function run(shop: string, proxy: string, w: Window & WindowGlobals): Prom
     const campaignId = campaign?.id;
     if (!campaignId) return;
     const state = loadVisitor();
-    const frequencyDays = Number(
-      campaign.frequency?.reshowAfterCloseDays || campaign.config?.frequencyDays || 7,
-    );
-    if (campaignWasSeen(state, campaignId, frequencyDays, Date.now())) return;
+    const frequency = parseFrequency(campaign.frequency, campaign.config?.frequencyDays);
+    if (
+      frequencyBlocksShow({
+        now: Date.now(),
+        frequency,
+        state,
+        campaign: state.campaigns[campaignId],
+        sessionShown: sessionAlreadyShown(window.sessionStorage, campaignId),
+      })
+    ) {
+      return;
+    }
     const decided = decideHoldout({
       vid: state.vid,
       campaignId,

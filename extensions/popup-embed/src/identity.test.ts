@@ -87,6 +87,7 @@ test("campaign frequency uses lastClosedAt from __ep_state", () => {
     firstSeen: 0,
     sessionStart: 0,
     lastPopupAt: 1000,
+    lastClosedAt: null,
     campaigns: { c1: { lastClosedAt: 1000 } },
     subscribed: false,
   };
@@ -98,9 +99,21 @@ test("campaign frequency uses lastClosedAt from __ep_state", () => {
 test("patchCampaign persists campaign fields on __ep_state", () => {
   resetIdentityMemory();
   const host = memoryHost();
-  patchCampaign("c1", { lastSeenAt: 42, converted: true }, { lastPopupAt: 42 }, host);
-  const parsed = JSON.parse(host.store[STATE_KEY]) as { campaigns: { c1: { lastSeenAt: number } } };
+  patchCampaign(
+    "c1",
+    { lastSeenAt: 42, converted: true, lastClosedAt: 42 },
+    { lastPopupAt: 42, lastClosedAt: 42 },
+    host,
+  );
+  const parsed = JSON.parse(host.store[STATE_KEY]) as {
+    lastPopupAt: number;
+    lastClosedAt: number;
+    campaigns: { c1: { lastSeenAt: number; lastClosedAt: number } };
+  };
   assert.equal(parsed.campaigns.c1.lastSeenAt, 42);
+  assert.equal(parsed.campaigns.c1.lastClosedAt, 42);
+  assert.equal(parsed.lastPopupAt, 42);
+  assert.equal(parsed.lastClosedAt, 42);
 });
 
 test("newVisitorId returns a string even without crypto.randomUUID", () => {

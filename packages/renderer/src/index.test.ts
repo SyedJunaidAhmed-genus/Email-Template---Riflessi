@@ -315,6 +315,23 @@ test("styleRef selects a named shared text style", () => {
   result.destroy();
 });
 
+test("element style overrides win over the shared style", () => {
+  const document = page();
+  const doc = emailDocument();
+  const go = doc.steps[0].content.children?.find((child) => child.id === "go");
+  assert.ok(go);
+  go.style = { background: { kind: "color", token: "text" } };
+  const result = renderPopup(doc, { document });
+  assert.ok(result);
+  const el = result.root.querySelector("[data-ep-id='go']") as HTMLElement;
+  const css = el.getAttribute("style") || "";
+  const bgColor = css.lastIndexOf("background-color");
+  const bg = css.lastIndexOf("background:");
+  assert.equal(bgColor > bg, true);
+  assert.match(css, /background-color:var\(--ep-color-text\)/);
+  result.destroy();
+});
+
 test("shadow DOM is off by default and does not create a shadow host", () => {
   const document = page();
   const result = renderPopup(emailDocument(), { document });

@@ -220,9 +220,10 @@ function renderNode(
   el.setAttribute("data-ep-id", node.id);
   el.setAttribute("data-ep-type", node.type);
   if (hidden) el.style.display = "none";
-  else el.style.cssText = [el.style.cssText, styleBlockToCss(node.style, viewport)]
-    .filter(Boolean)
-    .join(";");
+  else
+    el.style.cssText = [sharedStyleCss(node, doc), styleBlockToCss(node.style, viewport)]
+      .filter(Boolean)
+      .join(";");
 
   applyTypeProps(el, node, doc, reducedMotion, ctx);
   bindActions(el, node, handlers);
@@ -282,8 +283,6 @@ function applyTypeProps(
     node.type === "inline_text"
   ) {
     el.textContent = String(props.content ?? "");
-    const styleName = node.styleRef || (node.type === "heading1" ? "heading1" : node.type === "heading2" ? "heading2" : "body");
-    el.style.cssText = [el.style.cssText, textStyleCss(doc.theme, styleName)].filter(Boolean).join(";");
     return;
   }
   if (node.type === "image") {
@@ -304,20 +303,6 @@ function applyTypeProps(
     const button = el as HTMLButtonElement;
     button.type = node.type === "submit_button" ? "submit" : "button";
     button.textContent = String(props.label ?? "");
-    const styleName = node.styleRef || (node.type === "plain_button" ? "plain" : "primary");
-    const btn = doc.theme.buttonStyles[styleName];
-    if (btn) {
-      button.style.cssText = [
-        button.style.cssText,
-        textStyleCss(doc.theme, btn.textStyle),
-        `background:${tokenVar(btn.backgroundToken)}`,
-        `color:${tokenVar(btn.foregroundToken)}`,
-        `border:${btn.borderWidth}px solid ${btn.borderToken ? tokenVar(btn.borderToken) : "transparent"}`,
-        `border-radius:${btn.radius}px`,
-        `padding:${btn.paddingY}px ${btn.paddingX}px`,
-        "cursor:pointer",
-      ].join(";");
-    }
     return;
   }
   if (node.type === "input_email" || node.type === "input_phone" || node.type === "input_name") {
@@ -328,7 +313,6 @@ function applyTypeProps(
       node.type === "input_email" ? "email" : node.type === "input_phone" ? "phone" : "name";
     input.type =
       node.type === "input_email" ? "email" : node.type === "input_phone" ? "tel" : "text";
-    applyInputStyle(input, doc, node);
     return;
   }
   if (node.type === "input_birthday") {
@@ -336,7 +320,6 @@ function applyTypeProps(
     input.type = "text";
     input.placeholder = String(props.format ?? "MM/DD");
     input.required = Boolean(props.required);
-    applyInputStyle(input, doc, node);
     return;
   }
   if (node.type === "checkbox") {
@@ -381,20 +364,6 @@ function applyTypeProps(
     el.textContent = String(props.expiredText ?? "");
     return;
   }
-  if ((node.type === "container" || node.type === "form") && node.styleRef) {
-    const card = doc.theme.cardStyles[node.styleRef];
-    if (card) {
-      el.style.cssText = [
-        el.style.cssText,
-        `background:${tokenVar(card.backgroundToken)}`,
-        `border:${card.borderWidth}px solid ${card.borderToken ? tokenVar(card.borderToken) : "transparent"}`,
-        `border-radius:${card.radius}px`,
-        card.shadow ? `box-shadow:${card.shadow}` : "",
-      ]
-        .filter(Boolean)
-        .join(";");
-    }
-  }
   if (node.type === "icon") {
     el.setAttribute("data-ep-icon", String(props.name ?? ""));
     return;
@@ -402,17 +371,60 @@ function applyTypeProps(
   void reducedMotion;
 }
 
-function applyInputStyle(input: HTMLInputElement, doc: PopupDocument, node: ElementNode): void {
-  const spec = doc.theme.inputStyles[node.styleRef || "input"];
-  if (!spec) return;
-  input.style.cssText = [
-    input.style.cssText,
-    textStyleCss(doc.theme, spec.textStyle),
-    `background:${tokenVar(spec.backgroundToken)}`,
-    `border:${spec.borderWidth}px solid ${tokenVar(spec.borderToken)}`,
-    `border-radius:${spec.radius}px`,
-    `padding:${spec.paddingY}px ${spec.paddingX}px`,
-  ].join(";");
+function sharedStyleCss(node: ElementNode, doc: PopupDocument): string {
+  if (
+    node.type === "heading1" ||
+    node.type === "heading2" ||
+    node.type === "text" ||
+    node.type === "inline_text"
+  ) {
+    const styleName =
+      node.styleRef || (node.type === "heading1" ? "heading1" : node.type === "heading2" ? "heading2" : "body");
+    return textStyleCss(doc.theme, styleName);
+  }
+  if (node.type === "button" || node.type === "plain_button" || node.type === "submit_button") {
+    const styleName = node.styleRef || (node.type === "plain_button" ? "plain" : "primary");
+    const btn = doc.theme.buttonStyles[styleName];
+    if (!btn) return "cursor:pointer";
+    return [
+      textStyleCss(doc.theme, btn.textStyle),
+      `background:${tokenVar(btn.backgroundToken)}`,
+      `color:${tokenVar(btn.foregroundToken)}`,
+      `border:${btn.borderWidth}px solid ${btn.borderToken ? tokenVar(btn.borderToken) : "transparent"}`,
+      `border-radius:${btn.radius}px`,
+      `padding:${btn.paddingY}px ${btn.paddingX}px`,
+      "cursor:pointer",
+    ].join(";");
+  }
+  if (
+    node.type === "input_email" ||
+    node.type === "input_phone" ||
+    node.type === "input_name" ||
+    node.type === "input_birthday"
+  ) {
+    const spec = doc.theme.inputStyles[node.styleRef || "input"];
+    if (!spec) return "";
+    return [
+      textStyleCss(doc.theme, spec.textStyle),
+      `background:${tokenVar(spec.backgroundToken)}`,
+      `border:${spec.borderWidth}px solid ${tokenVar(spec.borderToken)}`,
+      `border-radius:${spec.radius}px`,
+      `padding:${spec.paddingY}px ${spec.paddingX}px`,
+    ].join(";");
+  }
+  if ((node.type === "container" || node.type === "form") && node.styleRef) {
+    const card = doc.theme.cardStyles[node.styleRef];
+    if (!card) return "";
+    return [
+      `background:${tokenVar(card.backgroundToken)}`,
+      `border:${card.borderWidth}px solid ${card.borderToken ? tokenVar(card.borderToken) : "transparent"}`,
+      `border-radius:${card.radius}px`,
+      card.shadow ? `box-shadow:${card.shadow}` : "",
+    ]
+      .filter(Boolean)
+      .join(";");
+  }
+  return "";
 }
 
 function bindActions(el: HTMLElement, node: ElementNode, handlers: NodeHandlers): void {

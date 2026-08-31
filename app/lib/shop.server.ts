@@ -1,6 +1,7 @@
 import type { Session } from "@shopify/shopify-api";
 import supabase from "../db.server";
 import { DEFAULT_SETTINGS, type ShopRecord, type ShopSettings } from "./types";
+import { parseShopifyTagSettings, shopifyTagSettingsPatch } from "./shopify-tags";
 
 export async function upsertShopFromSession(session: Session): Promise<ShopRecord> {
   const { data: existing } = await supabase
@@ -123,7 +124,11 @@ function normalizeShop(row: Record<string, unknown>): ShopRecord {
     bootstrap_status: String(row.bootstrap_status || "ready"),
     billing_plan_name: (row.billing_plan_name as string) ?? null,
     subscription_id: (row.subscription_id as string) ?? null,
-    settings: { ...DEFAULT_SETTINGS, ...((row.settings as ShopSettings) || {}) },
+    settings: {
+      ...DEFAULT_SETTINGS,
+      ...((row.settings as ShopSettings) || {}),
+      ...shopifyTagSettingsPatch(parseShopifyTagSettings(row.settings)),
+    },
     popups_disabled: Boolean(row.popups_disabled),
     popups_paused_by_merchant: Boolean(row.popups_paused_by_merchant),
     popups_paused_at: (row.popups_paused_at as string) ?? null,

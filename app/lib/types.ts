@@ -7,6 +7,9 @@ export type ShopSettings = {
   show_on_mobile: boolean;
   show_on_desktop: boolean;
   use_shadow_dom: boolean;
+  tag_customers: boolean;
+  tag_driven_orders: boolean;
+  tag_country: "dont_tag" | "geo_ip" | "storefront";
 };
 
 export const DEFAULT_SETTINGS: ShopSettings = {
@@ -14,6 +17,9 @@ export const DEFAULT_SETTINGS: ShopSettings = {
   show_on_mobile: true,
   show_on_desktop: true,
   use_shadow_dom: false,
+  tag_customers: true,
+  tag_driven_orders: true,
+  tag_country: "dont_tag",
 };
 
 export type ShopRecord = {
@@ -34,7 +40,7 @@ export type ShopRecord = {
   pinned_app_version: string | null;
 };
 
-export type SyncJobType = "bootstrap" | "klaviyo_flush" | "sync_shop" | "reward_pool";
+export type SyncJobType = "bootstrap" | "klaviyo_flush" | "sync_shop" | "reward_pool" | "shopify_tag";
 
 export type CampaignStatus = "draft" | "published" | "paused";
 

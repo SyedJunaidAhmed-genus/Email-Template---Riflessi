@@ -84,6 +84,16 @@ async function runJob(job: JobRow) {
           admin,
         });
       }
+    } else if (job.type === "shopify_tag") {
+      const subscriberId = String(job.payload?.subscriberId || "");
+      if (subscriberId) {
+        const { tagSubscriberInShopify } = await import("./shopify-tags.server");
+        await tagSubscriberInShopify({
+          shopId: job.shop_id,
+          shopDomain: job.shop_domain,
+          subscriberId,
+        });
+      }
     }
 
     await supabase

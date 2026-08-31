@@ -283,6 +283,7 @@ function bindCapture(
         extra: {
           ...(gameId ? { game: gameId } : {}),
         },
+        storefrontCountry: String(w.__EMAIL_POPUP_CTX__?.country || ""),
       }),
     })
       .then((res) =>

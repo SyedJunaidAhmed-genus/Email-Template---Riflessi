@@ -2,6 +2,7 @@ import type { ActionFunctionArgs } from "react-router";
 import { authenticateStorefrontProxy, jsonHeaders } from "../lib/proxy.server";
 import { getCampaign } from "../lib/campaigns.server";
 import { bumpFacts, bumpHoldoutFacts, bumpVariantFacts } from "../lib/analytics.server";
+import { recordHoldoutVisitor } from "../lib/attribution.server";
 import { shopDate } from "../lib/dates";
 import {
   TRACK_VISITOR,
@@ -15,6 +16,7 @@ type TrackItem = {
   campaignId?: unknown;
   event?: unknown;
   variantId?: unknown;
+  payload?: unknown;
 };
 
 export const action = async ({ request }: ActionFunctionArgs) => {
@@ -64,6 +66,24 @@ export const action = async ({ request }: ActionFunctionArgs) => {
           holdoutSessions: event === "holdout_session" ? 1 : 0,
           exposedSessions: event === "exposed_session" ? 1 : 0,
         });
+        if (event === "holdout_session") {
+          const payload =
+            item.payload && typeof item.payload === "object"
+              ? (item.payload as Record<string, unknown>)
+              : {};
+          const customerId =
+            payload.customerId != null
+              ? String(payload.customerId)
+              : typeof body.customerId === "string"
+                ? body.customerId
+                : "";
+          await recordHoldoutVisitor({
+            shopId: shop.id,
+            campaignId: campaign.id,
+            visitorId: vid || "",
+            shopifyCustomerId: customerId || null,
+          }).catch(() => undefined);
+        }
         continue;
       }
       await bumpFacts({

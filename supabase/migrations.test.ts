@@ -39,3 +39,9 @@ test("011 splits Klaviyo email and SMS list columns", () => {
   assert.match(sql, /email_list_id/);
   assert.match(sql, /sms_list_id/);
 });
+
+test("012 records holdout visitors for order attribution", () => {
+  const sql = readFileSync(new URL("./migrations/012_holdout_visitors.sql", import.meta.url), "utf8");
+  assert.match(sql, /holdout_visitors/);
+  assert.match(sql, /shopify_customer_id/);
+});

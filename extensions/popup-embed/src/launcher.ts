@@ -125,7 +125,16 @@ async function run(shop: string, proxy: string, w: Window & WindowGlobals): Prom
         proxy,
         shop,
         vid: state.vid,
-        events: [{ t: Date.now(), campaignId, event: decided.event, payload: {} }],
+        events: [
+          {
+            t: Date.now(),
+            campaignId,
+            event: decided.event,
+            payload: page.loggedIn && w.__EMAIL_POPUP_CTX__?.customerId != null
+              ? { customerId: w.__EMAIL_POPUP_CTX__.customerId }
+              : {},
+          },
+        ],
       });
     }
     if (decided.inHoldout) return;

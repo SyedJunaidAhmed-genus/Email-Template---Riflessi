@@ -41,7 +41,7 @@ export default function App() {
             </a>
             <a href="/app/campaigns">Campaigns</a>
             <a href="/app/subscribers">Subscribers</a>
-            <a href="/app/integrations">Klaviyo</a>
+            <a href="/app/integrations">Integrations</a>
             <a href="/app/settings">Settings</a>
           </>
         )}

@@ -70,6 +70,10 @@ export async function bumpHoldoutFacts(input: {
   reportDate: string;
   holdoutSessions?: number;
   exposedSessions?: number;
+  holdoutOrders?: number;
+  exposedOrders?: number;
+  holdoutRevenue?: number;
+  exposedRevenue?: number;
 }) {
   const { error } = await supabase.rpc("bump_holdout_facts", {
     p_shop_id: input.shopId,
@@ -77,6 +81,10 @@ export async function bumpHoldoutFacts(input: {
     p_date: input.reportDate,
     p_holdout_sessions: input.holdoutSessions ?? 0,
     p_exposed_sessions: input.exposedSessions ?? 0,
+    p_holdout_orders: input.holdoutOrders ?? 0,
+    p_exposed_orders: input.exposedOrders ?? 0,
+    p_holdout_revenue: input.holdoutRevenue ?? 0,
+    p_exposed_revenue: input.exposedRevenue ?? 0,
   });
   if (error) console.error("bump_holdout_facts", error);
 }

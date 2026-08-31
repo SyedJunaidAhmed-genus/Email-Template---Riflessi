@@ -6,7 +6,7 @@ import { captureSubscriber, mergeSubscriberExtra } from "../lib/subscribers.serv
 import { getReward, issueCodeForCapture } from "../lib/rewards.server";
 import { PENDING_CODE_COPY } from "../lib/rewards";
 import { isKlaviyoConnected } from "../lib/klaviyo.server";
-import { processPendingJobs } from "../lib/jobs.server";
+import { enqueueJob, processPendingJobs } from "../lib/jobs.server";
 import {
   CAPTURE_SHOP,
   CAPTURE_VISITOR,
@@ -19,8 +19,10 @@ import {
   captureReward,
   contentLengthTooLarge,
   readSmsConsent,
+  requestCountry,
   smsConsentWithoutCheckbox,
 } from "../lib/proxy-contract";
+import { parseShopifyTagSettings } from "../lib/shopify-tags";
 
 export const action = async ({ request }: ActionFunctionArgs) => {
   const { shop, shopDomain } = await authenticateStorefrontProxy(request);
@@ -78,6 +80,10 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       : {};
 
   const sms = readSmsConsent(body);
+  const tagSettings = parseShopifyTagSettings(shop.settings);
+  const countryGeo = requestCountry(request);
+  const countryStorefront =
+    typeof body.storefrontCountry === "string" ? body.storefrontCountry : "";
 
   try {
     const klaviyoConnected = await isKlaviyoConnected(shop.id);
@@ -101,9 +107,21 @@ export const action = async ({ request }: ActionFunctionArgs) => {
           : {}),
         ...(variantRow ? { variantId: variantRow.id } : {}),
         ...(Object.keys(answers).length ? { answers } : {}),
+        ...(countryGeo ? { countryGeo } : {}),
+        ...(countryStorefront ? { countryStorefront } : {}),
       },
       klaviyoConnected,
+      shopifyTag: tagSettings.tagCustomers,
     });
+
+    if (result.created && tagSettings.tagCustomers) {
+      await enqueueJob({
+        shopId: shop.id,
+        shopDomain,
+        type: "shopify_tag",
+        payload: { subscriberId: result.subscriber.id },
+      }).catch((error) => console.error("enqueue shopify_tag", error));
+    }
 
     void processPendingJobs(2).catch((error) => console.error("capture drain", error));
 

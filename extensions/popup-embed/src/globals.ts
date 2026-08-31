@@ -7,6 +7,7 @@ export type EmbedPageCtx = {
   cartTotal?: number;
   currency?: string;
   locale?: string;
+  country?: string;
 };
 
 export type WindowGlobals = {

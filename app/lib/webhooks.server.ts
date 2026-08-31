@@ -44,6 +44,7 @@ export async function handleWebhook(
     await ensureCodeCleanupJob({
       shopId: shopRow.id,
       shopDomain: shop,
+      settingsRaw: shopRow.settings,
     }).catch((error) => console.error("code cleanup schedule", error));
     void processPendingJobs(4).catch((error) => console.error("webhook job drain", error));
   }

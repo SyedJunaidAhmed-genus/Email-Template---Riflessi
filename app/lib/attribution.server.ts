@@ -1,5 +1,5 @@
 import supabase from "../db.server";
-import { bumpHoldoutFacts, bumpAttributedFacts, bumpGameFacts } from "./analytics.server";
+import { bumpHoldoutFacts, bumpAttributedFacts, bumpGameFacts, bumpShopOrderFacts, refreshAttributionReports } from "./analytics.server";
 import {
   chooseAttribution,
   parseOrderDiscountCodes,
@@ -104,6 +104,14 @@ export async function attributeShopifyOrder(input: {
   const shopifyOrderId = parseShopifyOrderId(input.payload);
   if (!shopifyOrderId) return;
   const money = parseOrderMoney(input.payload);
+  const reportDate = shopDate(new Date(money.orderedAt), input.timezone) ?? money.orderedAt.slice(0, 10);
+  await bumpShopOrderFacts({
+    shopId: input.shopId,
+    reportDate,
+    orders: 1,
+    revenue: money.total,
+  });
+
   const codes = parseOrderDiscountCodes(input.payload);
   const email = parseOrderEmail(input.payload);
   const customerGid = parseShopifyCustomerId(input.payload);
@@ -159,7 +167,6 @@ export async function attributeShopifyOrder(input: {
   }
 
   if (chosen.campaignId && !existing) {
-    const reportDate = shopDate(new Date(money.orderedAt), input.timezone) ?? money.orderedAt.slice(0, 10);
     await bumpHoldoutFacts({
       shopId: input.shopId,
       campaignId: chosen.campaignId,
@@ -186,6 +193,10 @@ export async function attributeShopifyOrder(input: {
         });
       }
     }
+  }
+
+  if (chosen.type !== "holdout_control") {
+    await refreshAttributionReports(input.shopId);
   }
 
   const { data: shopRow } = await supabase

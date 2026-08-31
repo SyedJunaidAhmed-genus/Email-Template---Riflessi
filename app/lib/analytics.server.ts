@@ -490,3 +490,162 @@ export async function loadStepFacts(input: {
   return totals;
 }
 
+export async function bumpShopOrderFacts(input: {
+  shopId: string;
+  reportDate: string;
+  orders?: number;
+  revenue?: number;
+}): Promise<void> {
+  const { error } = await supabase.rpc("bump_shop_order_facts", {
+    p_shop_id: input.shopId,
+    p_date: input.reportDate,
+    p_orders: input.orders ?? 0,
+    p_revenue: input.revenue ?? 0,
+  });
+  if (error) console.error("bump_shop_order_facts", error);
+}
+
+export async function refreshAttributionReports(shopId: string): Promise<void> {
+  const { error } = await supabase.rpc("refresh_attribution_reports", {
+    p_shop_id: shopId,
+  });
+  if (error) console.error("refresh_attribution_reports", error);
+}
+
+export async function loadAttributedOrderRows(input: {
+  shopId: string;
+  start: string;
+  end: string;
+  campaignId?: string;
+  variantId?: string;
+  gameId?: string;
+  drivenOnly?: boolean;
+  limit?: number;
+}): Promise<
+  Array<{
+    shopifyOrderId: string;
+    orderedAt: string;
+    orderTotal: number;
+    currencyCode: string;
+    subscriberEmail: string;
+    campaignId: string;
+    campaignName: string;
+    variantId: string;
+    variantName: string;
+    gameId: string;
+    codeUsed: string;
+    attributionType: "code" | "signup_window";
+  }>
+> {
+  let query = supabase
+    .from("report_attributed_orders")
+    .select(
+      "shopify_order_id, ordered_at, order_total, currency_code, subscriber_email, campaign_id, campaign_name, variant_id, variant_name, game_id, code_used, attribution_type",
+    )
+    .eq("shop_id", input.shopId)
+    .gte("ordered_at", `${input.start}T00:00:00.000Z`)
+    .lte("ordered_at", `${input.end}T23:59:59.999Z`)
+    .order("ordered_at", { ascending: false })
+    .limit(input.limit ?? 5000);
+  if (input.campaignId) query = query.eq("campaign_id", input.campaignId);
+  if (input.variantId) query = query.eq("variant_id", input.variantId);
+  if (input.gameId) query = query.eq("game_id", input.gameId);
+  if (input.drivenOnly) query = query.eq("attribution_type", "code");
+  const { data, error } = await query;
+  if (error) throw new Error(error.message);
+  return (data ?? []).map((row) => ({
+    shopifyOrderId: String(row.shopify_order_id),
+    orderedAt: String(row.ordered_at),
+    orderTotal: Number(row.order_total || 0),
+    currencyCode: String(row.currency_code || ""),
+    subscriberEmail: String(row.subscriber_email || ""),
+    campaignId: row.campaign_id ? String(row.campaign_id) : "",
+    campaignName: String(row.campaign_name || ""),
+    variantId: row.variant_id ? String(row.variant_id) : "",
+    variantName: String(row.variant_name || ""),
+    gameId: String(row.game_id || ""),
+    codeUsed: String(row.code_used || ""),
+    attributionType: row.attribution_type === "code" ? "code" : "signup_window",
+  }));
+}
+
+export async function loadLtvFacts(input: {
+  shopId: string;
+  start: string;
+  end: string;
+  campaignId?: string;
+  gameId?: string;
+}): Promise<
+  Array<{
+    captureMonth: string;
+    campaignId: string;
+    campaignName: string;
+    gameId: string;
+    subscribers: number;
+    orders: number;
+    revenue: number;
+  }>
+> {
+  let query = supabase
+    .from("report_ltv_facts")
+    .select("capture_month, campaign_id, campaign_name, game_id, subscribers, orders, revenue")
+    .eq("shop_id", input.shopId)
+    .gte("capture_month", `${input.start.slice(0, 7)}-01`)
+    .lte("capture_month", input.end)
+    .order("capture_month", { ascending: false });
+  if (input.campaignId) query = query.eq("campaign_id", input.campaignId);
+  if (input.gameId) query = query.eq("game_id", input.gameId);
+  const { data, error } = await query;
+  if (error) throw new Error(error.message);
+  return (data ?? []).map((row) => ({
+    captureMonth: String(row.capture_month).slice(0, 7),
+    campaignId: String(row.campaign_id || ""),
+    campaignName: String(row.campaign_name || ""),
+    gameId: String(row.game_id || ""),
+    subscribers: Number(row.subscribers || 0),
+    orders: Number(row.orders || 0),
+    revenue: Number(row.revenue || 0),
+  }));
+}
+
+export async function loadCodeFacts(input: {
+  shopId: string;
+  start: string;
+  end: string;
+}): Promise<Array<{ rewardId: string; issued: number; redeemed: number; revenue: number }>> {
+  const { data, error } = await supabase
+    .from("daily_code_facts")
+    .select("reward_id, issued, redeemed, revenue")
+    .eq("shop_id", input.shopId)
+    .gte("report_date", input.start)
+    .lte("report_date", input.end);
+  if (error) throw new Error(error.message);
+  return (data ?? []).map((row) => ({
+    rewardId: String(row.reward_id),
+    issued: Number(row.issued || 0),
+    redeemed: Number(row.redeemed || 0),
+    revenue: Number(row.revenue || 0),
+  }));
+}
+
+export async function loadShopOrderTotals(
+  shopId: string,
+  start: string,
+  end: string,
+): Promise<{ orders: number; revenue: number }> {
+  const { data, error } = await supabase
+    .from("daily_shop_order_facts")
+    .select("orders, revenue")
+    .eq("shop_id", shopId)
+    .gte("report_date", start)
+    .lte("report_date", end);
+  if (error) throw new Error(error.message);
+  let orders = 0;
+  let revenue = 0;
+  for (const row of data ?? []) {
+    orders += Number(row.orders || 0);
+    revenue += Number(row.revenue || 0);
+  }
+  return { orders, revenue };
+}
+

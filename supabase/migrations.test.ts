@@ -75,3 +75,12 @@ test("016 denormalises funnel step order and device/visitor step facts", () => {
   assert.match(sql, /visitor_type/);
   assert.match(sql, /bump_step_facts/);
 });
+
+test("017 builds attribution report tables instead of scanning orders in dashboards", () => {
+  const sql = readFileSync(new URL("./migrations/017_attribution_report_facts.sql", import.meta.url), "utf8");
+  assert.match(sql, /report_attributed_orders/);
+  assert.match(sql, /report_ltv_facts/);
+  assert.match(sql, /daily_code_facts/);
+  assert.match(sql, /daily_shop_order_facts/);
+  assert.match(sql, /refresh_attribution_reports/);
+});

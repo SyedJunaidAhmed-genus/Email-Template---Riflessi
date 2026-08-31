@@ -149,7 +149,7 @@ test("campaign table rows sort, trend from submit rate vs previous period, and C
 
 test("dashboard fact loaders never scan attributed_orders", () => {
   const src = readFileSync(new URL("./analytics.server.ts", import.meta.url), "utf8");
-  assert.doesNotMatch(src, /attributed_orders/);
+  assert.doesNotMatch(src, /from\("attributed_orders"\)/);
   const route = readFileSync(new URL("../routes/app._index.tsx", import.meta.url), "utf8");
   assert.doesNotMatch(route, /attributed_orders/);
 });

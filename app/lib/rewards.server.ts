@@ -178,6 +178,8 @@ async function recordIssued(input: {
     shopify_discount_id: input.shopifyDiscountId ?? null,
     expires_at: input.expiresAt ?? null,
   });
+  const { refreshAttributionReports } = await import("./analytics.server");
+  await refreshAttributionReports(input.shopId);
 }
 
 export async function issueCodeForCapture(input: {
@@ -204,6 +206,8 @@ export async function issueCodeForCapture(input: {
       if (error || !data) return null;
       const row = Array.isArray(data) ? data[0] : data;
       if (!row?.code) return null;
+      const { refreshAttributionReports } = await import("./analytics.server");
+      await refreshAttributionReports(input.shopId);
       return { code: String(row.code) };
     },
     createUnique: async () => {

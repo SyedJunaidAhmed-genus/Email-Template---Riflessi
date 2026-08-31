@@ -6,6 +6,7 @@ import { resolveRange } from "../lib/dates";
 import { listCampaigns } from "../lib/campaigns.server";
 import { loadGameFacts, loadStepFacts, loadVariantFunnels } from "../lib/analytics.server";
 import { DateRangeBar } from "../components/ui";
+import { ReportNav } from "../components/report-nav";
 import { formatNumber, formatPercent } from "../lib/format";
 import { parseDeviceGrain, parseVisitorGrain } from "../lib/game-report";
 import {
@@ -140,9 +141,7 @@ export default function FunnelReport() {
   return (
     <s-page heading="Funnel">
       <s-stack direction="block" gap="base">
-        <s-paragraph>
-          <s-link href="/app/reports/games">Game performance</s-link>
-        </s-paragraph>
+        <ReportNav current="/app/reports/funnel" />
         {data.drop ? (
           <s-banner heading="Largest drop" tone="warning">
             {data.drop.label} — {formatPercent(data.drop.dropOff)} dropped

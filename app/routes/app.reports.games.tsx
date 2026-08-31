@@ -6,6 +6,7 @@ import { resolveRange } from "../lib/dates";
 import { listCampaigns } from "../lib/campaigns.server";
 import { loadGameFacts, loadVariantGameIds } from "../lib/analytics.server";
 import { DateRangeBar } from "../components/ui";
+import { ReportNav } from "../components/report-nav";
 import { formatNumber, formatPercent } from "../lib/format";
 import {
   gameReportConclusion,
@@ -194,9 +195,7 @@ export default function GamePerformanceReport() {
   return (
     <s-page heading="Game performance">
       <s-stack direction="block" gap="base">
-        <s-paragraph>
-          <s-link href="/app/reports/funnel">Funnel</s-link>
-        </s-paragraph>
+        <ReportNav current="/app/reports/games" />
         <s-paragraph>{data.conclusion}</s-paragraph>
         <DateRangeBar
           preset={data.range.preset}

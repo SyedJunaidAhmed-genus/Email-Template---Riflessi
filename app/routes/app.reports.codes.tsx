@@ -1,0 +1,135 @@
+import type { HeadersFunction, LoaderFunctionArgs } from "react-router";
+import { useLoaderData } from "react-router";
+import { boundary } from "@shopify/shopify-app-react-router/server";
+import { requireShop } from "../lib/require-shop.server";
+import { resolveRange } from "../lib/dates";
+import { listRewards } from "../lib/rewards.server";
+import {
+  loadCodeFacts,
+  loadShopOrderTotals,
+} from "../lib/analytics.server";
+import { DateRangeBar } from "../components/ui";
+import { ReportNav } from "../components/report-nav";
+import { formatNumber, formatPercent } from "../lib/format";
+import {
+  baselineAov,
+  clipExport,
+  codePerformanceCsv,
+  mergeCodeFacts,
+  REPORT_EXPORT_MAX,
+  toCodePerformance,
+} from "../lib/attribution-report";
+
+export const loader = async ({ request }: LoaderFunctionArgs) => {
+  const { shop } = await requireShop(request);
+  const url = new URL(request.url);
+  const range = resolveRange(
+    url.searchParams.get("range"),
+    shop.iana_timezone,
+    url.searchParams.get("start"),
+    url.searchParams.get("end"),
+  );
+  const currency = shop.currency_code || "USD";
+  const [rewards, facts, store] = await Promise.all([
+    listRewards(shop.id),
+    loadCodeFacts({ shopId: shop.id, start: range.start, end: range.end }),
+    loadShopOrderTotals(shop.id, range.start, range.end),
+  ]);
+  const names = Object.fromEntries(rewards.map((row) => [row.id, row.name]));
+  const rows = toCodePerformance(mergeCodeFacts(facts), names, baselineAov(store.orders, store.revenue));
+  const clipped = clipExport(rows);
+  if (url.searchParams.get("export") === "csv") {
+    return new Response(codePerformanceCsv(clipped.rows), {
+      headers: {
+        "Content-Type": "text/csv; charset=utf-8",
+        "Content-Disposition": `attachment; filename="codes-${range.start}-${range.end}.csv"`,
+      },
+    });
+  }
+  return {
+    range,
+    currency,
+    truncated: clipped.truncated,
+    storeAov: baselineAov(store.orders, store.revenue),
+    rows: clipped.rows,
+  };
+};
+
+function money(value: number, currency: string): string {
+  try {
+    return new Intl.NumberFormat("en-US", { style: "currency", currency, minimumFractionDigits: 2 }).format(value);
+  } catch {
+    return `$${value.toFixed(2)}`;
+  }
+}
+
+export default function CodePerformanceReport() {
+  const data = useLoaderData<typeof loader>();
+  const csv = new URLSearchParams({ range: data.range.preset, export: "csv" });
+  if (data.range.preset === "custom") {
+    csv.set("start", data.range.start);
+    csv.set("end", data.range.end);
+  }
+
+  return (
+    <s-page heading="Code performance">
+      <s-stack direction="block" gap="base">
+        <ReportNav current="/app/reports/codes" />
+        <s-paragraph>
+          Issued, redeemed, redemption rate, revenue, and average order value per reward, next to the store baseline
+          AOV
+          {data.storeAov == null ? "" : ` (${money(data.storeAov, data.currency)})`}.
+        </s-paragraph>
+        {data.truncated ? (
+          <s-banner tone="warning" heading="Export capped">
+            Showing the first {formatNumber(REPORT_EXPORT_MAX)} rows. Larger exports are not streamed from this page.
+          </s-banner>
+        ) : null}
+        <DateRangeBar
+          preset={data.range.preset}
+          start={data.range.start}
+          end={data.range.end}
+          compareStart={data.range.compareStart}
+          compareEnd={data.range.compareEnd}
+        />
+        <s-link href={`?${csv.toString()}`}>Export CSV</s-link>
+        {data.rows.length === 0 ? (
+          <s-paragraph>No codes issued in this range.</s-paragraph>
+        ) : (
+          <s-table>
+            <s-table-header-row>
+              <s-table-header>Reward</s-table-header>
+              <s-table-header>Issued</s-table-header>
+              <s-table-header>Redeemed</s-table-header>
+              <s-table-header>Redemption rate</s-table-header>
+              <s-table-header>Revenue</s-table-header>
+              <s-table-header>Average order value</s-table-header>
+              <s-table-header>Store baseline AOV</s-table-header>
+            </s-table-header-row>
+            <s-table-body>
+              {data.rows.map((row) => (
+                <s-table-row key={row.rewardId}>
+                  <s-table-cell>{row.rewardName}</s-table-cell>
+                  <s-table-cell>{formatNumber(row.issued)}</s-table-cell>
+                  <s-table-cell>{formatNumber(row.redeemed)}</s-table-cell>
+                  <s-table-cell>{formatPercent(row.redemptionRate)}</s-table-cell>
+                  <s-table-cell>{money(row.revenue, data.currency)}</s-table-cell>
+                  <s-table-cell>
+                    {row.averageOrderValue == null ? "—" : money(row.averageOrderValue, data.currency)}
+                  </s-table-cell>
+                  <s-table-cell>
+                    {row.baselineAov == null ? "—" : money(row.baselineAov, data.currency)}
+                  </s-table-cell>
+                </s-table-row>
+              ))}
+            </s-table-body>
+          </s-table>
+        )}
+      </s-stack>
+    </s-page>
+  );
+}
+
+export const headers: HeadersFunction = (headersArgs) => {
+  return boundary.headers(headersArgs);
+};

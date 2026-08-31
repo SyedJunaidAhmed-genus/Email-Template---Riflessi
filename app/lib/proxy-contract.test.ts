@@ -6,10 +6,12 @@ import {
   captureReward,
   contentLengthTooLarge,
   isKnownTrackEvent,
+  isUuid,
   requestCountry,
   shopTimezoneFromPayload,
   smsConsentWithoutCheckbox,
   storefrontCampaignConfig,
+  trackEventToVariantFacts,
 } from "./proxy-contract.ts";
 
 test("content-length over 32 KB is rejected", () => {
@@ -76,4 +78,14 @@ test("storefront campaign config omits the discount code and success copy", () =
   assert.equal("successMessage" in stripped, false);
   assert.equal(stripped.headline, "Hi");
   assert.equal(stripped.frequencyDays, 7);
+});
+
+test("track events map onto variant fact counters", () => {
+  assert.equal(trackEventToVariantFacts("impression")?.impressions, 1);
+  assert.equal(trackEventToVariantFacts("open")?.opens, 1);
+  assert.equal(trackEventToVariantFacts("game_start")?.gameStarts, 1);
+  assert.equal(trackEventToVariantFacts("unique")?.impressions, 0);
+  assert.equal(trackEventToVariantFacts("holdout_session"), null);
+  assert.equal(isUuid("not-a-uuid"), false);
+  assert.equal(isUuid("aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"), true);
 });

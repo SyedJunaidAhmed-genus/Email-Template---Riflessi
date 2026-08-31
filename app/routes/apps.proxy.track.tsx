@@ -1,7 +1,7 @@
 import type { ActionFunctionArgs } from "react-router";
 import { authenticateStorefrontProxy, jsonHeaders } from "../lib/proxy.server";
 import { getCampaign } from "../lib/campaigns.server";
-import { bumpFacts, bumpHoldoutFacts } from "../lib/analytics.server";
+import { bumpFacts, bumpHoldoutFacts, bumpVariantFacts } from "../lib/analytics.server";
 import { shopDate } from "../lib/dates";
 import {
   TRACK_VISITOR,
@@ -9,11 +9,12 @@ import {
   proxyRateLimiter,
   visitorKey,
 } from "../lib/rate-limit";
-import { contentLengthTooLarge, isKnownTrackEvent } from "../lib/proxy-contract";
+import { contentLengthTooLarge, isKnownTrackEvent, isUuid, trackEventToVariantFacts } from "../lib/proxy-contract";
 
 type TrackItem = {
   campaignId?: unknown;
   event?: unknown;
+  variantId?: unknown;
 };
 
 export const action = async ({ request }: ActionFunctionArgs) => {
@@ -74,6 +75,22 @@ export const action = async ({ request }: ActionFunctionArgs) => {
         formOpens: event === "open" ? 1 : 0,
         closes: event === "close" ? 1 : 0,
       });
+      const variantId = typeof item.variantId === "string" ? item.variantId : "";
+      const variantDelta = trackEventToVariantFacts(event);
+      if (variantDelta && isUuid(variantId)) {
+        await bumpVariantFacts({
+          shopId: shop.id,
+          campaignId: campaign.id,
+          variantId,
+          reportDate,
+          impressions: variantDelta.impressions,
+          opens: variantDelta.opens,
+          closes: variantDelta.closes,
+          gameStarts: variantDelta.gameStarts,
+          gameCompletes: variantDelta.gameCompletes,
+          stepAdvances: variantDelta.stepAdvances,
+        });
+      }
     }
 
     return Response.json({ ok: true }, { headers: jsonHeaders });

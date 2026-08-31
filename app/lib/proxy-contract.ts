@@ -89,3 +89,42 @@ export function storefrontCampaignConfig<T extends Record<string, unknown>>(conf
   const { discountCode: _code, successMessage: _msg, ...rest } = config;
   return rest;
 }
+
+export function isUuid(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+    value,
+  );
+}
+
+export type VariantFactDelta = {
+  impressions: number;
+  opens: number;
+  closes: number;
+  gameStarts: number;
+  gameCompletes: number;
+  stepAdvances: number;
+};
+
+const ZERO_VARIANT_FACTS: VariantFactDelta = {
+  impressions: 0,
+  opens: 0,
+  closes: 0,
+  gameStarts: 0,
+  gameCompletes: 0,
+  stepAdvances: 0,
+};
+
+/** Map a storefront track event onto bump_variant_facts counters. Unique stays on campaign facts. */
+export function trackEventToVariantFacts(event: string): VariantFactDelta | null {
+  if (event === "holdout_session" || event === "exposed_session") return null;
+  if (event === "impression") return { ...ZERO_VARIANT_FACTS, impressions: 1 };
+  if (event === "open") return { ...ZERO_VARIANT_FACTS, opens: 1 };
+  if (event === "close") return { ...ZERO_VARIANT_FACTS, closes: 1 };
+  if (event === "game_start") return { ...ZERO_VARIANT_FACTS, gameStarts: 1 };
+  if (event === "game_complete") return { ...ZERO_VARIANT_FACTS, gameCompletes: 1 };
+  if (event === "step_advance") return { ...ZERO_VARIANT_FACTS, stepAdvances: 1 };
+  if (event === "unique" || event === "step_view" || event === "answer") {
+    return { ...ZERO_VARIANT_FACTS };
+  }
+  return null;
+}

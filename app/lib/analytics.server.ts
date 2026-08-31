@@ -27,6 +27,43 @@ export async function bumpFacts(input: {
   if (error) console.error("bump_campaign_facts", error);
 }
 
+export async function bumpVariantFacts(input: {
+  shopId: string;
+  campaignId: string;
+  variantId: string;
+  reportDate: string;
+  device?: string;
+  impressions?: number;
+  opens?: number;
+  closes?: number;
+  gameStarts?: number;
+  gameCompletes?: number;
+  stepAdvances?: number;
+  submits?: number;
+  emails?: number;
+  sms?: number;
+  codes?: number;
+}): Promise<void> {
+  const { error } = await supabase.rpc("bump_variant_facts", {
+    p_shop_id: input.shopId,
+    p_campaign_id: input.campaignId,
+    p_variant_id: input.variantId,
+    p_date: input.reportDate,
+    p_device: input.device ?? "all",
+    p_impressions: input.impressions ?? 0,
+    p_opens: input.opens ?? 0,
+    p_closes: input.closes ?? 0,
+    p_game_starts: input.gameStarts ?? 0,
+    p_game_completes: input.gameCompletes ?? 0,
+    p_step_advances: input.stepAdvances ?? 0,
+    p_submits: input.submits ?? 0,
+    p_emails: input.emails ?? 0,
+    p_sms: input.sms ?? 0,
+    p_codes: input.codes ?? 0,
+  });
+  if (error) console.error("bump_variant_facts", error);
+}
+
 export async function bumpHoldoutFacts(input: {
   shopId: string;
   campaignId: string;

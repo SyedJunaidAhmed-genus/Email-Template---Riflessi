@@ -30,10 +30,16 @@ export function Skeleton({ rows = 3 }: { rows?: number }) {
   );
 }
 
-export function SaveFailedBar({ onRetry }: { onRetry: () => void }) {
+export function SaveFailedBar({
+  message = "Save failed. Retry to keep this change.",
+  onRetry,
+}: {
+  message?: string;
+  onRetry: () => void;
+}) {
   return (
     <div className="ep-ui-savefail" role="alert">
-      Save failed. Retry to keep this change.
+      {message}
       <Button variant="secondary" onClick={onRetry}>
         Retry
       </Button>

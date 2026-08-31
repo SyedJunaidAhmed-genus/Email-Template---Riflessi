@@ -1,14 +1,18 @@
-import type { ReactNode } from "react";
+import type { ButtonHTMLAttributes, ReactNode } from "react";
 
-type Props = {
+type Props = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "type"> & {
   active?: boolean;
   children: ReactNode;
-  onClick: () => void;
 };
 
-export function StepTab({ active, children, onClick }: Props) {
+export function StepTab({ active, children, className, ...rest }: Props) {
   return (
-    <button type="button" className={["ep-ui-step", active ? "is-on" : ""].filter(Boolean).join(" ")} onClick={onClick}>
+    <button
+      {...rest}
+      type="button"
+      aria-pressed={active}
+      className={["ep-ui-step", active ? "is-on" : "", className].filter(Boolean).join(" ")}
+    >
       {children}
     </button>
   );

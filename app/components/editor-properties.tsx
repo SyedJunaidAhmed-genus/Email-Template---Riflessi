@@ -1,6 +1,6 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { ElementNode, Len, PopupDocument, StyleBlock } from "@email-popup/schema";
-import { PanelSection } from "@email-popup/editor-ui";
+import { EmptyState, PanelSection } from "@email-popup/editor-ui";
 import {
   activeStyle,
   contentPropKeys,
@@ -788,11 +788,13 @@ function AssetPicker({
   library: string[];
   onChange: (assetId: string) => void;
 }) {
+  const fileRef = useRef<HTMLInputElement>(null);
   return (
     <div>
       <label>
         Upload
         <input
+          ref={fileRef}
           type="file"
           accept="image/*"
           onChange={(event) => {
@@ -807,7 +809,11 @@ function AssetPicker({
       <details>
         <summary>Library</summary>
         {library.length === 0 ? (
-          <p className="ep-editor__muted">No images in this popup yet.</p>
+          <EmptyState
+            sentence="No images in this popup yet."
+            action="Upload"
+            onAction={() => fileRef.current?.click()}
+          />
         ) : (
           library.map((item) => (
             <button

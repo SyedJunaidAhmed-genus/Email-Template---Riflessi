@@ -22,7 +22,7 @@
     "test:scopes": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/test-access-scopes.mjs",
     "test:crypto": "node --experimental-strip-types --no-warnings=ExperimentalWarning --test app/lib/crypto.server.test.ts",
     "encrypt:klaviyo-keys": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/encrypt-klaviyo-keys.ts",
-    "test:delivery": "node --experimental-strip-types --no-warnings=ExperimentalWarning --test app/lib/delivery.test.ts app/lib/ops-auth.test.ts app/lib/rate-limit.test.ts app/lib/proxy-contract.test.ts app/lib/editor-token.test.ts supabase/migrations.test.ts extensions/popup-embed/src/eligibility.test.ts extensions/popup-embed/src/identity.test.ts extensions/popup-embed/src/events.test.ts extensions/popup-embed/src/holdout.test.ts extensions/popup-embed/src/variant.test.ts extensions/popup-embed/src/impression.test.ts"
+    "test:delivery": "node --experimental-strip-types --no-warnings=ExperimentalWarning --test app/lib/delivery.test.ts app/lib/ops-auth.test.ts app/lib/rate-limit.test.ts app/lib/proxy-contract.test.ts app/lib/editor-token.test.ts app/lib/editor-tree.test.ts supabase/migrations.test.ts extensions/popup-embed/src/eligibility.test.ts extensions/popup-embed/src/identity.test.ts extensions/popup-embed/src/events.test.ts extensions/popup-embed/src/holdout.test.ts extensions/popup-embed/src/variant.test.ts extensions/popup-embed/src/impression.test.ts"
   },
   "type": "module",
   "engines": {

@@ -138,6 +138,31 @@ export async function bumpGameFacts(input: {
   if (error) console.error("bump_game_facts", error);
 }
 
+export async function bumpStepFacts(input: {
+  shopId: string;
+  variantId: string;
+  stepId: string;
+  reportDate: string;
+  device?: string;
+  visitorType?: string;
+  views?: number;
+  advances?: number;
+  exits?: number;
+}): Promise<void> {
+  const { error } = await supabase.rpc("bump_step_facts", {
+    p_shop_id: input.shopId,
+    p_variant_id: input.variantId,
+    p_step_id: input.stepId,
+    p_date: input.reportDate,
+    p_device: input.device ?? "all",
+    p_visitor_type: input.visitorType ?? "all",
+    p_views: input.views ?? 0,
+    p_advances: input.advances ?? 0,
+    p_exits: input.exits ?? 0,
+  });
+  if (error) console.error("bump_step_facts", error);
+}
+
 export type ShopFacts = {
   impressions: number;
   unique_visitors: number;
@@ -418,5 +443,50 @@ export async function loadVariantGameIds(
     name: String(row.name || ""),
     primaryGameId: row.primary_game_id ? String(row.primary_game_id) : null,
   }));
+}
+
+export async function loadVariantFunnels(
+  shopId: string,
+): Promise<Array<{ id: string; campaignId: string; name: string; funnelSteps: unknown }>> {
+  const { data, error } = await supabase
+    .from("variants")
+    .select("id, campaign_id, name, funnel_steps")
+    .eq("shop_id", shopId);
+  if (error) throw new Error(error.message);
+  return (data ?? []).map((row) => ({
+    id: String(row.id),
+    campaignId: String(row.campaign_id),
+    name: String(row.name || ""),
+    funnelSteps: row.funnel_steps,
+  }));
+}
+
+export async function loadStepFacts(input: {
+  shopId: string;
+  start: string;
+  end: string;
+  device: string;
+  visitorType: string;
+  variantId: string;
+}): Promise<Record<string, { views: number; advances: number }>> {
+  const { data, error } = await supabase
+    .from("daily_step_facts")
+    .select("step_id, views, advances")
+    .eq("shop_id", input.shopId)
+    .eq("variant_id", input.variantId)
+    .eq("device", input.device)
+    .eq("visitor_type", input.visitorType)
+    .gte("report_date", input.start)
+    .lte("report_date", input.end);
+  if (error) throw new Error(error.message);
+  const totals: Record<string, { views: number; advances: number }> = {};
+  for (const row of data ?? []) {
+    const id = String(row.step_id);
+    const current = totals[id] ?? { views: 0, advances: 0 };
+    current.views += Number(row.views || 0);
+    current.advances += Number(row.advances || 0);
+    totals[id] = current;
+  }
+  return totals;
 }
 

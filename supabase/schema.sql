@@ -703,6 +703,7 @@ create table if not exists variants (
     check (status in ('active', 'paused', 'archived')),
   is_control boolean not null default false,
   primary_game_id text,
+  funnel_steps jsonb not null default '[]'::jsonb,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -886,11 +887,13 @@ create table if not exists daily_step_facts (
   variant_id uuid not null references variants(id) on delete cascade,
   step_id text not null,
   report_date date not null,
+  device text not null default 'all' check (device in ('all','mobile','desktop','tablet')),
+  visitor_type text not null default 'all' check (visitor_type in ('all','new','returning')),
   views integer not null default 0,
   advances integer not null default 0,
   exits integer not null default 0,
   updated_at timestamptz not null default now(),
-  primary key (shop_id, variant_id, step_id, report_date)
+  primary key (shop_id, variant_id, step_id, report_date, device, visitor_type)
 );
 
 create table if not exists answer_facts (
@@ -1171,6 +1174,58 @@ begin
           coalesce(daily_game_facts.duration_counts[15], 0) + coalesce(excluded.duration_counts[15], 0),
           coalesce(daily_game_facts.duration_counts[16], 0) + coalesce(excluded.duration_counts[16], 0)
         ],
+        updated_at = now();
+    end loop;
+  end loop;
+end;
+$$;
+
+create or replace function bump_step_facts(
+  p_shop_id uuid,
+  p_variant_id uuid,
+  p_step_id text,
+  p_date date,
+  p_device text default 'all',
+  p_visitor_type text default 'all',
+  p_views integer default 0,
+  p_advances integer default 0,
+  p_exits integer default 0
+)
+returns void
+language plpgsql
+as $$
+declare
+  d text;
+  v text;
+  devices text[];
+  visitors text[];
+begin
+  if p_device is distinct from 'all' then
+    devices := array[p_device, 'all'];
+  else
+    devices := array['all'];
+  end if;
+  if p_visitor_type is distinct from 'all' then
+    visitors := array[p_visitor_type, 'all'];
+  else
+    visitors := array['all'];
+  end if;
+
+  foreach d in array devices loop
+    foreach v in array visitors loop
+      insert into daily_step_facts (
+        shop_id, variant_id, step_id, report_date, device, visitor_type,
+        views, advances, exits, updated_at
+      )
+      values (
+        p_shop_id, p_variant_id, p_step_id, p_date, d, v,
+        p_views, p_advances, p_exits, now()
+      )
+      on conflict (shop_id, variant_id, step_id, report_date, device, visitor_type)
+      do update set
+        views = daily_step_facts.views + excluded.views,
+        advances = daily_step_facts.advances + excluded.advances,
+        exits = daily_step_facts.exits + excluded.exits,
         updated_at = now();
     end loop;
   end loop;

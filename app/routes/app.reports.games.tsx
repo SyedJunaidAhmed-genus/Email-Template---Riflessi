@@ -194,6 +194,9 @@ export default function GamePerformanceReport() {
   return (
     <s-page heading="Game performance">
       <s-stack direction="block" gap="base">
+        <s-paragraph>
+          <s-link href="/app/reports/funnel">Funnel</s-link>
+        </s-paragraph>
         <s-paragraph>{data.conclusion}</s-paragraph>
         <DateRangeBar
           preset={data.range.preset}

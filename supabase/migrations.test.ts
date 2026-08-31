@@ -67,3 +67,11 @@ test("015 stores daily_game_facts for device and visitor splits", () => {
   assert.match(sql, /bump_game_facts/);
   assert.match(sql, /duration_counts/);
 });
+
+test("016 denormalises funnel step order and device/visitor step facts", () => {
+  const sql = readFileSync(new URL("./migrations/016_funnel_step_facts.sql", import.meta.url), "utf8");
+  assert.match(sql, /funnel_steps/);
+  assert.match(sql, /daily_step_facts/);
+  assert.match(sql, /visitor_type/);
+  assert.match(sql, /bump_step_facts/);
+});

@@ -1,4 +1,5 @@
 /** Stage 2 app (SPEC 6.2). Loaded only if the launcher found a campaign. */
+import type { Action, PopupDocument } from "@email-popup/schema";
 import { renderPopup } from "@email-popup/renderer";
 import { createEventBatcher, sendTrackPayload, storefrontGameTrack } from "./events.ts";
 import type { WindowGlobals } from "./globals.ts";
@@ -247,21 +248,90 @@ function collectHttpUrls(value: unknown, out: string[]): void {
   }
 }
 
+function contentSteps(doc: PopupDocument): PopupDocument["steps"] {
+  return doc.steps.filter((step) => step.type !== "floating_button");
+}
+
+function firstContentStepId(doc: PopupDocument): string {
+  return contentSteps(doc)[0]?.id || doc.steps[0]?.id || "";
+}
+
+function resolveGoto(
+  doc: PopupDocument,
+  currentId: string,
+  target: string,
+): string {
+  const steps = contentSteps(doc);
+  if (target !== "next" && target !== "previous") {
+    return steps.some((step) => step.id === target) ? target : "";
+  }
+  const index = steps.findIndex((step) => step.id === currentId);
+  if (index < 0) return "";
+  return (target === "next" ? steps[index + 1] : steps[index - 1])?.id || "";
+}
+
 function showCampaign(campaign: LegacyCampaign, variantId: string): void {
   const doc = campaignToDocument(campaign);
   if (!doc) return;
+  let currentStepId = firstContentStepId(doc);
   let rendered: ReturnType<typeof renderPopup> = null;
+  let goTo = (stepId: string) => {
+    currentStepId = stepId;
+    try {
+      rendered?.setStep(stepId);
+    } catch {
+      /* fail silent */
+    }
+  };
   rendered = renderPopup(doc, {
     useShadow: useShadowDom,
+    stepId: currentStepId || undefined,
     smsConsentText: smsConsentText || undefined,
     emailConsentText: emailConsentText || undefined,
     onClose: () => {
       const now = Date.now();
       patchCampaign(campaign.id, { lastClosedAt: now }, { lastPopupAt: now, lastClosedAt: now });
-      track(campaign.id, "close", { variantId, payload: { method: "x" } });
+      track(campaign.id, "close", {
+        variantId,
+        stepId: currentStepId || null,
+        payload: { method: "x", stepId: currentStepId },
+      });
+    },
+    onAction: (action: Action) => {
+      try {
+        if (action.kind !== "goto_step") return;
+        const next = resolveGoto(doc, currentStepId, String(action.stepId));
+        if (next) goTo(next);
+      } catch {
+        /* fail silent */
+      }
     },
   });
   if (!rendered) return;
+  const innerSet = rendered.setStep.bind(rendered);
+  goTo = (stepId: string) => {
+    if (!stepId || stepId === currentStepId) return;
+    const from = currentStepId;
+    if (from) {
+      track(campaign.id, "step_advance", {
+        variantId,
+        stepId: from,
+        payload: { fromStepId: from, toStepId: stepId },
+      });
+    }
+    currentStepId = stepId;
+    try {
+      innerSet(stepId);
+    } catch {
+      /* fail silent */
+    }
+    track(campaign.id, "step_view", {
+      variantId,
+      stepId,
+      payload: { stepId },
+    });
+  };
+  rendered.setStep = goTo;
   markSessionShown(window.sessionStorage, campaign.id);
   const innerDestroy = rendered.destroy;
   let destroyGames = () => {};
@@ -269,8 +339,8 @@ function showCampaign(campaign: LegacyCampaign, variantId: string): void {
     destroyGames();
     innerDestroy();
   };
-  bindCapture(rendered.root, campaign, variantId, () => rendered?.destroy());
-  onPopupPainted(rendered.root, campaign.id, variantId);
+  bindCapture(rendered.root, campaign, variantId, () => rendered?.destroy(), () => currentStepId, doc);
+  onPopupPainted(rendered.root, campaign.id, variantId, () => currentStepId);
   const appSrc = w.__EMAIL_POPUP_APP_SRC__ || "";
   const gameStartedAt = new Map<string, number>();
   void mountPopupGames({
@@ -296,6 +366,12 @@ function showCampaign(campaign: LegacyCampaign, variantId: string): void {
           durationMs: started != null ? Date.now() - started : undefined,
         });
         track(campaign.id, name, { variantId, payload });
+        try {
+          const next = resolveGoto(doc, currentStepId, "next");
+          if (next) goTo(next);
+        } catch {
+          /* fail silent */
+        }
       }
     },
   })
@@ -312,6 +388,8 @@ function bindCapture(
   campaign: LegacyCampaign,
   variantId: string,
   closePopup: () => void,
+  getStepId: () => string,
+  doc: PopupDocument,
 ): void {
   root.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -329,6 +407,7 @@ function bindCapture(
         vid: visitor.vid,
         campaignId: campaign.id,
         variantId,
+        stepId: getStepId(),
         email: (form.querySelector('input[type="email"]') as HTMLInputElement | null)?.value,
         phone: (form.querySelector('input[type="tel"]') as HTMLInputElement | null)?.value,
         emailConsent: emailChecked,
@@ -405,6 +484,18 @@ function bindCapture(
           wrap.appendChild(cont);
         }
         form.replaceWith(wrap);
+        try {
+          const rewardId = doc.steps.find((step) => step.type === "reward")?.id;
+          if (rewardId) {
+            track(campaign.id, "step_view", {
+              variantId,
+              stepId: rewardId,
+              payload: { stepId: rewardId },
+            });
+          }
+        } catch {
+          /* fail silent */
+        }
       })
       .catch((error: Error) => {
         const err = document.createElement("p");
@@ -414,7 +505,12 @@ function bindCapture(
   });
 }
 
-function onPopupPainted(overlay: HTMLElement, campaignId: string, variantId: string): void {
+function onPopupPainted(
+  overlay: HTMLElement,
+  campaignId: string,
+  variantId: string,
+  getStepId: () => string,
+): void {
   let sent = false;
   const fire = () => {
     if (sent) return;
@@ -423,6 +519,10 @@ function onPopupPainted(overlay: HTMLElement, campaignId: string, variantId: str
       track(campaignId, "impression", { variantId });
       if (shouldCountUnique(loadVisitor().campaigns[campaignId]?.lastSeenAt, Date.now(), shopTz)) {
         track(campaignId, "unique", { variantId });
+      }
+      const stepId = getStepId();
+      if (stepId) {
+        track(campaignId, "step_view", { variantId, stepId, payload: { stepId } });
       }
       const now = Date.now();
       markSessionShown(window.sessionStorage, campaignId);

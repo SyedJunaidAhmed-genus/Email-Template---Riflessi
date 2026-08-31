@@ -1,7 +1,13 @@
 import type { ActionFunctionArgs } from "react-router";
 import { authenticateStorefrontProxy, jsonHeaders } from "../lib/proxy.server";
 import { getCampaign } from "../lib/campaigns.server";
-import { bumpFacts, bumpHoldoutFacts, bumpVariantFacts, bumpGameFacts } from "../lib/analytics.server";
+import {
+  bumpFacts,
+  bumpHoldoutFacts,
+  bumpVariantFacts,
+  bumpGameFacts,
+  bumpStepFacts,
+} from "../lib/analytics.server";
 import { recordHoldoutVisitor } from "../lib/attribution.server";
 import { shopDate } from "../lib/dates";
 import {
@@ -24,6 +30,7 @@ type TrackItem = {
   campaignId?: unknown;
   event?: unknown;
   variantId?: unknown;
+  stepId?: unknown;
   payload?: unknown;
 };
 
@@ -137,6 +144,20 @@ export const action = async ({ request }: ActionFunctionArgs) => {
           gameCompletes: variantDelta.gameCompletes,
           durationBucket: event === "game_complete" ? durationBucket(durationMs) : null,
         });
+        const stepId = typeof item.stepId === "string" ? item.stepId.trim() : "";
+        if (stepId && (event === "step_view" || event === "step_advance" || event === "close")) {
+          await bumpStepFacts({
+            shopId: shop.id,
+            variantId,
+            stepId,
+            reportDate,
+            device,
+            visitorType,
+            views: event === "step_view" ? 1 : 0,
+            advances: event === "step_advance" ? 1 : 0,
+            exits: event === "close" ? 1 : 0,
+          });
+        }
       }
     }
 

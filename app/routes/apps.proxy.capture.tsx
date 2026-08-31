@@ -15,7 +15,7 @@ import {
   shopKey,
   visitorKey,
 } from "../lib/rate-limit";
-import { bumpGameFacts } from "../lib/analytics.server";
+import { bumpGameFacts, bumpStepFacts } from "../lib/analytics.server";
 import { shopDate } from "../lib/dates";
 import {
   captureReward,
@@ -138,16 +138,30 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 
     if (variantRow) {
       const reportDate = shopDate(new Date(), shop.iana_timezone) ?? new Date().toISOString().slice(0, 10);
+      const device = parseTrackDevice(body.device);
+      const visitorType = parseTrackVisitorType(body.visitorType);
       await bumpGameFacts({
         shopId: shop.id,
         campaignId: campaign.id,
         variantId: variantRow.id,
         reportDate,
-        device: parseTrackDevice(body.device),
-        visitorType: parseTrackVisitorType(body.visitorType),
+        device,
+        visitorType,
         submits: 1,
         emails: result.subscriber.email ? 1 : 0,
       });
+      const stepId = typeof body.stepId === "string" ? body.stepId.trim() : "";
+      if (stepId) {
+        await bumpStepFacts({
+          shopId: shop.id,
+          variantId: variantRow.id,
+          stepId,
+          reportDate,
+          device,
+          visitorType,
+          advances: 1,
+        });
+      }
     }
 
     if (result.created && tagSettings.tagCustomers) {

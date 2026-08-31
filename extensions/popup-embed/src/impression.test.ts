@@ -12,5 +12,8 @@ test("impressions are recorded when the popup is painted, not when it is armed",
   assert.equal(/track\([^)]*impression/.test(arm), false);
   assert.match(src, /function onPopupPainted\(/);
   assert.match(src, /track\(campaignId, "impression"/);
+  assert.match(src, /"step_view"/);
+  assert.match(src, /"step_advance"/);
+  assert.match(src, /goto_step/);
   assert.match(src, /IntersectionObserver/);
 });

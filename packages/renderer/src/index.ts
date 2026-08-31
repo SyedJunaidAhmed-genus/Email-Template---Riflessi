@@ -81,20 +81,33 @@ export function renderPopup(
   let currentStepId = options.stepId ?? doc.steps[0]?.id;
   let bodyOverflow: string | null = null;
   let destroyed = false;
+  let shellEl: HTMLElement | null = null;
   const cleanups: Array<() => void> = [];
 
-  const mountStep = () => {
-    stage.replaceChildren();
+  const handlers: NodeHandlers = {
+    onAction: options.onAction,
+    onClose: () => destroy(),
+  };
+
+  const fillStep = () => {
+    const step = doc.steps.find((item) => item.id === currentStepId) ?? doc.steps[0];
+    const host = shellEl?.querySelector('[data-ep-type="placeholder"]');
+    if (!step || !host || !shellEl) return;
+    host.replaceChildren(
+      renderNode(page, doc, step.content, step, viewport, reducedMotion, handlers),
+    );
+    markImageLoading(shellEl);
+  };
+
+  const mountShell = () => {
     const step = doc.steps.find((item) => item.id === currentStepId) ?? doc.steps[0];
     if (!step) return;
-    const shell = renderNode(page, doc, doc.shell, step, viewport, reducedMotion, {
-      onAction: options.onAction,
-      onClose: () => destroy(),
-    });
+    shellEl = renderNode(page, doc, doc.shell, step, viewport, reducedMotion, handlers);
     if (doc.settings.closeButton.enabled) {
-      shell.appendChild(closeButton(page, doc, () => destroy(), () => destroyed));
+      shellEl.appendChild(closeButton(page, doc, () => destroy(), () => destroyed));
     }
-    stage.appendChild(shell);
+    stage.appendChild(shellEl);
+    fillStep();
   };
 
   const onKey = (event: KeyboardEvent) => {
@@ -133,7 +146,7 @@ export function renderPopup(
   }
 
   page.body.appendChild(root);
-  mountStep();
+  mountShell();
   const firstFocus = trapTargets(root)[0];
   firstFocus?.focus?.();
 
@@ -151,7 +164,7 @@ export function renderPopup(
     destroy,
     setStep(stepId: string) {
       currentStepId = stepId;
-      mountStep();
+      fillStep();
     },
   };
 }
@@ -160,6 +173,13 @@ type NodeHandlers = {
   onAction?: (action: Action) => void;
   onClose: () => void;
 };
+
+function markImageLoading(root: HTMLElement): void {
+  const imgs = root.querySelectorAll("img");
+  imgs.forEach((img, index) => {
+    img.loading = index === 0 ? "eager" : "lazy";
+  });
+}
 
 function renderNode(
   page: Document,
@@ -171,7 +191,10 @@ function renderNode(
   handlers: NodeHandlers,
 ): HTMLElement {
   if (node.type === "placeholder") {
-    return renderNode(page, doc, step.content, step, viewport, reducedMotion, handlers);
+    const host = page.createElement("div");
+    host.setAttribute("data-ep-id", node.id);
+    host.setAttribute("data-ep-type", "placeholder");
+    return host;
   }
 
   const hidden =

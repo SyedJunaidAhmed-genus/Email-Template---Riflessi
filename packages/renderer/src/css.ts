@@ -66,7 +66,7 @@ export function isolationCss(rootId: string): string {
   return (
     `:host, #${rootId} { all: initial; -webkit-font-smoothing: antialiased; ${""}` +
     `--app-width: 360px; --body-font: var(--ep-font-body); --display-font: var(--ep-font-display); --border-radius-lg: var(--ep-radius-base); }` +
-    `#${rootId} *:where(:not(html,body,svg,path)) { all: revert }`
+    `#${rootId} *:where(:not(html,body,svg,path)), :host *:where(:not(html,body,svg,path)) { all: revert }`
   );
 }
 

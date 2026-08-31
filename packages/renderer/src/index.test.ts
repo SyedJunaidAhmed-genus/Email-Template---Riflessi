@@ -92,6 +92,7 @@ test("renders a document into a dialog with shell + step content", () => {
   assert.match(html, /data-ep-type="input_email"/);
   assert.match(html, /data-ep-close="true"/);
   assert.match(html, /all: revert/);
+  assert.match(html, /:host \*:where/);
   assert.match(html, /--ep-color-text:#111111/);
   assert.equal(document.body.contains(result.root), true);
   result.destroy();
@@ -132,6 +133,69 @@ test("setStep swaps placeholder content", () => {
   result.setStep("s_two");
   assert.match(result.root.outerHTML, /Second step/);
   assert.doesNotMatch(result.root.outerHTML, /First step/);
+  result.destroy();
+});
+
+test("setStep keeps the shell node and only replaces placeholder children", () => {
+  const document = page();
+  const doc = emailDocument({
+    steps: [
+      {
+        id: "s_one",
+        type: "message",
+        name: "One",
+        content: {
+          id: "t1",
+          type: "text",
+          props: { content: "First step", expressionsEnabled: false },
+          style: {},
+        },
+      },
+      {
+        id: "s_two",
+        type: "message",
+        name: "Two",
+        content: {
+          id: "t2",
+          type: "text",
+          props: { content: "Second step", expressionsEnabled: false },
+          style: {},
+        },
+      },
+    ],
+  });
+  const result = renderPopup(doc, { document, stepId: "s_one" });
+  assert.ok(result);
+  const shell = result.root.querySelector('[data-ep-id="shell"]');
+  const placeholder = result.root.querySelector('[data-ep-type="placeholder"]');
+  assert.ok(shell);
+  assert.ok(placeholder);
+  result.setStep("s_two");
+  assert.equal(result.root.querySelector('[data-ep-id="shell"]'), shell);
+  assert.equal(result.root.querySelector('[data-ep-type="placeholder"]'), placeholder);
+  assert.match(placeholder.textContent || "", /Second step/);
+  result.destroy();
+});
+
+test("first visible image is eager; later images are lazy", () => {
+  const document = page();
+  const doc = emailDocument();
+  doc.steps[0].content = {
+    id: "stack",
+    type: "container",
+    props: {},
+    style: {},
+    children: [
+      { id: "a", type: "image", props: { assetId: "/a.png", alt: "A" }, style: {} },
+      { id: "b", type: "image", props: { assetId: "/b.png", alt: "B" }, style: {} },
+    ],
+  };
+  const result = renderPopup(doc, { document });
+  assert.ok(result);
+  const imgs = [...result.root.querySelectorAll("img")];
+  assert.equal(imgs.length, 2);
+  assert.equal(imgs[0].loading, "eager");
+  assert.equal(imgs[1].loading, "lazy");
   result.destroy();
 });
 

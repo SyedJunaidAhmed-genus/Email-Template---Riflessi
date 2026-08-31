@@ -10,6 +10,7 @@ interface ImportMetaEnv {
   readonly SUPABASE_SERVICE_ROLE_KEY: string;
   readonly DATABASE_URL: string;
   readonly ENCRYPTION_KEY: string;
+  readonly EDITOR_TOKEN_SECRET: string;
 }
 
 interface ImportMeta {

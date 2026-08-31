@@ -4,6 +4,7 @@ import type {
   LoaderFunctionArgs,
 } from "react-router";
 import { Form, useActionData, useLoaderData, useNavigation } from "react-router";
+import { useEffect } from "react";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { requireShop } from "../lib/require-shop.server";
 import {
@@ -11,6 +12,8 @@ import {
   getCampaign,
   updateCampaign,
 } from "../lib/campaigns.server";
+import { editorUrl, mintEditorJwt } from "../lib/editor-token";
+import { getOrCreateDefaultVariant } from "../lib/variants.server";
 import { DEFAULT_CAMPAIGN_CONFIG, type CampaignConfig } from "../lib/types";
 import { embeddedRedirect } from "../lib/embedded-app.server";
 import { AppEmbedSetupBanner } from "../components/ui";
@@ -51,10 +54,29 @@ function configFromForm(form: FormData): CampaignConfig {
 }
 
 export const action = async ({ request, params }: ActionFunctionArgs) => {
-  const { shop } = await requireShop(request);
+  const { shop, session } = await requireShop(request);
   const campaignId = String(params.id);
   const form = await request.formData();
   const intent = String(form.get("intent") || "save");
+
+  if (intent === "openEditor") {
+    const campaign = await getCampaign(shop.id, campaignId);
+    if (!campaign) throw new Response("Not found", { status: 404 });
+    const variant = await getOrCreateDefaultVariant({
+      shopId: shop.id,
+      campaignId: campaign.id,
+      name: campaign.name,
+    });
+    const secret = process.env.EDITOR_TOKEN_SECRET || "";
+    if (!secret) return { error: "Editor is not configured." };
+    const userId = String(session.onlineAccessInfo?.associated_user?.id ?? session.id);
+    const { token } = mintEditorJwt(
+      { shopId: shop.id, variantId: variant.id, userId },
+      secret,
+    );
+    const origin = new URL(request.url).origin;
+    return { editorUrl: editorUrl(origin, variant.id, token) };
+  }
 
   if (intent === "delete") {
     await deleteCampaign(shop.id, campaignId);
@@ -83,13 +105,29 @@ export default function CampaignEditor() {
   const config = campaign.config;
   const busy = navigation.state !== "idle";
 
+  useEffect(() => {
+    if (actionData && "editorUrl" in actionData && actionData.editorUrl) {
+      window.open(actionData.editorUrl, "_blank");
+    }
+  }, [actionData]);
+
   return (
     <s-page heading={campaign.name}>
       <s-stack direction="block" gap="base">
         <AppEmbedSetupBanner />
-        {actionData?.success ? (
+        {actionData && "success" in actionData && actionData.success ? (
           <s-banner tone="success">{actionData.success}</s-banner>
         ) : null}
+        {actionData && "error" in actionData && actionData.error ? (
+          <s-banner tone="critical">{actionData.error}</s-banner>
+        ) : null}
+
+        <Form method="post">
+          <input type="hidden" name="intent" value="openEditor" />
+          <s-button type="submit" variant="primary" {...(busy ? { loading: true } : {})}>
+            Open editor
+          </s-button>
+        </Form>
 
         <Form method="post">
           <input type="hidden" name="intent" value="save" />

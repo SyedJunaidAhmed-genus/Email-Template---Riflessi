@@ -6,6 +6,15 @@ import { validatePopupDocument, type ElementNode, type ElementType, type PopupDo
 import { EditorProperties } from "../components/editor-properties";
 import { requireEditorSession } from "../lib/editor-auth.server";
 import {
+  addStep,
+  deleteStep,
+  duplicateStep,
+  moveStep,
+  moveStepBy,
+  renameStep,
+  STEP_TYPES,
+} from "../lib/editor-steps";
+import {
   duplicateElement,
   elementLabel,
   findInDocument,
@@ -121,6 +130,7 @@ export default function EditorShell() {
   const [insertTool, setInsertTool] = useState<"select" | ElementType>("select");
   const [insertOpen, setInsertOpen] = useState(false);
   const [insertQuery, setInsertQuery] = useState("");
+  const [stepPickerOpen, setStepPickerOpen] = useState(false);
   const canvasRef = useRef<HTMLDivElement>(null);
   const skipAutosave = useRef(true);
   const revisions =
@@ -200,6 +210,12 @@ export default function EditorShell() {
     setHistoryIndex(next);
     setDoc(history[next]);
   };
+
+  useEffect(() => {
+    if (!doc.steps.some((step) => step.id === stepId)) {
+      setStepId(doc.steps[0]?.id ?? "");
+    }
+  }, [doc, stepId]);
 
   const insertParentId = selectedId || doc.steps.find((step) => step.id === stepId)?.content.id || doc.shell.id;
 
@@ -293,18 +309,6 @@ export default function EditorShell() {
         <button type="button" onClick={() => setPlayNonce((value) => value + 1)}>
           Play animations
         </button>
-        <nav className="ep-editor__steps" aria-label="Steps">
-          {doc.steps.map((step) => (
-            <button
-              key={step.id}
-              type="button"
-              className={step.id === stepId ? "is-on" : undefined}
-              onClick={() => setStepId(step.id)}
-            >
-              {step.name}
-            </button>
-          ))}
-        </nav>
         <button type="button" onClick={undo} disabled={historyIndex <= 0}>
           Undo
         </button>
@@ -375,7 +379,18 @@ export default function EditorShell() {
             ))}
           </ul>
         </aside>
-        <main className="ep-editor__canvas" ref={canvasRef}>
+        <div className="ep-editor__stage">
+          <StepTabs
+            doc={doc}
+            stepId={stepId}
+            onSelect={setStepId}
+            onChange={(next, select) => {
+              pushDoc(next);
+              if (select) setStepId(select);
+            }}
+            onAdd={() => setStepPickerOpen(true)}
+          />
+          <main className="ep-editor__canvas" ref={canvasRef}>
           {frames !== "desktop" ? (
             <DeviceFrame
               label="Mobile"
@@ -411,6 +426,7 @@ export default function EditorShell() {
             />
           ) : null}
         </main>
+        </div>
         <aside className="ep-editor__rail">
           <div className="ep-editor__tabs">
             {(["properties", "triggers", "integration", "embed"] as const).map((tab) => (
@@ -506,8 +522,158 @@ export default function EditorShell() {
           </button>
         </div>
       ) : null}
+      {stepPickerOpen ? (
+        <div className="ep-editor__modal" role="dialog" aria-label="Add step">
+          {STEP_TYPES.map((item) => (
+            <button
+              key={item.type}
+              type="button"
+              onClick={() => {
+                const next = addStep(doc, item.type);
+                const added = next.steps[next.steps.length - 1];
+                pushDoc(next);
+                if (added) setStepId(added.id);
+                setStepPickerOpen(false);
+              }}
+            >
+              {item.label}
+            </button>
+          ))}
+          <button type="button" onClick={() => setStepPickerOpen(false)}>
+            Close
+          </button>
+        </div>
+      ) : null}
       <style>{EDITOR_CSS}</style>
     </div>
+  );
+}
+
+function StepTabs({
+  doc,
+  stepId,
+  onSelect,
+  onChange,
+  onAdd,
+}: {
+  doc: PopupDocument;
+  stepId: string;
+  onSelect: (id: string) => void;
+  onChange: (doc: PopupDocument, select?: string) => void;
+  onAdd: () => void;
+}) {
+  const [menuId, setMenuId] = useState<string | null>(null);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [drop, setDrop] = useState<{ id: string; where: "before" | "after" } | null>(null);
+
+  const run = (id: string, intent: string) => {
+    if (intent === "rename") {
+      setRenamingId(id);
+      setMenuId(null);
+      return;
+    }
+    if (intent === "duplicate") {
+      const from = doc.steps.findIndex((step) => step.id === id);
+      const next = duplicateStep(doc, id);
+      onChange(next, next.steps[from + 1]?.id);
+    }
+    if (intent === "delete") onChange(deleteStep(doc, id));
+    if (intent === "left") onChange(moveStepBy(doc, id, "left"));
+    if (intent === "right") onChange(moveStepBy(doc, id, "right"));
+    setMenuId(null);
+  };
+
+  return (
+    <nav className="ep-editor__steps" aria-label="Steps">
+      {doc.steps.map((step) => (
+        <div
+          key={step.id}
+          className={[
+            "ep-editor__step",
+            step.id === stepId ? "is-on" : "",
+            drop?.id === step.id ? `is-drop-${drop.where}` : "",
+          ]
+            .filter(Boolean)
+            .join(" ")}
+          draggable={renamingId !== step.id}
+          onClick={() => onSelect(step.id)}
+          onDragStart={() => setDragId(step.id)}
+          onDragEnd={() => {
+            setDragId(null);
+            setDrop(null);
+          }}
+          onDragOver={(event) => {
+            event.preventDefault();
+            if (!dragId || dragId === step.id) return;
+            const rect = event.currentTarget.getBoundingClientRect();
+            const where = event.clientX - rect.left < rect.width / 2 ? "before" : "after";
+            setDrop({ id: step.id, where });
+          }}
+          onDrop={(event) => {
+            event.preventDefault();
+            if (!dragId || dragId === step.id) return;
+            const rect = event.currentTarget.getBoundingClientRect();
+            const where = event.clientX - rect.left < rect.width / 2 ? "before" : "after";
+            const target = doc.steps.findIndex((item) => item.id === step.id);
+            const from = doc.steps.findIndex((item) => item.id === dragId);
+            let toIndex = where === "before" ? target : target + 1;
+            if (from < toIndex) toIndex -= 1;
+            onChange(moveStep(doc, dragId, toIndex));
+            setDragId(null);
+            setDrop(null);
+          }}
+        >
+          {renamingId === step.id ? (
+            <input
+              autoFocus
+              defaultValue={step.name}
+              aria-label="Name"
+              onClick={(event) => event.stopPropagation()}
+              onBlur={(event) => {
+                onChange(renameStep(doc, step.id, event.target.value));
+                setRenamingId(null);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") (event.target as HTMLInputElement).blur();
+              }}
+            />
+          ) : (
+            <span>{step.name}</span>
+          )}
+          <button
+            type="button"
+            aria-label="Step menu"
+            onClick={(event) => {
+              event.stopPropagation();
+              setMenuId(menuId === step.id ? null : step.id);
+            }}
+          >
+            ⋯
+          </button>
+          {menuId === step.id ? (
+            <div className="ep-editor__menu" role="menu">
+              {(
+                [
+                  ["rename", "Rename"],
+                  ["duplicate", "Duplicate"],
+                  ["delete", "Delete"],
+                  ["left", "Move left"],
+                  ["right", "Move right"],
+                ] as const
+              ).map(([intent, label]) => (
+                <button key={intent} type="button" onClick={() => run(step.id, intent)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </div>
+      ))}
+      <button type="button" className="ep-editor__step-add" aria-label="Add step" onClick={onAdd}>
+        +
+      </button>
+    </nav>
   );
 }
 
@@ -1029,7 +1195,7 @@ function formatSaved(iso: string): string {
 }
 
 const EDITOR_CSS = `
-.ep-editor { --ep-canvas:#EFEEEC; --ep-paper:#FBF9F4; --ep-ink:#17150F; --ep-ink-2:#3A362C; --ep-muted:#6B6559; --ep-hairline:#DFDACE; --ep-accent:#C43A22; --ep-select:#2B6FF0;
+.ep-editor { --ep-canvas:#EFEEEC; --ep-paper:#FBF9F4; --ep-panel:#F4F1E9; --ep-ink:#17150F; --ep-ink-2:#3A362C; --ep-muted:#6B6559; --ep-hairline:#DFDACE; --ep-accent:#C43A22; --ep-select:#2B6FF0;
   min-height:100vh; display:flex; flex-direction:column; background:var(--ep-paper); color:var(--ep-ink); font: 13px/1.4 system-ui, sans-serif; }
 .ep-editor__bar, .ep-editor__insert { display:flex; gap:12px; align-items:center; padding:8px 12px; border-bottom:1px solid var(--ep-hairline); }
 .ep-editor__insert { border-top:1px solid var(--ep-hairline); border-bottom:0; color:var(--ep-muted); }
@@ -1037,13 +1203,23 @@ const EDITOR_CSS = `
 .ep-editor__muted { color: var(--ep-muted); }
 .ep-editor__grow { flex:1; }
 .ep-editor__body { flex:1; display:grid; grid-template-columns: 220px 1fr 260px; min-height:0; }
+.ep-editor__stage { display:flex; flex-direction:column; min-width:0; min-height:0; }
+.ep-editor__steps { display:flex; align-items:center; gap:6px; padding:6px 12px; border-bottom:1px solid var(--ep-hairline); overflow:auto; }
+.ep-editor__step { position:relative; display:flex; align-items:center; gap:4px; height:30px; padding:0 10px; border-radius:8px; background:var(--ep-panel); cursor:grab; white-space:nowrap; }
+.ep-editor__step.is-on { background:var(--ep-ink); color:var(--ep-paper); }
+.ep-editor__step.is-drop-before { box-shadow: inset 2px 0 0 var(--ep-select); }
+.ep-editor__step.is-drop-after { box-shadow: inset -2px 0 0 var(--ep-select); }
+.ep-editor__step button { border:0; padding:0 4px; color:inherit; }
+.ep-editor__step input { font:inherit; width:110px; border:0; background:transparent; color:inherit; }
+.ep-editor__step-add { height:30px; min-width:30px; border-radius:8px; background:var(--ep-panel); }
 .ep-editor__rail { background: var(--ep-paper); border-right:1px solid var(--ep-hairline); padding:12px; overflow:auto; }
-.ep-editor__rail + .ep-editor__canvas + .ep-editor__rail { border-right:0; border-left:1px solid var(--ep-hairline); }
+.ep-editor__rail + .ep-editor__stage + .ep-editor__rail { border-right:0; border-left:1px solid var(--ep-hairline); }
 .ep-editor__tabs { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px; }
-.ep-editor__tabs button, .ep-editor__steps button, .ep-editor button { background:transparent; border:1px solid var(--ep-hairline); color:inherit; padding:4px 8px; border-radius:6px; }
+.ep-editor__tabs button, .ep-editor button { background:transparent; border:1px solid var(--ep-hairline); color:inherit; padding:4px 8px; border-radius:6px; }
 .ep-editor .is-on { border-color: var(--ep-select); }
+.ep-editor__step.is-on { background:var(--ep-ink); color:var(--ep-paper); border-color:transparent; }
 .ep-editor .is-hover { outline: 1px solid var(--ep-select); }
-.ep-editor__canvas { background: var(--ep-canvas); display:flex; gap:24px; justify-content:center; align-items:flex-start; padding:24px; overflow:auto; }
+.ep-editor__canvas { flex:1; min-height:0; background: var(--ep-canvas); display:flex; gap:24px; justify-content:center; align-items:flex-start; padding:24px; overflow:auto; }
 .ep-editor__device header { display:flex; gap:8px; align-items:center; font-size:11px; color:var(--ep-muted); margin-bottom:8px; }
 .ep-editor__frame-clip { overflow:hidden; background:#fff; box-shadow: 0 8px 24px rgba(23,21,15,0.10); }
 .ep-editor__frame { position:relative; background:#fff; overflow:hidden; border:0; display:block; }

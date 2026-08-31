@@ -147,6 +147,38 @@ test("campaign table rows sort, trend from submit rate vs previous period, and C
   assert.match(csv, /Sale,draft,50,20,0.4,19,0,1,0,up/);
 });
 
+test("campaign trend stays flat when compare is off so zeros are not an invented lift", () => {
+  const rows = buildCampaignRows(
+    [
+      {
+        id: "a",
+        name: "Welcome",
+        status: "published",
+        current: { impressions: 100, submits: 10, emails_captured: 8, sms_captured: 2, attributed_revenue: 120 },
+        previous: { impressions: 0, submits: 0, emails_captured: 0, sms_captured: 0, attributed_revenue: 0 },
+        codesIssued: 7,
+        attributedRevenue: 120,
+      },
+    ],
+    { compare: false },
+  );
+  assert.equal(rows[0]?.trend, "flat");
+  assert.equal(
+    buildCampaignRows([
+      {
+        id: "a",
+        name: "Welcome",
+        status: "published",
+        current: { impressions: 100, submits: 10, emails_captured: 8, sms_captured: 2, attributed_revenue: 120 },
+        previous: { impressions: 0, submits: 0, emails_captured: 0, sms_captured: 0, attributed_revenue: 0 },
+        codesIssued: 7,
+        attributedRevenue: 120,
+      },
+    ])[0]?.trend,
+    "up",
+  );
+});
+
 test("dashboard fact loaders never scan attributed_orders", () => {
   const src = readFileSync(new URL("./analytics.server.ts", import.meta.url), "utf8");
   assert.doesNotMatch(src, /from\("attributed_orders"\)/);
@@ -158,5 +190,6 @@ test("dashboard fact loaders never scan attributed_orders", () => {
   assert.match(route, /showHoldout/);
   assert.match(route, /showCompare/);
   assert.match(route, /sumCodesIssued/);
+  assert.match(route, /compare: filters.compare/);
   assert.match(src, /daily_code_slice_facts/);
 });

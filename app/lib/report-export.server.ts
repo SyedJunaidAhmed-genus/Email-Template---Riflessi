@@ -309,13 +309,24 @@ async function buildExportCsv(input: { shopId: string; kind: ReportExportKind; s
     type CampaignFactMap = Record<string, typeof empty>;
     const emptyCampaignMap: CampaignFactMap = {};
     const sliced = hasCodeSliceFilters(filters);
-    const [campaignFacts, codeRows, sliceRows, variants] = await Promise.all([
+    const [campaignFacts, previousCampaignFacts, codeRows, sliceRows, previousSliceRows, variants] = await Promise.all([
       sliced ? Promise.resolve(emptyCampaignMap) : loadCampaignFacts(input.shopId, range.start, range.end),
+      filters.compare && !sliced
+        ? loadCampaignFacts(input.shopId, range.compareStart, range.compareEnd)
+        : Promise.resolve(emptyCampaignMap),
       sliced
         ? loadCampaignCodesIssued(input.shopId, range.start, range.end, { sliced: true, ...grain })
         : loadCampaignCodesIssued(input.shopId, range.start, range.end),
       sliced
         ? loadSliceDetailRows({ shopId: input.shopId, start: range.start, end: range.end, ...grain })
+        : Promise.resolve([]),
+      sliced && filters.compare
+        ? loadSliceDetailRows({
+            shopId: input.shopId,
+            start: range.compareStart,
+            end: range.compareEnd,
+            ...grain,
+          })
         : Promise.resolve([]),
       loadVariantGameIds(input.shopId),
     ]);
@@ -325,6 +336,11 @@ async function buildExportCsv(input: { shopId: string; kind: ReportExportKind; s
           sliceRows.filter((row) => !filters.gameId || gameByVariant.get(row.variantId) === filters.gameId),
         )
       : campaignFacts;
+    const previousFacts = sliced
+      ? sliceRowsToCampaignFacts(
+          previousSliceRows.filter((row) => !filters.gameId || gameByVariant.get(row.variantId) === filters.gameId),
+        )
+      : previousCampaignFacts;
     const codes = sumCodesIssued(codeRows, gameByVariant, filters.gameId || undefined);
     let campaignRows = sortCampaignRows(
       buildCampaignRows(
@@ -333,10 +349,11 @@ async function buildExportCsv(input: { shopId: string; kind: ReportExportKind; s
           name: campaign.name,
           status: campaign.status,
           current: facts[campaign.id] ?? empty,
-          previous: empty,
+          previous: previousFacts[campaign.id] ?? empty,
           codesIssued: codes[campaign.id] ?? 0,
           attributedRevenue: (facts[campaign.id] ?? empty).attributed_revenue,
         })),
+        { compare: filters.compare },
       ),
       sort.key,
       sort.dir,

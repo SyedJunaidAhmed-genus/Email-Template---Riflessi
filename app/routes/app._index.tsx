@@ -169,6 +169,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
         codesIssued: codesByCampaign[campaign.id] ?? 0,
         attributedRevenue: (sliceCampaignFacts[campaign.id] ?? campaignEmpty).attributed_revenue,
       })),
+      { compare: filters.compare },
     ),
     sort.key,
     sort.dir,

@@ -205,7 +205,11 @@ export function campaignTrend(currentRate: number, previousRate: number): "up" |
   return "flat";
 }
 
-export function buildCampaignRows(input: CampaignTableInput[]): CampaignTableRow[] {
+export function buildCampaignRows(
+  input: CampaignTableInput[],
+  options?: { compare?: boolean },
+): CampaignTableRow[] {
+  const compare = options?.compare !== false;
   return input.map((row) => {
     const submitRate = conversionRate(row.current.submits, row.current.impressions);
     const previousRate = conversionRate(row.previous.submits, row.previous.impressions);
@@ -222,7 +226,7 @@ export function buildCampaignRows(input: CampaignTableInput[]): CampaignTableRow
       codesIssued: row.codesIssued,
       attributedRevenue: row.attributedRevenue,
       previousEmails: row.previous.emails_captured,
-      trend: campaignTrend(submitRate, previousRate),
+      trend: compare ? campaignTrend(submitRate, previousRate) : "flat",
     };
   });
 }

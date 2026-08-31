@@ -12,6 +12,7 @@ export const GAME_REGISTRY = {
   scratch_card: () => import("./scratch-card.ts"),
   plinko: () => import("./plinko.ts"),
   sky_hopper: () => import("./sky-hopper.ts"),
+  slingshot_smash: () => import("./slingshot-smash.ts"),
 } as const satisfies Partial<
   Record<GameId, () => Promise<{ default: GameModule; [k: string]: unknown }>>
 >;

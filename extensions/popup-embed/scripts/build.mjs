@@ -73,6 +73,12 @@ await build({
   outfile: join(assets, "ep-game-sky_hopper.js"),
 });
 
+await build({
+  ...shared,
+  entryPoints: [join(root, "src/games/slingshot_smash.ts")],
+  outfile: join(assets, "ep-game-slingshot_smash.js"),
+});
+
 const budgets = {
   "launcher.js": 8 * 1024,
   "app.js": 22 * 1024,
@@ -82,6 +88,7 @@ const budgets = {
   "ep-game-scratch_card.js": 18 * 1024,
   "ep-game-plinko.js": 18 * 1024,
   "ep-game-sky_hopper.js": 18 * 1024,
+  "ep-game-slingshot_smash.js": 18 * 1024,
 };
 
 let failed = false;

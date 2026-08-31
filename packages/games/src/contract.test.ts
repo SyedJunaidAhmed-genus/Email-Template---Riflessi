@@ -23,10 +23,12 @@ test("unknown game ids do not load", async () => {
   assert.ok(GAME_IDS.includes("scratch_card"));
   assert.ok(GAME_IDS.includes("plinko"));
   assert.ok(GAME_IDS.includes("sky_hopper"));
+  assert.ok(GAME_IDS.includes("slingshot_smash"));
   assert.equal(typeof GAME_REGISTRY.pick_a_card, "function");
   assert.equal(typeof GAME_REGISTRY.scratch_card, "function");
   assert.equal(typeof GAME_REGISTRY.plinko, "function");
   assert.equal(typeof GAME_REGISTRY.sky_hopper, "function");
+  assert.equal(typeof GAME_REGISTRY.slingshot_smash, "function");
 });
 
 test("spin_wheel default config is a guaranteed win", () => {

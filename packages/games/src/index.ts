@@ -17,6 +17,7 @@ export { pickACard, type PickACardConfig } from "./pick-a-card.ts";
 export { scratchCard, type ScratchCardConfig } from "./scratch-card.ts";
 export { plinko, type PlinkoConfig } from "./plinko.ts";
 export { skyHopper, type SkyHopperConfig } from "./sky-hopper.ts";
+export { slingshotSmash, type SlingshotSmashConfig } from "./slingshot-smash.ts";
 export { mountCardReveal, type CardRevealOptions } from "./card-reveal.ts";
 export {
   addOutcome,

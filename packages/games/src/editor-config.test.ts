@@ -11,6 +11,7 @@ test("editorGame returns registered games from id only", () => {
   assert.equal(editorGame("scratch_card")?.id, "scratch_card");
   assert.equal(editorGame("plinko")?.id, "plinko");
   assert.equal(editorGame("sky_hopper")?.id, "sky_hopper");
+  assert.equal(editorGame("slingshot_smash")?.id, "slingshot_smash");
   assert.equal(editorGame("slot_machine"), null);
 });
 

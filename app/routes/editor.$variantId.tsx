@@ -8,6 +8,7 @@ import { requireEditorSession } from "../lib/editor-auth.server";
 import { EditorTriggers } from "../components/editor-triggers";
 import { getCampaign, updateCampaign } from "../lib/campaigns.server";
 import { campaignTriggers, parseTriggers } from "../lib/triggers";
+import { KLAVIYO_LIST_HELP } from "../lib/klaviyo-sync";
 import {
   addStep,
   deleteStep,
@@ -493,11 +494,50 @@ export default function EditorShell() {
                 })
               }
             />
+          ) : rightTab === "integration" ? (
+            <div className="ep-editor__muted">
+              <p>{KLAVIYO_LIST_HELP}</p>
+              <p>Leave a field blank to use the shop Klaviyo lists.</p>
+              <label>
+                Email list id
+                <input
+                  value={doc.settings.klaviyo?.emailListId || ""}
+                  onChange={(event) => {
+                    const emailListId = event.target.value.trim();
+                    const smsListId = doc.settings.klaviyo?.smsListId;
+                    const klaviyo =
+                      emailListId || smsListId
+                        ? {
+                            ...(emailListId ? { emailListId } : {}),
+                            ...(smsListId ? { smsListId } : {}),
+                          }
+                        : undefined;
+                    pushDoc({ ...doc, settings: { ...doc.settings, klaviyo } });
+                  }}
+                />
+              </label>
+              <label>
+                SMS list id
+                <input
+                  value={doc.settings.klaviyo?.smsListId || ""}
+                  onChange={(event) => {
+                    const smsListId = event.target.value.trim();
+                    const emailListId = doc.settings.klaviyo?.emailListId;
+                    const klaviyo =
+                      emailListId || smsListId
+                        ? {
+                            ...(emailListId ? { emailListId } : {}),
+                            ...(smsListId ? { smsListId } : {}),
+                          }
+                        : undefined;
+                    pushDoc({ ...doc, settings: { ...doc.settings, klaviyo } });
+                  }}
+                />
+              </label>
+            </div>
           ) : (
             <p className="ep-editor__muted">
-              {rightTab === "integration"
-                ? "Klaviyo and Shopify for this popup."
-                : "Theme app embed."}
+              Theme app embed.
             </p>
           )}
         </aside>

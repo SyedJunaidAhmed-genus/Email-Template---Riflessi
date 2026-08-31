@@ -270,6 +270,10 @@ export type DocumentSettings = {
     position: "bottom-left" | "bottom-right";
   };
   a11yLabel: string;
+  klaviyo?: {
+    emailListId?: string;
+    smsListId?: string;
+  };
 };
 
 export type PopupDocument = {
@@ -965,6 +969,12 @@ const documentSettingsSchema = z
       position: z.enum(["bottom-left", "bottom-right"]),
     }),
     a11yLabel: z.string().min(1),
+    klaviyo: z
+      .object({
+        emailListId: z.string().optional(),
+        smsListId: z.string().optional(),
+      })
+      .optional(),
   })
   .superRefine((settings, ctx) => {
     if (settings.layout === "inline" && !settings.inlineSelector) {

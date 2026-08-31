@@ -125,6 +125,16 @@ export async function captureSubscriber(input: {
   return { subscriber: toSubscriber(data as Record<string, unknown>), created: true };
 }
 
+export async function mergeSubscriberExtra(
+  subscriberId: string,
+  patch: Record<string, unknown>,
+): Promise<void> {
+  const { data } = await supabase.from("subscribers").select("extra").eq("id", subscriberId).maybeSingle();
+  const extra =
+    data?.extra && typeof data.extra === "object" ? (data.extra as Record<string, unknown>) : {};
+  await supabase.from("subscribers").update({ extra: { ...extra, ...patch } }).eq("id", subscriberId);
+}
+
 export async function listSubscribers(input: {
   shopId: string;
   campaignId?: string | null;

@@ -33,3 +33,9 @@ test("010 claim_pool_code uses FOR UPDATE SKIP LOCKED", () => {
   assert.match(sql, /for update skip locked/i);
   assert.match(sql, /subscriber_id is null/);
 });
+
+test("011 splits Klaviyo email and SMS list columns", () => {
+  const sql = readFileSync(new URL("./migrations/011_klaviyo_split_lists.sql", import.meta.url), "utf8");
+  assert.match(sql, /email_list_id/);
+  assert.match(sql, /sms_list_id/);
+});

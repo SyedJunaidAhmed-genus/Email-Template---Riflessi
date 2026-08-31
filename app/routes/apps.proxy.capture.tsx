@@ -1,7 +1,7 @@
 import type { ActionFunctionArgs } from "react-router";
 import { authenticateStorefrontProxy, jsonHeaders } from "../lib/proxy.server";
 import { getCampaign } from "../lib/campaigns.server";
-import { captureSubscriber } from "../lib/subscribers.server";
+import { captureSubscriber, mergeSubscriberExtra } from "../lib/subscribers.server";
 import { getReward, issueCodeForCapture } from "../lib/rewards.server";
 import { PENDING_CODE_COPY } from "../lib/rewards";
 import { isKlaviyoConnected } from "../lib/klaviyo.server";
@@ -93,6 +93,9 @@ export const action = async ({ request }: ActionFunctionArgs) => {
         ...(typeof body.variantId === "string" && body.variantId
           ? { variantId: body.variantId }
           : {}),
+        ...(typeof body.answers === "object" && body.answers
+          ? { answers: body.answers }
+          : {}),
       },
       klaviyoConnected,
     });
@@ -129,6 +132,10 @@ export const action = async ({ request }: ActionFunctionArgs) => {
         pendingCode = true;
       }
     }
+
+    await mergeSubscriberExtra(result.subscriber.id, {
+      ...(code ? { rewardCode: code } : {}),
+    }).catch(() => undefined);
 
     return Response.json(
       {

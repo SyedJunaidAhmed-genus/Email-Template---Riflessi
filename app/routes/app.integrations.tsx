@@ -13,6 +13,7 @@ import {
   saveKlaviyoAccount,
   type KlaviyoList,
 } from "../lib/klaviyo.server";
+import { KLAVIYO_LIST_HELP } from "../lib/klaviyo-sync";
 import { enqueueJob } from "../lib/jobs.server";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
@@ -39,14 +40,15 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     if (intent === "loadLists") {
       return { lists, apiKey };
     }
-    const listId = String(form.get("listId") || "");
-    if (!listId) return { error: "Select a Klaviyo list.", lists, apiKey };
-    const listName = lists.find((item) => item.id === listId)?.name;
+    const emailListId = String(form.get("emailListId") || "");
+    const smsListId = String(form.get("smsListId") || "");
     await saveKlaviyoAccount({
       shopId: shop.id,
       apiKey,
-      listId,
-      listName,
+      emailListId,
+      emailListName: lists.find((item) => item.id === emailListId)?.name,
+      smsListId,
+      smsListName: lists.find((item) => item.id === smsListId)?.name,
     });
     await enqueueJob({
       shopId: shop.id,
@@ -97,7 +99,10 @@ export default function IntegrationsPage() {
           <s-section heading="Connected account">
             <s-stack direction="block" gap="base">
               <s-text>
-                List: <strong>{account.listName || account.listId}</strong>
+                Email list: <strong>{account.emailListName || account.emailListId || "None"}</strong>
+              </s-text>
+              <s-text>
+                SMS list: <strong>{account.smsListName || account.smsListId || "None"}</strong>
               </s-text>
               <Form method="post">
                 <input type="hidden" name="intent" value="disconnect" />
@@ -119,14 +124,25 @@ export default function IntegrationsPage() {
                 value={actionData?.apiKey ?? ""}
               />
               {lists.length > 0 ? (
-                <s-select name="listId" label="List">
-                  <s-option value="">Select a list</s-option>
-                  {lists.map((list) => (
-                    <s-option key={list.id} value={list.id}>
-                      {list.name}
-                    </s-option>
-                  ))}
-                </s-select>
+                <>
+                  <s-paragraph color="subdued">{KLAVIYO_LIST_HELP}</s-paragraph>
+                  <s-select name="emailListId" label="Email list">
+                    <s-option value="">None</s-option>
+                    {lists.map((list) => (
+                      <s-option key={list.id} value={list.id}>
+                        {list.name}
+                      </s-option>
+                    ))}
+                  </s-select>
+                  <s-select name="smsListId" label="SMS list">
+                    <s-option value="">None</s-option>
+                    {lists.map((list) => (
+                      <s-option key={`sms-${list.id}`} value={list.id}>
+                        {list.name}
+                      </s-option>
+                    ))}
+                  </s-select>
+                </>
               ) : null}
               <s-button
                 type="submit"

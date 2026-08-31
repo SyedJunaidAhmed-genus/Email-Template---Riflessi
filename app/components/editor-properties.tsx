@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import type { ElementNode, Len, PopupDocument, StyleBlock } from "@email-popup/schema";
-import { EmptyState, PanelSection } from "@email-popup/editor-ui";
+import { EmptyState, OutcomeList, PanelSection } from "@email-popup/editor-ui";
+import { spinWheel } from "@email-popup/games";
 import {
   activeStyle,
   contentPropKeys,
@@ -574,6 +575,44 @@ function ContentFields({
           </p>
         </details>
       ) : null}
+      {node.type === "game" ? <GameOutcomeFields node={node} doc={doc} onChange={onChange} /> : null}
+    </>
+  );
+}
+
+function GameOutcomeFields({
+  node,
+  doc,
+  onChange,
+}: {
+  node: ElementNode;
+  doc: PopupDocument;
+  onChange: (doc: PopupDocument) => void;
+}) {
+  const game = String(node.props.gameId || "") === "spin_wheel" ? spinWheel : null;
+  if (!game) return null;
+  const config = {
+    ...(game.defaultConfig as Record<string, unknown>),
+    ...(node.props.config && typeof node.props.config === "object"
+      ? (node.props.config as Record<string, unknown>)
+      : {}),
+  };
+  return (
+    <>
+      {game.configSchema
+        .filter((field) => field.type === "outcome_list")
+        .map((field) => (
+          <OutcomeList
+            key={field.key}
+            label={field.label}
+            minItems={field.minItems}
+            maxItems={field.maxItems}
+            rows={config[field.key]}
+            onChange={(rows) =>
+              onChange(patchProps(doc, node.id, "config", { ...config, [field.key]: rows }))
+            }
+          />
+        ))}
     </>
   );
 }

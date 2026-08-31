@@ -297,3 +297,38 @@
   font-size: 13px;
   font-family: var(--ep-font);
 }
+
+.ep-ui-outcomes {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.ep-ui-outcomes__title {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--ep-ink);
+  font-family: var(--ep-font);
+}
+.ep-ui-outcomes__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ep-ui-outcomes__row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--ep-hairline);
+  border-radius: var(--ep-radius-md);
+  background: var(--ep-paper);
+}
+.ep-ui-outcomes__tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}

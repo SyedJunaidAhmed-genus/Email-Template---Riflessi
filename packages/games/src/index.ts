@@ -11,3 +11,11 @@ export { GAME_IDS, gameChunkFileName, gameChunkSrc, isGameId, type GameId } from
 export { resolveOutcome } from "./resolve-outcome.ts";
 export { GAME_REGISTRY, loadRegisteredGame, type RegisteredGameId } from "./registry.ts";
 export { spinWheel, type SpinWheelConfig, type WheelSlice } from "./spin-wheel.ts";
+export {
+  addOutcome,
+  moveOutcome,
+  parseOutcomeRows,
+  patchOutcome,
+  removeOutcome,
+  type OutcomeRow,
+} from "./outcome-list.ts";

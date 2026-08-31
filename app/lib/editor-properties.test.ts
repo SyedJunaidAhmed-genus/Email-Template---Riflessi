@@ -78,3 +78,21 @@ test("sharedStyleOthers counts elements that resolve to the same named style", (
   doc = updateDocumentElement(doc, "shell", (node) => ({ ...node, type: "text", props: { content: "x" }, styleRef: "body" }));
   assert.equal(sharedStyleOthers(doc, "textStyles", "body", "email_copy"), 1);
 });
+
+test("game config patches keep outcome list rows on the selected game", () => {
+  const doc = starterPopupDocument("v1", "Classic");
+  const withGame = updateDocumentElement(doc, "email_copy", (node) => ({
+    ...node,
+    type: "game",
+    props: { gameId: "spin_wheel", config: { slices: [{ key: "win", label: "10% OFF", weight: 100 }] } },
+  }));
+  const next = patchProps(withGame, "email_copy", "config", {
+    slices: [
+      { key: "win", label: "10% OFF", weight: 100 },
+      { key: "s2", label: "Free shipping", weight: 0 },
+    ],
+  });
+  const slices = (findInDocument(next, "email_copy")?.props.config as { slices: Array<{ key: string }> }).slices;
+  assert.equal(slices.length, 2);
+  assert.equal(slices[1]?.key, "s2");
+});

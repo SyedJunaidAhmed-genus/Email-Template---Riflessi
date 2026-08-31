@@ -4,12 +4,10 @@ import { sendTrackPayload } from "./events.ts";
 import type { WindowGlobals } from "./globals.ts";
 import {
   calendarDay,
-  assignHoldout,
+  decideHoldout,
   holdoutFromState,
-  sessionPatch,
-  shouldRecordSession,
 } from "./holdout.ts";
-import { loadVisitor, patchCampaign } from "./identity.ts";
+import { loadVisitor, patchCampaign, campaignWasSeen } from "./identity.ts";
 
 declare const __EP_BUILD_ID__: string;
 
@@ -57,7 +55,11 @@ async function run(shop: string, proxy: string, w: Window & WindowGlobals): Prom
       enabled?: boolean;
       timezone?: string;
       appVersion?: string;
-      campaigns?: Array<{ id?: string; holdoutPercent?: number; config?: { holdoutPercent?: number } }>;
+      campaigns?: Array<{
+        id?: string;
+        holdoutPercent?: number;
+        config?: { holdoutPercent?: number; frequencyDays?: number };
+      }>;
     };
     if (!eligibilityAllowsLaunch(data)) return;
     if (data.timezone) w.__EMAIL_POPUP_TZ__ = data.timezone;
@@ -65,32 +67,26 @@ async function run(shop: string, proxy: string, w: Window & WindowGlobals): Prom
     const campaignId = campaign?.id;
     if (!campaignId) return;
     const state = loadVisitor();
-    const inHoldout = assignHoldout({
+    const frequencyDays = Number(campaign.config?.frequencyDays || 7);
+    if (campaignWasSeen(state, campaignId, frequencyDays, Date.now())) return;
+    const decided = decideHoldout({
       vid: state.vid,
       campaignId,
       holdoutPercent: campaign.holdoutPercent ?? campaign.config?.holdoutPercent,
       existing: holdoutFromState(state, campaignId),
+      row: state.campaigns[campaignId],
+      day: calendarDay(Date.now(), data.timezone || w.__EMAIL_POPUP_TZ__ || "UTC"),
     });
-    const day = calendarDay(Date.now(), data.timezone || w.__EMAIL_POPUP_TZ__ || "UTC");
-    if (shouldRecordSession({ row: state.campaigns[campaignId], inHoldout, day })) {
-      patchCampaign(campaignId, sessionPatch(inHoldout, day));
+    patchCampaign(campaignId, decided.patch);
+    if (decided.event) {
       sendTrackPayload({
         proxy,
         shop,
         vid: state.vid,
-        events: [
-          {
-            t: Date.now(),
-            campaignId,
-            event: inHoldout ? "holdout_session" : "exposed_session",
-            payload: {},
-          },
-        ],
+        events: [{ t: Date.now(), campaignId, event: decided.event, payload: {} }],
       });
-    } else {
-      patchCampaign(campaignId, { holdout: inHoldout });
     }
-    if (inHoldout) return;
+    if (decided.inHoldout) return;
     const base = w.__EMAIL_POPUP_APP_SRC__;
     if (!base) return;
     const version = data.appVersion || w.__EMAIL_POPUP_BUILD__ || __EP_BUILD_ID__;

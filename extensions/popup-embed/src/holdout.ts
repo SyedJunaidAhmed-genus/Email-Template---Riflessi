@@ -60,3 +60,33 @@ export function holdoutFromState(state: EpState, campaignId: string): boolean | 
   const value = state.campaigns[campaignId]?.holdout;
   return typeof value === "boolean" ? value : undefined;
 }
+
+export function decideHoldout(input: {
+  vid: string;
+  campaignId: string;
+  holdoutPercent?: unknown;
+  existing?: boolean;
+  row?: EpCampaignState;
+  day: string;
+}): {
+  inHoldout: boolean;
+  event: "holdout_session" | "exposed_session" | null;
+  patch: Partial<EpCampaignState>;
+} {
+  const inHoldout = assignHoldout({
+    vid: input.vid,
+    campaignId: input.campaignId,
+    holdoutPercent: input.holdoutPercent,
+    existing: input.existing,
+  });
+  const record = shouldRecordSession({
+    row: input.row,
+    inHoldout,
+    day: input.day,
+  });
+  return {
+    inHoldout,
+    event: record ? (inHoldout ? "holdout_session" : "exposed_session") : null,
+    patch: record ? sessionPatch(inHoldout, input.day) : { holdout: inHoldout },
+  };
+}

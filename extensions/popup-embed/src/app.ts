@@ -2,13 +2,18 @@
 import { renderPopup } from "@email-popup/renderer";
 import { createEventBatcher, sendTrackPayload } from "./events.ts";
 import type { WindowGlobals } from "./globals.ts";
-import { assignHoldout, holdoutFromState } from "./holdout.ts";
+import {
+  calendarDay,
+  decideHoldout,
+  holdoutFromState,
+} from "./holdout.ts";
 import {
   campaignWasSeen,
   loadVisitor,
   patchCampaign,
 } from "./identity.ts";
 import { campaignToDocument, type LegacyCampaign } from "./legacy-document.ts";
+import { assignVariant } from "./variant.ts";
 
 const w = window as Window & WindowGlobals;
 const shop = w.__EMAIL_POPUP_SHOP__;
@@ -72,23 +77,36 @@ async function start(): Promise<void> {
     const campaign = data.campaigns?.[0];
     if (!campaign) return;
     const state = loadVisitor();
-    if (
-      assignHoldout({
+    const decided = decideHoldout({
+      vid: state.vid,
+      campaignId: campaign.id,
+      holdoutPercent: campaign.holdoutPercent ?? campaign.config?.holdoutPercent,
+      existing: holdoutFromState(state, campaign.id),
+      row: state.campaigns[campaign.id],
+      day: calendarDay(Date.now(), shopTz),
+    });
+    patchCampaign(campaign.id, decided.patch);
+    if (decided.event) track(campaign.id, decided.event);
+    if (decided.inHoldout) return;
+    let variantId = campaign.id;
+    try {
+      variantId = assignVariant({
         vid: state.vid,
         campaignId: campaign.id,
-        holdoutPercent: campaign.holdoutPercent ?? campaign.config?.holdoutPercent,
-        existing: holdoutFromState(state, campaign.id),
-      })
-    ) {
-      return;
+        variants: campaign.variants,
+        existing: state.campaigns[campaign.id]?.variantId,
+      });
+      patchCampaign(campaign.id, { variantId });
+    } catch {
+      /* never throw */
     }
-    arm(campaign);
+    arm(campaign, variantId);
   } catch {
     /* fail closed */
   }
 }
 
-function arm(campaign: LegacyCampaign): void {
+function arm(campaign: LegacyCampaign, variantId: string): void {
   const config = campaign.config || {};
   if (campaignWasSeen(loadVisitor(), campaign.id, Number(config.frequencyDays || 7), Date.now())) {
     return;
@@ -96,7 +114,7 @@ function arm(campaign: LegacyCampaign): void {
   const trigger = config.trigger || { type: "delay", delayMs: 4000 };
   const show = () => {
     if (document.querySelector("[data-ep-overlay]")) return;
-    showCampaign(campaign);
+    showCampaign(campaign, variantId);
   };
   if (trigger.type === "exit") {
     document.addEventListener("mouseout", (ev) => {
@@ -119,22 +137,22 @@ function arm(campaign: LegacyCampaign): void {
   setTimeout(show, Number(trigger.delayMs || 4000));
 }
 
-function showCampaign(campaign: LegacyCampaign): void {
+function showCampaign(campaign: LegacyCampaign, variantId: string): void {
   const doc = campaignToDocument(campaign);
   if (!doc) return;
   const rendered = renderPopup(doc, {
     onClose: () => {
       const now = Date.now();
       patchCampaign(campaign.id, { lastClosedAt: now }, { lastPopupAt: now });
-      track(campaign.id, "close", { payload: { method: "x" } });
+      track(campaign.id, "close", { variantId, payload: { method: "x" } });
     },
   });
   if (!rendered) return;
-  bindCapture(rendered.root, campaign);
-  onPopupPainted(rendered.root, campaign.id);
+  bindCapture(rendered.root, campaign, variantId);
+  onPopupPainted(rendered.root, campaign.id, variantId);
 }
 
-function bindCapture(root: HTMLElement, campaign: LegacyCampaign): void {
+function bindCapture(root: HTMLElement, campaign: LegacyCampaign, variantId: string): void {
   root.addEventListener("submit", (event) => {
     event.preventDefault();
     const form = event.target as HTMLFormElement;
@@ -146,6 +164,7 @@ function bindCapture(root: HTMLElement, campaign: LegacyCampaign): void {
       body: JSON.stringify({
         vid: visitor.vid,
         campaignId: campaign.id,
+        variantId,
         email: (form.querySelector('input[type="email"]') as HTMLInputElement | null)?.value,
         phone: (form.querySelector('input[type="tel"]') as HTMLInputElement | null)?.value,
         emailConsent: true,
@@ -181,14 +200,14 @@ function bindCapture(root: HTMLElement, campaign: LegacyCampaign): void {
   });
 }
 
-function onPopupPainted(overlay: HTMLElement, campaignId: string): void {
+function onPopupPainted(overlay: HTMLElement, campaignId: string, variantId: string): void {
   let sent = false;
   const fire = () => {
     if (sent) return;
     sent = true;
     try {
-      track(campaignId, "impression");
-      if (shouldCountUnique(campaignId)) track(campaignId, "unique");
+      track(campaignId, "impression", { variantId });
+      if (shouldCountUnique(campaignId)) track(campaignId, "unique", { variantId });
       const now = Date.now();
       patchCampaign(campaignId, { lastSeenAt: now }, { lastPopupAt: now });
     } catch {

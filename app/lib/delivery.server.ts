@@ -41,12 +41,17 @@ async function readKillSwitch(): Promise<{
 }
 
 function mapCampaigns(rows: CampaignRecord[]) {
-  return rows.slice(0, 3).map((campaign) => ({
-    id: campaign.id,
-    name: campaign.name,
-    holdoutPercent: campaign.config.holdoutPercent,
-    config: campaign.config,
-  }));
+  return rows.slice(0, 3).map((campaign) => {
+    const raw = Number(campaign.config.holdoutPercent);
+    const holdoutPercent = Number.isFinite(raw) ? Math.min(50, Math.max(0, raw)) : 5;
+    return {
+      id: campaign.id,
+      name: campaign.name,
+      holdoutPercent,
+      config: campaign.config,
+      variants: [{ id: campaign.id, weight: 100 }],
+    };
+  });
 }
 
 export async function getCampaignsEligibility(shop: ShopRecord): Promise<CampaignsEligibility> {

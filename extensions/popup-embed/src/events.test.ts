@@ -1,7 +1,7 @@
 /* eslint-env node */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { EVENT_BATCH_SIZE, createEventBatcher, type TrackEvent } from "./events.ts";
+import { EVENT_BATCH_SIZE, createEventBatcher, sendTrackPayload, type TrackEvent } from "./events.ts";
 
 test("flushes after 8 events without waiting", () => {
   const flushed: TrackEvent[][] = [];
@@ -62,4 +62,27 @@ test("drain sends leftover events (hidden tab)", () => {
   assert.equal(flushed[0][0].event, "unique");
   batcher.drain();
   assert.equal(flushed.length, 1);
+});
+
+test("sendTrackPayload posts vid and events to the track proxy", () => {
+  const calls: Array<{ url: string; body: string }> = [];
+  const prevFetch = globalThis.fetch;
+  globalThis.fetch = (async (url: string, init?: { body?: string }) => {
+    calls.push({ url: String(url), body: String(init?.body || "") });
+    return new Response("{}", { status: 200 });
+  }) as typeof fetch;
+  try {
+    sendTrackPayload({
+      proxy: "/apps/capture",
+      shop: "x.myshopify.com",
+      vid: "vid-1",
+      events: [{ t: 1, campaignId: "c1", event: "holdout_session", payload: {} }],
+    });
+  } finally {
+    globalThis.fetch = prevFetch;
+  }
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].url, /\/track\?shop=x\.myshopify\.com/);
+  assert.match(calls[0].body, /holdout_session/);
+  assert.match(calls[0].body, /vid-1/);
 });

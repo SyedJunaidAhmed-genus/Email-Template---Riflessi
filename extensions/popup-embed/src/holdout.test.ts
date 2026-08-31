@@ -5,12 +5,14 @@ import { bucket10000, fnv1a32 } from "./hash.ts";
 import {
   assignHoldout,
   clampHoldoutPercent,
+  decideHoldout,
   shouldRecordSession,
 } from "./holdout.ts";
 
 test("fnv1a32 is stable for the same string", () => {
   assert.equal(fnv1a32("vid:campaign"), fnv1a32("vid:campaign"));
   assert.notEqual(fnv1a32("vid:a"), fnv1a32("vid:b"));
+  assert.equal(fnv1a32.toString().includes("Math.random"), false);
 });
 
 test("holdout uses a 0-9999 bucket and a percent threshold", () => {
@@ -59,6 +61,28 @@ test("holdout percent is clamped to 0-50 and defaults to 5", () => {
   assert.equal(clampHoldoutPercent(-3), 0);
 });
 
+test("decideHoldout records once then stays sticky with no second event", () => {
+  const first = decideHoldout({
+    vid: "visitor-1",
+    campaignId: "campaign-1",
+    holdoutPercent: 5,
+    day: "2026-08-31",
+  });
+  assert.equal(typeof first.inHoldout, "boolean");
+  assert.equal(first.event, first.inHoldout ? "holdout_session" : "exposed_session");
+  assert.equal(first.patch.holdout, first.inHoldout);
+  const second = decideHoldout({
+    vid: "visitor-1",
+    campaignId: "campaign-1",
+    holdoutPercent: 50,
+    existing: first.inHoldout,
+    row: first.patch,
+    day: "2026-08-31",
+  });
+  assert.equal(second.inHoldout, first.inHoldout);
+  assert.equal(second.event, null);
+});
+
 test("session events fire at most once per day per arm", () => {
   assert.equal(
     shouldRecordSession({ row: undefined, inHoldout: true, day: "2026-08-31" }),
@@ -79,5 +103,13 @@ test("session events fire at most once per day per arm", () => {
       day: "2026-08-31",
     }),
     true,
+  );
+  assert.equal(
+    shouldRecordSession({
+      row: { holdout: false, lastExposedSessionAt: "2026-08-31" },
+      inHoldout: false,
+      day: "2026-08-31",
+    }),
+    false,
   );
 });

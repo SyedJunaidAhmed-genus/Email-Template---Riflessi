@@ -1,4 +1,4 @@
-import type { ElementNode, PopupDocument } from "@email-popup/schema";
+import type { ElementNode, ElementType, PopupDocument } from "@email-popup/schema";
 
 const CONTENT_TYPES = new Set(["heading1", "heading2", "text", "inline_text"]);
 const LABEL_TYPES = new Set(["button", "submit_button", "plain_button"]);
@@ -303,5 +303,128 @@ export function moveSibling(doc: PopupDocument, id: string, direction: "up" | "d
 }
 
 export function defaultBox(id: string): ElementNode {
-  return { id, type: "container", name: "box", props: {}, style: {}, children: [] };
+  return defaultElement("container", id);
+}
+
+export function defaultElement(type: ElementType, id: string): ElementNode {
+  const node: ElementNode = { id, type, props: {}, style: {} };
+  switch (type) {
+    case "container":
+      return { ...node, name: "box", children: [] };
+    case "heading1":
+      return { ...node, props: { content: "Heading", expressionsEnabled: false } };
+    case "heading2":
+      return { ...node, props: { content: "Heading", expressionsEnabled: false } };
+    case "text":
+    case "inline_text":
+      return { ...node, props: { content: "Text", expressionsEnabled: false } };
+    case "image":
+      return { ...node, props: { assetId: "", alt: "Image" } };
+    case "icon":
+      return { ...node, props: { name: "star", size: 24 } };
+    case "countdown":
+      return { ...node, props: { endsAt: null, durationMinutes: 60, expiredText: "Ended" } };
+    case "button":
+    case "plain_button":
+      return { ...node, props: { label: "Button" } };
+    case "submit_button":
+      return { ...node, props: { label: "Submit", submitsForm: "" } };
+    case "form":
+      return { ...node, props: { id }, children: [] };
+    case "input_name":
+      return { ...node, props: { field: "full", placeholder: "Name", required: true, errorEmpty: "Required" } };
+    case "input_email":
+      return {
+        ...node,
+        props: { placeholder: "Email", required: true, errorEmpty: "Required", errorInvalid: "Invalid" },
+      };
+    case "input_phone":
+      return {
+        ...node,
+        props: {
+          placeholder: "Phone",
+          required: true,
+          defaultCountry: "US",
+          errorEmpty: "Required",
+          errorInvalid: "Invalid",
+        },
+      };
+    case "input_birthday":
+      return { ...node, props: { format: "MM/DD", required: false } };
+    case "checkbox":
+      return { ...node, props: { label: "Checkbox", required: false, defaultChecked: false, propertyKey: "opt_in" } };
+    case "consent_block":
+      return { ...node, props: { channel: "email", requireExplicitCheckbox: true } };
+    case "choice_group":
+      return { ...node, props: { questionKey: "q1", questionText: "Question", multiSelect: false }, children: [] };
+    case "choice":
+      return { ...node, props: { label: "Choice", value: "choice" } };
+    case "game":
+      return { ...node, props: { gameId: "spin_wheel", config: {} } };
+    default:
+      return node;
+  }
+}
+
+export const INSERT_GROUPS: Array<{ group: string; items: Array<{ type: ElementType; label: string }> }> = [
+  { group: "Layout", items: [{ type: "container", label: "box" }] },
+  {
+    group: "Content",
+    items: [
+      { type: "heading1", label: "H1" },
+      { type: "heading2", label: "H2" },
+      { type: "text", label: "text" },
+      { type: "inline_text", label: "inline text" },
+      { type: "image", label: "image" },
+      { type: "icon", label: "icon" },
+      { type: "countdown", label: "countdown" },
+    ],
+  },
+  {
+    group: "Buttons",
+    items: [
+      { type: "button", label: "button" },
+      { type: "submit_button", label: "submit" },
+      { type: "plain_button", label: "plain button" },
+    ],
+  },
+  {
+    group: "Form",
+    items: [
+      { type: "form", label: "form" },
+      { type: "input_name", label: "name" },
+      { type: "input_email", label: "email" },
+      { type: "input_phone", label: "phone" },
+      { type: "input_birthday", label: "birthday" },
+      { type: "checkbox", label: "checkbox" },
+      { type: "consent_block", label: "consent" },
+      { type: "choice_group", label: "choice group" },
+      { type: "choice", label: "choice" },
+    ],
+  },
+  { group: "Games", items: [{ type: "game", label: "game" }] },
+];
+
+export const INSERT_SHORTCUTS: Record<string, ElementType> = {
+  c: "container",
+  "1": "heading1",
+  "2": "heading2",
+  t: "text",
+  i: "image",
+  b: "button",
+  s: "submit_button",
+  f: "form",
+  n: "input_name",
+  e: "input_email",
+  p: "input_phone",
+  g: "game",
+};
+
+export function insertElement(
+  doc: PopupDocument,
+  parentId: string,
+  type: ElementType,
+  nextId: () => string,
+): PopupDocument {
+  return insertChild(doc, parentId, defaultElement(type, nextId()));
 }

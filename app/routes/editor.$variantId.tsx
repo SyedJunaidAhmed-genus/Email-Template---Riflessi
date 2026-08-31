@@ -2,17 +2,18 @@ import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import { useFetcher, useLoaderData } from "react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { renderPopup } from "@email-popup/renderer";
-import { validatePopupDocument, type ElementNode, type PopupDocument } from "@email-popup/schema";
+import { validatePopupDocument, type ElementNode, type ElementType, type PopupDocument } from "@email-popup/schema";
 import { EditorProperties } from "../components/editor-properties";
 import { requireEditorSession } from "../lib/editor-auth.server";
 import {
-  defaultBox,
   duplicateElement,
   elementLabel,
   findInDocument,
   findParentInDocument,
+  INSERT_GROUPS,
+  INSERT_SHORTCUTS,
   insertionIndexAlongAxis,
-  insertChild,
+  insertElement,
   isTextElement,
   layerRows,
   makeIdFactory,
@@ -117,6 +118,9 @@ export default function EditorShell() {
   const [playNonce, setPlayNonce] = useState(0);
   const [fitScale, setFitScale] = useState(1);
   const [copiedStyle, setCopiedStyle] = useState<ElementNode["style"] | null>(null);
+  const [insertTool, setInsertTool] = useState<"select" | ElementType>("select");
+  const [insertOpen, setInsertOpen] = useState(false);
+  const [insertQuery, setInsertQuery] = useState("");
   const canvasRef = useRef<HTMLDivElement>(null);
   const skipAutosave = useRef(true);
   const revisions =
@@ -196,6 +200,60 @@ export default function EditorShell() {
     setHistoryIndex(next);
     setDoc(history[next]);
   };
+
+  const insertParentId = selectedId || doc.steps.find((step) => step.id === stepId)?.content.id || doc.shell.id;
+
+  const insertTypeAt = (parentId: string, type: ElementType) => {
+    const next = insertElement(doc, parentId, type, makeIdFactory(doc));
+    if (next === doc) return;
+    pushDoc(next);
+    const kids = findInDocument(next, parentId)?.children;
+    const added = kids?.[kids.length - 1];
+    if (added) setSelectedId(added.id);
+    setInsertTool("select");
+    setInsertOpen(false);
+  };
+
+  const insertType = (type: ElementType) => insertTypeAt(insertParentId, type);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable)) {
+        return;
+      }
+      const key = event.key.toLowerCase();
+      if ((event.metaKey || event.ctrlKey) && key === "z") {
+        event.preventDefault();
+        if (event.shiftKey) redo();
+        else undo();
+        return;
+      }
+      if ((event.metaKey || event.ctrlKey) && key === "d" && selectedId) {
+        event.preventDefault();
+        pushDoc(duplicateElement(doc, selectedId, makeIdFactory(doc)));
+        return;
+      }
+      if (event.key === "Escape") {
+        setSelectedId(null);
+        setInsertTool("select");
+        setInsertOpen(false);
+        return;
+      }
+      if ((event.key === "Delete" || event.key === "Backspace") && selectedId) {
+        event.preventDefault();
+        pushDoc(removeElement(doc, selectedId));
+        setSelectedId(null);
+        return;
+      }
+      if (!event.metaKey && !event.ctrlKey && INSERT_SHORTCUTS[key]) {
+        event.preventDefault();
+        insertType(INSERT_SHORTCUTS[key]);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
 
   return (
     <div className="ep-editor">
@@ -293,6 +351,7 @@ export default function EditorShell() {
               onHover={setHoveredId}
               onChange={pushDoc}
               onCopyStyle={setCopiedStyle}
+              onInsert={(id) => insertTypeAt(id, insertTool === "select" ? "container" : insertTool)}
             />
           )}
           <h2 className="ep-editor__muted">Version history</h2>
@@ -387,14 +446,66 @@ export default function EditorShell() {
         </aside>
       </div>
       <footer className="ep-editor__insert" aria-label="Insert">
-        <span>image</span>
-        <span>H1</span>
-        <span>H2</span>
-        <span>T</span>
-        <span>button</span>
-        <span>box</span>
-        <span>game</span>
+        <button type="button" className={insertTool === "select" ? "is-on" : undefined} onClick={() => setInsertTool("select")}>
+          select
+        </button>
+        {(
+          [
+            ["image", "image"],
+            ["heading1", "H1"],
+            ["heading2", "H2"],
+            ["text", "T"],
+            ["button", "button"],
+            ["container", "box"],
+            ["game", "game"],
+          ] as const
+        ).map(([type, label]) => (
+          <button
+            key={type}
+            type="button"
+            className={insertTool === type ? "is-on" : undefined}
+            onClick={() => {
+              setInsertTool(type);
+              insertType(type);
+            }}
+          >
+            {label}
+          </button>
+        ))}
+        <button type="button" onClick={() => setInsertOpen(true)}>
+          ⋯
+        </button>
       </footer>
+      {insertOpen ? (
+        <div className="ep-editor__modal" role="dialog" aria-label="Add element">
+          <input
+            autoFocus
+            placeholder="Search"
+            value={insertQuery}
+            onChange={(event) => setInsertQuery(event.target.value)}
+          />
+          {INSERT_GROUPS.map((group) => {
+            const items = group.items.filter((item) =>
+              item.label.toLowerCase().includes(insertQuery.toLowerCase()) ||
+              item.type.toLowerCase().includes(insertQuery.toLowerCase()),
+            );
+            if (!items.length) return null;
+            return (
+              <div key={group.group}>
+                <h2 className="ep-editor__muted">{group.group}</h2>
+                {items.map((item) => (
+                  <button key={item.type} type="button" onClick={() => insertType(item.type)}>
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            );
+          })}
+          <button type="button" onClick={() => setInsertOpen(false)}>
+            Close
+          </button>
+        </div>
+      ) : null}
       <style>{EDITOR_CSS}</style>
     </div>
   );
@@ -410,6 +521,7 @@ function LayerList({
   onHover,
   onChange,
   onCopyStyle,
+  onInsert,
 }: {
   doc: PopupDocument;
   stepId: string;
@@ -420,6 +532,7 @@ function LayerList({
   onHover: (id: string | null) => void;
   onChange: (doc: PopupDocument) => void;
   onCopyStyle: (style: ElementNode["style"]) => void;
+  onInsert: (id: string) => void;
 }) {
   const rows = layerRows(doc, stepId);
   const [menuId, setMenuId] = useState<string | null>(null);
@@ -528,7 +641,7 @@ function LayerList({
             title="Insert child"
             onClick={(event) => {
               event.stopPropagation();
-              onChange(insertChildBox(doc, row.id));
+              onInsert(row.id);
             }}
           >
             +
@@ -587,11 +700,6 @@ function LayerList({
       {rows.filter((row) => row.region === "step").map(renderRow)}
     </div>
   );
-}
-
-function insertChildBox(doc: PopupDocument, parentId: string): PopupDocument {
-  const ids = makeIdFactory(doc);
-  return insertChild(doc, parentId, defaultBox(ids()));
 }
 
 function DeviceFrame(props: {
@@ -957,4 +1065,6 @@ const EDITOR_CSS = `
 .ep-editor__menu { position:absolute; right:6px; top:28px; z-index:2; display:flex; flex-direction:column; background:var(--ep-paper); border:1px solid var(--ep-hairline); border-radius:8px; padding:4px; min-width:160px; }
 .ep-editor__menu button { text-align:left; }
 .ep-editor__layer input { font:inherit; width:100px; }
+.ep-editor__modal { position:fixed; left:50%; top:20%; transform:translateX(-50%); z-index:5; width:min(420px, 90vw); max-height:70vh; overflow:auto; background:var(--ep-paper); border:1px solid var(--ep-hairline); border-radius:12px; padding:16px; display:flex; flex-direction:column; gap:8px; }
+.ep-editor__modal input { font:inherit; padding:6px 8px; }
 `;

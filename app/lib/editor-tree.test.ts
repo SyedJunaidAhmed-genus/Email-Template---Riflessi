@@ -1,12 +1,15 @@
 /* eslint-env node */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { ElementNode, PopupDocument } from "@email-popup/schema";
+import { validatePopupDocument, type ElementNode, type PopupDocument } from "@email-popup/schema";
 import { starterPopupDocument } from "./editor-document.ts";
 import {
   duplicateElement,
+  defaultElement,
   findInDocument,
   findParentInDocument,
+  insertElement,
+  INSERT_GROUPS,
   insertionIndexAlongAxis,
   isTextElement,
   layerRows,
@@ -22,9 +25,9 @@ import {
 function rowDoc(): PopupDocument {
   const doc = starterPopupDocument("v1", "Classic");
   const kids: ElementNode[] = [
-    { id: "a", type: "text", props: { content: "A" }, style: {} },
-    { id: "b", type: "text", props: { content: "B" }, style: {} },
-    { id: "c", type: "text", props: { content: "C" }, style: {} },
+    { id: "a", type: "text", props: { content: "A", expressionsEnabled: false }, style: {} },
+    { id: "b", type: "text", props: { content: "B", expressionsEnabled: false }, style: {} },
+    { id: "c", type: "text", props: { content: "C", expressionsEnabled: false }, style: {} },
   ];
   return {
     ...doc,
@@ -149,4 +152,19 @@ test("hide on mobile toggles visibility.mobile", () => {
   const hidden = toggleHidden(doc, "a", "mobile");
   assert.equal(findInDocument(hidden, "a")?.visibility?.mobile, false);
   assert.equal(findInDocument(toggleHidden(hidden, "a", "mobile"), "a")?.visibility?.mobile, true);
+});
+
+test("defaultElement inserts a valid node of each catalog type", () => {
+  let doc = rowDoc();
+  let n = 0;
+  for (const group of INSERT_GROUPS) {
+    for (const item of group.items) {
+      const next = insertElement(doc, "row", item.type, () => `${item.type}_${++n}`);
+      const parsed = validatePopupDocument(next);
+      assert.equal(parsed.ok, true, parsed.ok ? "" : parsed.errors.join("; "));
+      assert.equal(findInDocument(next, `${item.type}_${n}`)?.type, item.type);
+      doc = next;
+    }
+  }
+  assert.equal(defaultElement("container", "box").name, "box");
 });

@@ -2,6 +2,7 @@ import supabase from "../db.server";
 import { shopDate } from "./dates";
 import { enqueueJob } from "./jobs.server";
 import { bumpFacts } from "./analytics.server";
+import { appendConsentSnapshot, type ConsentSnapshot } from "./compliance";
 import type { SubscriberRecord } from "./types";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -51,7 +52,7 @@ export async function captureSubscriber(input: {
   variantId?: string | null;
   answers?: Record<string, unknown>;
   shopifyTag?: boolean;
-  consentSnapshot?: unknown;
+  consentEvent?: ConsentSnapshot;
   klaviyoConnected: boolean;
 }): Promise<{ subscriber: SubscriberRecord; created: boolean }> {
   const emailNormalized = normalizeEmail(input.email);
@@ -70,7 +71,8 @@ export async function captureSubscriber(input: {
     : { data: null };
 
   if (existing) {
-    return { subscriber: toSubscriber(existing as Record<string, unknown>), created: false };
+    const row = await persistConsentEvent(existing as Record<string, unknown>, input.consentEvent);
+    return { subscriber: toSubscriber(row), created: false };
   }
 
   const { data, error } = await supabase
@@ -90,7 +92,9 @@ export async function captureSubscriber(input: {
       ...(input.variantId ? { variant_id: input.variantId } : {}),
       answers: input.answers && typeof input.answers === "object" ? input.answers : {},
       shopify_tag_status: input.shopifyTag ? "pending" : "skipped",
-      consent_snapshot: input.consentSnapshot ?? { versions: [] },
+      consent_snapshot: input.consentEvent
+        ? appendConsentSnapshot({}, input.consentEvent)
+        : { versions: [] },
       email_consent: Boolean(emailNormalized) && input.emailConsent !== false,
       sms_consent: Boolean(phoneNormalized) && Boolean(input.smsConsent),
       klaviyo_status: input.klaviyoConnected ? "pending" : "skipped",
@@ -107,7 +111,8 @@ export async function captureSubscriber(input: {
         .eq("email_normalized", emailNormalized)
         .maybeSingle();
       if (raced) {
-        return { subscriber: toSubscriber(raced as Record<string, unknown>), created: false };
+        const row = await persistConsentEvent(raced as Record<string, unknown>, input.consentEvent);
+        return { subscriber: toSubscriber(row), created: false };
       }
     }
     throw new Error(error.message);
@@ -132,6 +137,20 @@ export async function captureSubscriber(input: {
   }
 
   return { subscriber: toSubscriber(data as Record<string, unknown>), created: true };
+}
+
+async function persistConsentEvent(
+  existing: Record<string, unknown>,
+  event: ConsentSnapshot | undefined,
+): Promise<Record<string, unknown>> {
+  if (!event) return existing;
+  const consent_snapshot = appendConsentSnapshot(existing.consent_snapshot, event);
+  const { error } = await supabase
+    .from("subscribers")
+    .update({ consent_snapshot })
+    .eq("id", existing.id);
+  if (error) throw new Error(error.message);
+  return { ...existing, consent_snapshot };
 }
 
 export async function mergeSubscriberExtra(

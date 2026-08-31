@@ -24,7 +24,6 @@ import {
 } from "../lib/proxy-contract";
 import { parseShopifyTagSettings } from "../lib/shopify-tags";
 import {
-  appendConsentSnapshot,
   buildConsentSnapshot,
   composeEmailConsentText,
   composeSmsConsentText,
@@ -92,14 +91,8 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   const countryGeo = requestCountry(request);
   const countryStorefront =
     typeof body.storefrontCountry === "string" ? body.storefrontCountry : "";
-  const smsText =
-    typeof body.smsConsentText === "string" && body.smsConsentText.trim()
-      ? body.smsConsentText.trim()
-      : composeSmsConsentText(legal);
-  const emailText =
-    typeof body.emailConsentText === "string" && body.emailConsentText.trim()
-      ? body.emailConsentText.trim()
-      : composeEmailConsentText(legal);
+  const smsText = composeSmsConsentText(legal);
+  const emailText = composeEmailConsentText(legal);
   const emailBoxChecked = body.emailConsent !== false;
 
   try {
@@ -129,17 +122,14 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       },
       klaviyoConnected,
       shopifyTag: tagSettings.tagCustomers,
-      consentSnapshot: appendConsentSnapshot(
-        {},
-        buildConsentSnapshot({
-          ip: ip || null,
-          userAgent: request.headers.get("user-agent"),
-          smsChecked: sms.claimed && sms.checkboxChecked,
-          smsText,
-          emailChecked: emailBoxChecked,
-          emailText,
-        }),
-      ),
+      consentEvent: buildConsentSnapshot({
+        ip: ip || null,
+        userAgent: request.headers.get("user-agent"),
+        smsChecked: sms.claimed && sms.checkboxChecked,
+        smsText,
+        emailChecked: emailBoxChecked,
+        emailText,
+      }),
     });
 
     if (result.created && tagSettings.tagCustomers) {

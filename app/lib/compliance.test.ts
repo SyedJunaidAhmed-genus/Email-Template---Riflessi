@@ -59,3 +59,16 @@ test("consent snapshots append and never replace prior versions", () => {
   assert.equal(second.versions.length, 2);
   assert.equal(second.versions[0].sms.checked, true);
 });
+
+test("snapshot consent copy is always composed from shop legal fields", () => {
+  const legal = parseLegalSettings({
+    legal_name: "Acme Co",
+    terms_url: "https://acme.test/terms",
+    privacy_url: "https://acme.test/privacy",
+    compliance_confirmed: true,
+  });
+  const sms = composeSmsConsentText(legal);
+  const forged = "I agree to whatever the client sent";
+  assert.notEqual(sms, forged);
+  assert.match(sms, /Acme Co/);
+});

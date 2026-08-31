@@ -268,7 +268,9 @@ function bindCapture(
     event.preventDefault();
     const form = event.target as HTMLFormElement;
     const smsBox = root.querySelector('[data-ep-consent="sms"]') as HTMLInputElement | null;
+    const emailBox = root.querySelector('[data-ep-consent="email"]') as HTMLInputElement | null;
     const smsChecked = !!(smsBox && smsBox.checked);
+    const emailChecked = emailBox ? emailBox.checked : true;
     const answers = collectPopupAnswers(root);
     const gameId = collectGameId(root);
     fetch(proxy + "/capture?shop=" + encodeURIComponent(shop!), {
@@ -280,11 +282,9 @@ function bindCapture(
         variantId,
         email: (form.querySelector('input[type="email"]') as HTMLInputElement | null)?.value,
         phone: (form.querySelector('input[type="tel"]') as HTMLInputElement | null)?.value,
-        emailConsent: true,
+        emailConsent: emailChecked,
         smsConsent: smsChecked,
         smsCheckboxChecked: smsChecked,
-        smsConsentText: smsBox?.parentElement?.textContent || smsConsentText,
-        emailConsentText,
         pageUrl: location.href,
         referrer: document.referrer || "",
         ...(Object.keys(answers).length ? { answers } : {}),

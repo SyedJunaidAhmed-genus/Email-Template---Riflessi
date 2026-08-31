@@ -39,7 +39,7 @@ function fact(
   };
 }
 
-test("duration buckets are 2s wide and cap at the 20s game bound", () => {
+test("duration buckets are 2s wide and cover skill games up to 32s", () => {
   assert.equal(durationBucket(0), 0);
   assert.equal(durationBucket(1999), 0);
   assert.equal(durationBucket(2000), 1);

@@ -3,6 +3,15 @@ import { useFetcher, useLoaderData } from "react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { renderPopup } from "@email-popup/renderer";
 import { documentCollectsPhone, validatePopupDocument, type ElementNode, type ElementType, type PopupDocument } from "@email-popup/schema";
+import {
+  Button,
+  SaveFailedBar,
+  Select,
+  TextInput,
+} from "@email-popup/editor-ui";
+import "@email-popup/editor-ui/tokens.css";
+import "@email-popup/editor-ui/components.css";
+import { Moon, Sun } from "@phosphor-icons/react";
 import { EditorProperties } from "../components/editor-properties";
 import { requireEditorSession } from "../lib/editor-auth.server";
 import { EditorTriggers } from "../components/editor-triggers";
@@ -155,6 +164,7 @@ export default function EditorShell() {
   const [zoom, setZoom] = useState<ZoomMode>("100");
   const [frames, setFrames] = useState<"both" | "mobile" | "desktop">("both");
   const [playNonce, setPlayNonce] = useState(0);
+  const [theme, setTheme] = useState<"light" | "dark">("light");
   const [fitScale, setFitScale] = useState(1);
   const [copiedStyle, setCopiedStyle] = useState<ElementNode["style"] | null>(null);
   const [insertTool, setInsertTool] = useState<"select" | ElementType>("select");
@@ -302,10 +312,20 @@ export default function EditorShell() {
   });
 
   return (
-    <div className="ep-editor">
+    <div className="ep-editor" data-theme={theme}>
+      {fetcher.data && "error" in fetcher.data && fetcher.data.error ? (
+        <SaveFailedBar
+          onRetry={() =>
+            fetcher.submit(JSON.stringify({ document: doc, name }), {
+              method: "post",
+              encType: "application/json",
+            })
+          }
+        />
+      ) : null}
       <header className="ep-editor__bar">
         <label className="ep-editor__name">
-          <input
+          <TextInput
             value={name}
             onChange={(event) => {
               const next = event.target.value;
@@ -318,40 +338,48 @@ export default function EditorShell() {
         <span className="ep-editor__muted">{savedLabel}</span>
         <label className="ep-editor__muted">
           Device
-          <select
+          <Select
             value={frames}
             onChange={(event) => setFrames(event.target.value as "both" | "mobile" | "desktop")}
           >
             <option value="both">Mobile · Desktop</option>
             <option value="mobile">Mobile</option>
             <option value="desktop">Desktop</option>
-          </select>
+          </Select>
         </label>
         <label className="ep-editor__muted">
           Zoom
-          <select value={zoom} onChange={(event) => setZoom(event.target.value as ZoomMode)}>
+          <Select value={zoom} onChange={(event) => setZoom(event.target.value as ZoomMode)}>
             <option value="fit">fit</option>
             <option value="50">50%</option>
             <option value="100">100%</option>
             <option value="150">150%</option>
-          </select>
+          </Select>
         </label>
-        <button type="button" onClick={() => setPlayNonce((value) => value + 1)}>
+        <Button variant="ghost" onClick={() => setPlayNonce((value) => value + 1)}>
           Play animations
-        </button>
-        <button type="button" onClick={undo} disabled={historyIndex <= 0}>
+        </Button>
+        <Button variant="ghost" onClick={undo} disabled={historyIndex <= 0} disabledReason="Nothing to undo">
           Undo
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
+          variant="ghost"
           onClick={redo}
           disabled={historyIndex >= history.length - 1}
+          disabledReason="Nothing to redo"
         >
           Redo
-        </button>
+        </Button>
         <span className="ep-editor__grow" />
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          onClick={() => setTheme((value) => (value === "light" ? "dark" : "light"))}
+          title={theme === "light" ? "Dark" : "Light"}
+        >
+          {theme === "light" ? <Moon size={20} weight="regular" /> : <Sun size={20} weight="regular" />}
+        </Button>
+        <Button
+          variant="secondary"
           onClick={() =>
             fetcher.submit(JSON.stringify({ document: doc, name }), {
               method: "post",
@@ -360,9 +388,9 @@ export default function EditorShell() {
           }
         >
           Save
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
+          variant="primary"
           onClick={() =>
             fetcher.submit(JSON.stringify({ intent: "publish", document: doc, name }), {
               method: "post",
@@ -371,7 +399,7 @@ export default function EditorShell() {
           }
         >
           Publish
-        </button>
+        </Button>
       </header>
       <div className="ep-editor__body">
         <aside className="ep-editor__rail">
@@ -1285,8 +1313,10 @@ function formatSaved(iso: string): string {
 }
 
 const EDITOR_CSS = `
-.ep-editor { --ep-canvas:#EFEEEC; --ep-paper:#FBF9F4; --ep-panel:#F4F1E9; --ep-ink:#17150F; --ep-ink-2:#3A362C; --ep-muted:#6B6559; --ep-hairline:#DFDACE; --ep-accent:#C43A22; --ep-select:#2B6FF0;
-  min-height:100vh; display:flex; flex-direction:column; background:var(--ep-paper); color:var(--ep-ink); font: 13px/1.4 system-ui, sans-serif; }
+.ep-editor {
+  min-height:100vh; display:flex; flex-direction:column; background:var(--ep-paper); color:var(--ep-ink);
+  font-family: var(--ep-font); font-size: 13px; font-weight: 450; line-height: 1.5;
+}
 .ep-editor__bar, .ep-editor__insert { display:flex; gap:12px; align-items:center; padding:8px 12px; border-bottom:1px solid var(--ep-hairline); }
 .ep-editor__insert { border-top:1px solid var(--ep-hairline); border-bottom:0; color:var(--ep-muted); }
 .ep-editor__name input { font: inherit; font-weight: 600; border:0; background:transparent; color:inherit; }

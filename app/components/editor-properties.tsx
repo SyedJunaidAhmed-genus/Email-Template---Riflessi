@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import type { ElementNode, Len, PopupDocument, StyleBlock } from "@email-popup/schema";
+import { PanelSection } from "@email-popup/editor-ui";
 import {
   activeStyle,
   contentPropKeys,
@@ -40,7 +41,6 @@ export function EditorProperties({
   node: ElementNode;
   onChange: (doc: PopupDocument) => void;
 }) {
-  const [open, setOpen] = useState<Record<string, boolean>>({ content: true, styles: true });
   const [scope, setScope] = useState<StyleScope>("all");
   const [editShared, setEditShared] = useState(false);
   const counts = sectionCounts(node);
@@ -51,7 +51,6 @@ export function EditorProperties({
   const colors = Object.keys(doc.theme.colors);
 
   const set = (patch: Partial<StyleBlock>) => onChange(patchStyle(doc, node.id, patch, scope));
-  const toggle = (key: string) => setOpen((current) => ({ ...current, [key]: !current[key] }));
 
   const sections = useMemo(
     () =>
@@ -81,12 +80,12 @@ export function EditorProperties({
         </select>
       </label>
       {sections.map(([key, label, count]) => (
-        <section key={key} className="ep-editor__section">
-          <button type="button" className="ep-editor__section-h" onClick={() => toggle(key)}>
-            {key === "css" ? `Edit CSS (${count})` : `${label} (${count})`}
-          </button>
-          {open[key] ? (
-            <div className="ep-editor__section-b">
+        <PanelSection
+          key={key}
+          title={key === "css" ? "Edit CSS" : label}
+          count={count}
+          defaultOpen={key === "content" || key === "styles"}
+        >
               {key === "content" ? (
                 <ContentFields node={node} doc={doc} onChange={onChange} />
               ) : null}
@@ -458,9 +457,7 @@ export function EditorProperties({
                   rows={6}
                 />
               ) : null}
-            </div>
-          ) : null}
-        </section>
+        </PanelSection>
       ))}
     </div>
   );

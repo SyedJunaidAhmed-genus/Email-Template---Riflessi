@@ -8,6 +8,7 @@ import {
   composeSmsConsentText,
   legalFieldsReady,
   parseLegalSettings,
+  repeatCapturePatch,
   smsPublishBlocked,
 } from "./compliance.ts";
 
@@ -58,6 +59,38 @@ test("consent snapshots append and never replace prior versions", () => {
   assert.equal(first.versions.length, 1);
   assert.equal(second.versions.length, 2);
   assert.equal(second.versions[0].sms.checked, true);
+});
+
+test("repeat capture appends a version and can grant SMS later", () => {
+  const first = appendConsentSnapshot({}, {
+    at: "2026-01-01T00:00:00.000Z",
+    ip: "1.1.1.1",
+    userAgent: "test",
+    sms: { checked: false, text: "sms" },
+    email: { checked: true, text: "email" },
+  });
+  const next = {
+    at: "2026-01-02T00:00:00.000Z",
+    ip: "1.1.1.1",
+    userAgent: "test",
+    sms: { checked: true, text: "sms" },
+    email: { checked: true, text: "email" },
+  };
+  const patch = repeatCapturePatch(
+    { consent_snapshot: first, email_normalized: "a@b.com" },
+    {
+      emailNormalized: "a@b.com",
+      phoneNormalized: "+15551234567",
+      phone: "+1 555 123 4567",
+      emailConsent: true,
+      smsConsent: true,
+      consentEvent: next,
+    },
+  );
+  const versions = (patch.consent_snapshot as { versions: unknown[] }).versions;
+  assert.equal(versions.length, 2);
+  assert.equal(patch.sms_consent, true);
+  assert.equal(patch.phone_normalized, "+15551234567");
 });
 
 test("snapshot consent copy is always composed from shop legal fields", () => {

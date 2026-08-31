@@ -2,7 +2,7 @@ import supabase from "../db.server";
 import { shopDate } from "./dates";
 import { enqueueJob } from "./jobs.server";
 import { bumpFacts } from "./analytics.server";
-import { appendConsentSnapshot, type ConsentSnapshot } from "./compliance";
+import { appendConsentSnapshot, repeatCapturePatch, type ConsentSnapshot } from "./compliance";
 import type { SubscriberRecord } from "./types";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -61,17 +61,9 @@ export async function captureSubscriber(input: {
     throw new Error("Enter a valid email or phone number.");
   }
 
-  const { data: existing } = emailNormalized
-    ? await supabase
-        .from("subscribers")
-        .select("*")
-        .eq("shop_id", input.shopId)
-        .eq("email_normalized", emailNormalized)
-        .maybeSingle()
-    : { data: null };
-
+  const existing = await findExistingSubscriber(input.shopId, emailNormalized, phoneNormalized);
   if (existing) {
-    const row = await persistConsentEvent(existing as Record<string, unknown>, input.consentEvent);
+    const row = await persistConsentEvent(existing, input);
     return { subscriber: toSubscriber(row), created: false };
   }
 
@@ -103,15 +95,10 @@ export async function captureSubscriber(input: {
     .single();
 
   if (error) {
-    if (error.code === "23505" && emailNormalized) {
-      const { data: raced } = await supabase
-        .from("subscribers")
-        .select("*")
-        .eq("shop_id", input.shopId)
-        .eq("email_normalized", emailNormalized)
-        .maybeSingle();
+    if (error.code === "23505") {
+      const raced = await findExistingSubscriber(input.shopId, emailNormalized, phoneNormalized);
       if (raced) {
-        const row = await persistConsentEvent(raced as Record<string, unknown>, input.consentEvent);
+        const row = await persistConsentEvent(raced, input);
         return { subscriber: toSubscriber(row), created: false };
       }
     }
@@ -139,18 +126,56 @@ export async function captureSubscriber(input: {
   return { subscriber: toSubscriber(data as Record<string, unknown>), created: true };
 }
 
+async function findExistingSubscriber(
+  shopId: string,
+  emailNormalized: string | null,
+  phoneNormalized: string | null,
+): Promise<Record<string, unknown> | null> {
+  if (emailNormalized) {
+    const { data } = await supabase
+      .from("subscribers")
+      .select("*")
+      .eq("shop_id", shopId)
+      .eq("email_normalized", emailNormalized)
+      .maybeSingle();
+    if (data) return data as Record<string, unknown>;
+  }
+  if (phoneNormalized) {
+    const { data } = await supabase
+      .from("subscribers")
+      .select("*")
+      .eq("shop_id", shopId)
+      .eq("phone_normalized", phoneNormalized)
+      .is("email_normalized", null)
+      .maybeSingle();
+    if (data) return data as Record<string, unknown>;
+  }
+  return null;
+}
+
 async function persistConsentEvent(
   existing: Record<string, unknown>,
-  event: ConsentSnapshot | undefined,
+  input: {
+    email?: string | null;
+    phone?: string | null;
+    emailConsent?: boolean;
+    smsConsent?: boolean;
+    consentEvent?: ConsentSnapshot;
+  },
 ): Promise<Record<string, unknown>> {
-  if (!event) return existing;
-  const consent_snapshot = appendConsentSnapshot(existing.consent_snapshot, event);
-  const { error } = await supabase
-    .from("subscribers")
-    .update({ consent_snapshot })
-    .eq("id", existing.id);
+  const patch = repeatCapturePatch(existing, {
+    emailNormalized: normalizeEmail(input.email),
+    phoneNormalized: normalizePhone(input.phone),
+    email: input.email,
+    phone: input.phone,
+    emailConsent: input.emailConsent,
+    smsConsent: input.smsConsent,
+    consentEvent: input.consentEvent,
+  });
+  if (Object.keys(patch).length === 0) return existing;
+  const { error } = await supabase.from("subscribers").update(patch).eq("id", existing.id);
   if (error) throw new Error(error.message);
-  return { ...existing, consent_snapshot };
+  return { ...existing, ...patch };
 }
 
 export async function mergeSubscriberExtra(

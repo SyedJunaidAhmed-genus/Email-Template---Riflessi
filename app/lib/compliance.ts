@@ -100,3 +100,36 @@ export function appendConsentSnapshot(
   versions.push(next);
   return { versions };
 }
+
+export function repeatCapturePatch(
+  existing: {
+    consent_snapshot?: unknown;
+    phone_normalized?: unknown;
+    email_normalized?: unknown;
+  },
+  input: {
+    emailNormalized: string | null;
+    phoneNormalized: string | null;
+    email?: string | null;
+    phone?: string | null;
+    emailConsent?: boolean;
+    smsConsent?: boolean;
+    consentEvent?: ConsentSnapshot;
+  },
+): Record<string, unknown> {
+  const patch: Record<string, unknown> = {};
+  if (input.consentEvent) {
+    patch.consent_snapshot = appendConsentSnapshot(existing.consent_snapshot, input.consentEvent);
+  }
+  if (input.smsConsent) patch.sms_consent = true;
+  if (input.emailNormalized && input.emailConsent !== false) patch.email_consent = true;
+  if (input.phoneNormalized && !existing.phone_normalized) {
+    patch.phone = input.phone?.trim() || input.phoneNormalized;
+    patch.phone_normalized = input.phoneNormalized;
+  }
+  if (input.emailNormalized && !existing.email_normalized) {
+    patch.email = input.email?.trim() || input.emailNormalized;
+    patch.email_normalized = input.emailNormalized;
+  }
+  return patch;
+}

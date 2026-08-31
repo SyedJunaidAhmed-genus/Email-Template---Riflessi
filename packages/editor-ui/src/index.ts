@@ -1,5 +1,11 @@
 export { LIGHT, DARK, THEMES, type EditorThemeName } from "./tokens";
-export { contrastRatio, passesAaText, passesAaNonText } from "./contrast";
+export {
+  contrastRatio,
+  passesAaText,
+  passesAaNonText,
+  themeTextContrastWarnings,
+  type ThemeContrastWarning,
+} from "./contrast";
 export { Button, type ButtonVariant } from "./Button";
 export { Field, TextInput, Select } from "./Field";
 export { PanelSection } from "./PanelSection";

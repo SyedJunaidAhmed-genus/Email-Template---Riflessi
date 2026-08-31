@@ -7,14 +7,17 @@ import {
   Button,
   EmptyState,
   ErrorText,
+  Field,
   LayerRow as LayerRowView,
   Menu,
   MenuItem,
+  PanelSection,
   SaveFailedBar,
   Select,
   StepTab,
   TextInput,
   Toolbar,
+  themeTextContrastWarnings,
 } from "@email-popup/editor-ui";
 import "@email-popup/editor-ui/tokens.css";
 import "@email-popup/editor-ui/components.css";
@@ -513,7 +516,30 @@ export default function EditorShell() {
             </button>
           </div>
           {leftTab === "theme" ? (
-            <p className="ep-editor__muted">Colors, fonts, radius, text styles, button styles, input and card styles.</p>
+            <>
+              <p className="ep-editor__muted">Colors, fonts, radius, text styles, button styles, input and card styles.</p>
+              <PanelSection title="Colors" defaultOpen>
+                {Object.entries(doc.theme.colors).map(([key, value]) => (
+                  <Field key={key} label={key}>
+                    <TextInput
+                      value={value}
+                      onChange={(event) =>
+                        pushDoc({
+                          ...doc,
+                          theme: {
+                            ...doc.theme,
+                            colors: { ...doc.theme.colors, [key]: event.currentTarget.value },
+                          },
+                        })
+                      }
+                    />
+                  </Field>
+                ))}
+                {themeTextContrastWarnings(doc.theme.colors).map((warning) => (
+                  <ErrorText key={warning.pair}>{warning.message}</ErrorText>
+                ))}
+              </PanelSection>
+            </>
           ) : (
             <LayerList
               doc={doc}

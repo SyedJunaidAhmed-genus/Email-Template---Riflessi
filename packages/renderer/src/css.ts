@@ -84,13 +84,23 @@ function cssFontStack(family: string): string {
   return `"${family}", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
 }
 
-export function isolationCss(rootId: string): string {
+export function isolationCss(rootId: string, reducedMotion = false): string {
   const revert = "*:where(:not(html,body,svg,path)) { all: revert }";
+  const focus =
+    `:host :focus-visible, #${rootId} :focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }`;
+  const motionQuery =
+    `@media (prefers-reduced-motion: reduce) { :host *, #${rootId} * { animation: none !important; transition: none !important; } }`;
+  const motionForce = reducedMotion
+    ? `:host *, #${rootId} * { animation: none !important; transition: none !important; }`
+    : "";
   return (
     `:host, #${rootId} { all: initial; -webkit-font-smoothing: antialiased; ` +
     `--app-width: 360px; --body-font: var(--ep-font-body); --display-font: var(--ep-font-display); --border-radius-lg: var(--ep-radius-base); }` +
     `:host ${revert}` +
-    `#${rootId} ${revert}`
+    `#${rootId} ${revert}` +
+    focus +
+    motionQuery +
+    motionForce
   );
 }
 

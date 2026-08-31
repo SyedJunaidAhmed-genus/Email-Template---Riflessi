@@ -430,6 +430,47 @@ test("choice_group stamps questionKey onto option inputs", () => {
   result.destroy();
 });
 
+test("destroy restores focus to the opener", () => {
+  const document = page();
+  const opener = document.createElement("button");
+  opener.id = "opener";
+  document.body.appendChild(opener);
+  let focused = 0;
+  opener.focus = () => {
+    focused += 1;
+  };
+  Object.defineProperty(document, "activeElement", {
+    configurable: true,
+    get: () => opener,
+  });
+  const result = renderPopup(emailDocument(), { document });
+  assert.ok(result);
+  const before = focused;
+  result.destroy();
+  assert.ok(focused > before);
+});
+
+test("inputs carry empty and invalid error copy for the storefront", () => {
+  const document = page();
+  const result = renderPopup(emailDocument(), { document });
+  assert.ok(result);
+  const input = result.root.querySelector("[data-ep-type='input_email']");
+  assert.equal(input?.getAttribute("data-ep-error-empty"), "Required");
+  assert.equal(input?.getAttribute("data-ep-error-invalid"), "Invalid");
+  result.destroy();
+});
+
+test("isolation CSS shows focus rings and honors reduced motion", () => {
+  const document = page();
+  const result = renderPopup(emailDocument(), { document, reducedMotion: true });
+  assert.ok(result);
+  const css = result.root.querySelector("style")?.textContent || "";
+  assert.match(css, /:focus-visible/);
+  assert.match(css, /prefers-reduced-motion: reduce/);
+  assert.match(css, /animation: none !important/);
+  result.destroy();
+});
+
 test("game host carries gameId and JSON config for lazy mount", () => {
   const document = page();
   const doc = emailDocument({

@@ -47,6 +47,7 @@ export function renderPopup(
     console.warn("[email-popup] no document.body; skipping render");
     return null;
   }
+  const opener = page.activeElement as { focus?: () => void; isConnected?: boolean } | null;
 
   const viewport = options.viewport ?? "desktop";
   const reducedMotion =
@@ -65,7 +66,7 @@ export function renderPopup(
     `position:fixed;outline:none;display:block;inset:0px;width:100%;height:100%;z-index:2147483647;${tokenCss}`;
 
   const styleTag = page.createElement("style");
-  styleTag.textContent = `${isolationCss(rootId)} :host, #${rootId} { ${tokenCss} }`;
+  styleTag.textContent = `${isolationCss(rootId, reducedMotion)} :host, #${rootId} { ${tokenCss} }`;
   root.appendChild(styleTag);
 
   const overlay = page.createElement("div");
@@ -173,6 +174,13 @@ export function renderPopup(
     if (bodyOverflow != null) page.body.style.overflow = bodyOverflow;
     root.remove();
     shadowHost?.remove();
+    if (opener && opener !== page.body && typeof opener.focus === "function") {
+      try {
+        opener.focus();
+      } catch {
+        /* ignore */
+      }
+    }
     options.onClose?.();
   }
 
@@ -324,6 +332,8 @@ function applyTypeProps(
       node.type === "input_email" ? "email" : node.type === "input_phone" ? "phone" : "name";
     input.type =
       node.type === "input_email" ? "email" : node.type === "input_phone" ? "tel" : "text";
+    if (typeof props.errorEmpty === "string") input.setAttribute("data-ep-error-empty", props.errorEmpty);
+    if (typeof props.errorInvalid === "string") input.setAttribute("data-ep-error-invalid", props.errorInvalid);
     return;
   }
   if (node.type === "input_birthday") {

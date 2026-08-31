@@ -30,7 +30,12 @@ import {
 } from "./targeting.ts";
 import { readPageContext } from "./page-context.ts";
 import { assignVariant } from "./variant.ts";
-import { collectGameId, collectPopupAnswers } from "./capture-answers.ts";
+import {
+  announceFormError,
+  collectGameId,
+  collectPopupAnswers,
+  validateCaptureFields,
+} from "./capture-answers.ts";
 import { mountPopupGames } from "./game-host.ts";
 
 const w = window as Window & WindowGlobals;
@@ -458,6 +463,15 @@ function bindCapture(
   root.addEventListener("submit", (event) => {
     event.preventDefault();
     const form = event.target as HTMLFormElement;
+    try {
+      const clientError = validateCaptureFields(form);
+      if (clientError) {
+        announceFormError(form, clientError);
+        return;
+      }
+    } catch {
+      /* fail silent */
+    }
     const smsBox = root.querySelector('[data-ep-consent="sms"]') as HTMLInputElement | null;
     const emailBox = root.querySelector('[data-ep-consent="email"]') as HTMLInputElement | null;
     const smsChecked = !!(smsBox && smsBox.checked);
@@ -575,9 +589,11 @@ function bindCapture(
         }
       })
       .catch((error: Error) => {
-        const err = document.createElement("p");
-        err.textContent = error.message || "Try again";
-        form.prepend(err);
+        try {
+          announceFormError(form, error.message || "Try again");
+        } catch {
+          /* fail silent */
+        }
       });
   });
 }

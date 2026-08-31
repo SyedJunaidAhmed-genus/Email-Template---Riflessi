@@ -31,3 +31,33 @@ export function passesAaText(fg: string, bg: string): boolean {
 export function passesAaNonText(fg: string, bg: string): boolean {
   return contrastRatio(fg, bg) >= 3;
 }
+
+const HEX = /^#([0-9A-Fa-f]{6})$/;
+
+export type ThemeContrastWarning = {
+  pair: string;
+  ratio: number;
+  message: string;
+};
+
+/** SPEC 19.7: warn when merchant popup token pairs fail 4.5:1. Does not block save. */
+export function themeTextContrastWarnings(colors: Record<string, string>): ThemeContrastWarning[] {
+  const pairs: Array<[string, string, string]> = [
+    ["text", "background", "Text on background"],
+    ["accentForeground", "accent", "Accent label on accent fill"],
+  ];
+  const warnings: ThemeContrastWarning[] = [];
+  for (const [fgKey, bgKey, label] of pairs) {
+    const fg = colors[fgKey];
+    const bg = colors[bgKey];
+    if (!fg || !bg || !HEX.test(fg) || !HEX.test(bg)) continue;
+    if (passesAaText(fg, bg)) continue;
+    const ratio = Math.round(contrastRatio(fg, bg) * 100) / 100;
+    warnings.push({
+      pair: `${fgKey}/${bgKey}`,
+      ratio,
+      message: `${label} is below 4.5:1 (${ratio}:1). You can still save and publish.`,
+    });
+  }
+  return warnings;
+}

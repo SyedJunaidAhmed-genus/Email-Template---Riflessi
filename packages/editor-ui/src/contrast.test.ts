@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
-import { contrastRatio, passesAaNonText, passesAaText } from "./contrast.ts";
+import { contrastRatio, passesAaNonText, passesAaText, themeTextContrastWarnings } from "./contrast.ts";
 import { DARK, LIGHT } from "./tokens.ts";
 
 const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "tokens.css"), "utf8");
@@ -59,4 +59,32 @@ test("hairline is decorative and fails as body text on paper", () => {
 test("accent fills use accent-ink, never paper, as the label colour", () => {
   assert.ok(passesAaText(LIGHT.accentInk, LIGHT.accent));
   assert.ok(passesAaText(DARK.accentInk, DARK.accent));
+});
+
+test("merchant popup token pairs warn below 4.5:1 and stay quiet when they pass", () => {
+  assert.deepEqual(
+    themeTextContrastWarnings({
+      text: "#111111",
+      background: "#FFFFFF",
+      accent: "#111111",
+      accentForeground: "#FFFFFF",
+    }),
+    [],
+  );
+  const warnings = themeTextContrastWarnings({
+    text: "#EEEEEE",
+    background: "#FFFFFF",
+    accent: "#FFFF00",
+    accentForeground: "#FFFFFF",
+  });
+  assert.equal(warnings.length, 2);
+  assert.match(warnings[0].message, /You can still save and publish/);
+  assert.equal(warnings[0].pair, "text/background");
+});
+
+test("editor theme rail wires contrast warnings without blocking publish", () => {
+  const route = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../../../app/routes/editor.$variantId.tsx"), "utf8");
+  assert.match(route, /themeTextContrastWarnings/);
+  assert.match(route, /intent: "publish"/);
+  assert.doesNotMatch(route, /themeTextContrastWarnings\([^)]+\)\.length/);
 });

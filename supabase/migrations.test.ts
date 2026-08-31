@@ -91,3 +91,9 @@ test("018 stores answer_facts revenue and denormalised question labels", () => {
   assert.match(sql, /attributed_revenue/);
   assert.match(sql, /bump_answer_facts/);
 });
+
+test("019 snapshots variants on ab_tests for history after archive", () => {
+  const sql = readFileSync(new URL("./migrations/019_ab_test_snapshot.sql", import.meta.url), "utf8");
+  assert.match(sql, /variant_snapshot/);
+  assert.match(sql, /ab_tests/);
+});

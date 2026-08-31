@@ -14,6 +14,17 @@ import {
 } from "../lib/campaigns.server";
 import { editorUrl, mintEditorJwt } from "../lib/editor-token";
 import { getOrCreateDefaultVariant } from "../lib/variants.server";
+import {
+  addTestVariant,
+  getOngoingAbTest,
+  listCampaignVariants,
+  loadVariantSubmitFacts,
+  pickAbWinner,
+  stopAbTest,
+  testStats,
+} from "../lib/ab-tests.server";
+import { INCONCLUSIVE_COPY } from "../lib/ab-test";
+import { editorGame } from "@email-popup/games";
 import { documentCollectsPhone } from "@email-popup/schema";
 import { parseLegalSettings, smsPublishBlocked } from "../lib/compliance";
 import { DEFAULT_CAMPAIGN_CONFIG, type CampaignConfig } from "../lib/types";
@@ -30,7 +41,59 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   const campaign = await getCampaign(shop.id, String(params.id));
   if (!campaign) throw new Response("Not found", { status: 404 });
   const rewards = await listRewards(shop.id);
-  return { campaign, rewards };
+  const variant = await getOrCreateDefaultVariant({
+    shopId: shop.id,
+    campaignId: campaign.id,
+    name: campaign.name,
+  });
+  const variants = (await listCampaignVariants(shop.id, campaign.id)).filter((row) => row.status === "active");
+  const test = await getOngoingAbTest(shop.id, campaign.id);
+  let ab: {
+    startedAt: string;
+    outcome: string;
+    variantCount: number;
+    rows: Array<{
+      id: string;
+      name: string;
+      trafficWeight: number;
+      gameName: string;
+      probabilityToWin: number;
+    }>;
+  } | null = null;
+  if (test && variants.length >= 2) {
+    const facts = await loadVariantSubmitFacts(shop.id, campaign.id, test.startedAt.slice(0, 10));
+    const stats = testStats({
+      test,
+      arms: variants.map((row) => ({
+        id: row.id,
+        impressions: facts[row.id]?.impressions ?? 0,
+        submits: facts[row.id]?.submits ?? 0,
+      })),
+    });
+    if (stats.outcome === "inconclusive" && test.outcome === "ongoing") {
+      const { default: supabase } = await import("../db.server");
+      await supabase
+        .from("ab_tests")
+        .update({ outcome: "inconclusive" })
+        .eq("id", test.id)
+        .eq("shop_id", shop.id);
+    }
+    ab = {
+      startedAt: test.startedAt,
+      outcome: stats.outcome,
+      variantCount: variants.length,
+      rows: variants.map((row) => ({
+        id: row.id,
+        name: row.name,
+        trafficWeight: row.trafficWeight,
+        gameName: editorGame(row.primaryGameId || "")?.meta.name ?? "—",
+        probabilityToWin: Math.round(
+          (stats.probabilities.find((item) => item.id === row.id)?.probability ?? 0) * 100,
+        ),
+      })),
+    };
+  }
+  return { campaign, rewards, variants, ab, defaultVariantId: variant.id };
 };
 
 function configFromForm(form: FormData, current?: CampaignConfig): CampaignConfig {
@@ -123,6 +186,34 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
     throw embeddedRedirect(request, "/app/campaigns");
   }
 
+  if (intent === "addTestVariant") {
+    const campaign = await getCampaign(shop.id, campaignId);
+    if (!campaign) throw new Response("Not found", { status: 404 });
+    await getOrCreateDefaultVariant({
+      shopId: shop.id,
+      campaignId: campaign.id,
+      name: campaign.name,
+    });
+    await addTestVariant({
+      shopId: shop.id,
+      campaignId: campaign.id,
+      campaignName: campaign.name,
+    });
+    return { success: "Test variant added." };
+  }
+
+  if (intent === "pickWinner") {
+    const winnerId = String(form.get("variantId") || "");
+    if (!winnerId) return { error: "Pick a variant." };
+    await pickAbWinner({ shopId: shop.id, campaignId, variantId: winnerId });
+    return { success: "Winner picked. The other variants are archived." };
+  }
+
+  if (intent === "stopTest") {
+    await stopAbTest({ shopId: shop.id, campaignId });
+    return { success: "Test stopped." };
+  }
+
   if (intent === "publish" || intent === "pause") {
     if (intent === "publish") {
       const campaign = await getCampaign(shop.id, campaignId);
@@ -163,7 +254,7 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
 };
 
 export default function CampaignEditor() {
-  const { campaign, rewards } = useLoaderData<typeof loader>();
+  const { campaign, rewards, variants, ab } = useLoaderData<typeof loader>();
   const actionData = useActionData<typeof action>();
   const navigation = useNavigation();
   const config = campaign.config;
@@ -192,6 +283,86 @@ export default function CampaignEditor() {
             Open editor
           </s-button>
         </Form>
+
+        {ab ? (
+          <s-section
+            heading={`Testing ${ab.variantCount} variants · Started ${new Date(ab.startedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`}
+          >
+            <s-stack direction="block" gap="base">
+              <s-text>
+                {ab.outcome === "winner"
+                  ? "Winner"
+                  : ab.outcome === "inconclusive"
+                    ? "Inconclusive"
+                    : ab.outcome === "stopped"
+                      ? "Stopped"
+                      : "Ongoing"}
+              </s-text>
+              {ab.outcome === "inconclusive" ? (
+                <s-banner tone="info">{INCONCLUSIVE_COPY}</s-banner>
+              ) : null}
+              <s-table>
+                <s-table-header-row>
+                  <s-table-header>Variant</s-table-header>
+                  <s-table-header>Traffic</s-table-header>
+                  <s-table-header>Game</s-table-header>
+                  <s-table-header>Probability to win</s-table-header>
+                  <s-table-header></s-table-header>
+                </s-table-header-row>
+                <s-table-body>
+                  {ab.rows.map((row) => (
+                    <s-table-row key={row.id}>
+                      <s-table-cell>{row.name}</s-table-cell>
+                      <s-table-cell>{row.trafficWeight}%</s-table-cell>
+                      <s-table-cell>{row.gameName}</s-table-cell>
+                      <s-table-cell>{row.probabilityToWin}% probability to win</s-table-cell>
+                      <s-table-cell>
+                        <Form method="post">
+                          <input type="hidden" name="intent" value="pickWinner" />
+                          <input type="hidden" name="variantId" value={row.id} />
+                          <s-button type="submit" {...(busy ? { loading: true } : {})}>
+                            Pick as winner
+                          </s-button>
+                        </Form>
+                      </s-table-cell>
+                    </s-table-row>
+                  ))}
+                </s-table-body>
+              </s-table>
+              <s-stack direction="inline" gap="base">
+                <Form method="post">
+                  <input type="hidden" name="intent" value="addTestVariant" />
+                  <s-button type="submit" {...(busy ? { loading: true } : {})}>
+                    + Add test variant
+                  </s-button>
+                </Form>
+                <s-text color="subdued">Pick a winner to start a new test</s-text>
+                <Form method="post">
+                  <input type="hidden" name="intent" value="stopTest" />
+                  <s-button type="submit" tone="critical" variant="tertiary" {...(busy ? { loading: true } : {})}>
+                    Stop test
+                  </s-button>
+                </Form>
+              </s-stack>
+            </s-stack>
+          </s-section>
+        ) : (
+          <s-section heading="A/B test">
+            <s-stack direction="block" gap="base">
+              <s-text color="subdued">
+                {variants.length < 2
+                  ? "Add a second variant to start a test. Traffic splits evenly."
+                  : "No test is running. Add a variant to start one."}
+              </s-text>
+              <Form method="post">
+                <input type="hidden" name="intent" value="addTestVariant" />
+                <s-button type="submit" variant="primary" {...(busy ? { loading: true } : {})}>
+                  + Add test variant
+                </s-button>
+              </Form>
+            </s-stack>
+          </s-section>
+        )}
 
         <Form method="post">
           <input type="hidden" name="intent" value="save" />

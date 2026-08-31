@@ -944,6 +944,7 @@ create table if not exists ab_tests (
     check (outcome in ('ongoing','winner','inconclusive','stopped')),
   winner_variant_id uuid references variants(id) on delete set null,
   minimum_sample_per_variant integer not null default 1000,
+  variant_snapshot jsonb not null default '[]'::jsonb,
   created_at timestamptz not null default now()
 );
 create index if not exists ab_tests_campaign_idx

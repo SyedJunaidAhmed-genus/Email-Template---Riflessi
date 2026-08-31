@@ -1,13 +1,33 @@
 /** Stage 2 app (SPEC 6.2). Loaded only if the launcher found a campaign. */
 import { renderPopup } from "@email-popup/renderer";
+import { createEventBatcher, type TrackEvent } from "./events.ts";
 import type { WindowGlobals } from "./globals.ts";
-import { STATE_KEY } from "./globals.ts";
+import {
+  campaignWasSeen,
+  loadVisitor,
+  patchCampaign,
+} from "./identity.ts";
 import { campaignToDocument, type LegacyCampaign } from "./legacy-document.ts";
 
 const w = window as Window & WindowGlobals;
 const shop = w.__EMAIL_POPUP_SHOP__;
 const proxy = w.__EMAIL_POPUP_PROXY__ || "/apps/capture";
 let shopTz = w.__EMAIL_POPUP_TZ__ || "UTC";
+const visitor = loadVisitor();
+
+const batcher = createEventBatcher({
+  flush(events) {
+    postTrack(events);
+  },
+});
+
+try {
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") batcher.drain();
+  });
+} catch {
+  /* ignore */
+}
 
 try {
   if (shop) void start();
@@ -15,11 +35,52 @@ try {
   /* never break the storefront */
 }
 
+function postTrack(events: TrackEvent[]): void {
+  if (!shop || events.length === 0) return;
+  const body = JSON.stringify({ vid: visitor.vid, events });
+  const url = proxy + "/track?shop=" + encodeURIComponent(shop);
+  try {
+    if (typeof navigator !== "undefined" && typeof navigator.sendBeacon === "function") {
+      const blob = new Blob([body], { type: "application/json" });
+      if (navigator.sendBeacon(url, blob)) return;
+    }
+  } catch {
+    /* fall through */
+  }
+  fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body,
+    keepalive: true,
+  }).catch(() => {});
+}
+
+function track(
+  campaignId: string,
+  event: string,
+  extra: { variantId?: string; stepId?: string | null; payload?: Record<string, unknown> } = {},
+): void {
+  batcher.enqueue({
+    campaignId,
+    event,
+    variantId: extra.variantId,
+    stepId: extra.stepId ?? null,
+    payload: extra.payload,
+  });
+}
+
 async function start(): Promise<void> {
   try {
-    const res = await fetch(proxy + "/campaigns?shop=" + encodeURIComponent(shop!), {
-      headers: { Accept: "application/json" },
-    });
+    const res = await fetch(
+      proxy +
+        "/campaigns?shop=" +
+        encodeURIComponent(shop!) +
+        "&vid=" +
+        encodeURIComponent(visitor.vid),
+      {
+        headers: { Accept: "application/json" },
+      },
+    );
     const data = (await res.json()) as {
       enabled?: boolean;
       timezone?: string;
@@ -37,7 +98,9 @@ async function start(): Promise<void> {
 
 function arm(campaign: LegacyCampaign): void {
   const config = campaign.config || {};
-  if (wasSeen(campaign.id, Number(config.frequencyDays || 7))) return;
+  if (campaignWasSeen(loadVisitor(), campaign.id, Number(config.frequencyDays || 7), Date.now())) {
+    return;
+  }
   const trigger = config.trigger || { type: "delay", delayMs: 4000 };
   const show = () => {
     if (document.querySelector("[data-ep-overlay]")) return;
@@ -69,8 +132,9 @@ function showCampaign(campaign: LegacyCampaign): void {
   if (!doc) return;
   const rendered = renderPopup(doc, {
     onClose: () => {
-      markSeen(campaign.id);
-      track(campaign.id, "close");
+      const now = Date.now();
+      patchCampaign(campaign.id, { lastClosedAt: now }, { lastPopupAt: now });
+      track(campaign.id, "close", { payload: { method: "x" } });
     },
   });
   if (!rendered) return;
@@ -88,6 +152,7 @@ function bindCapture(root: HTMLElement, campaign: LegacyCampaign): void {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
+        vid: visitor.vid,
         campaignId: campaign.id,
         email: (form.querySelector('input[type="email"]') as HTMLInputElement | null)?.value,
         phone: (form.querySelector('input[type="tel"]') as HTMLInputElement | null)?.value,
@@ -106,7 +171,12 @@ function bindCapture(root: HTMLElement, campaign: LegacyCampaign): void {
         }),
       )
       .then((json) => {
-        markSeen(campaign.id);
+        const now = Date.now();
+        patchCampaign(
+          campaign.id,
+          { converted: true, lastClosedAt: now },
+          { lastPopupAt: now, subscribed: true },
+        );
         const ok = document.createElement("p");
         ok.textContent = (json.successMessage || "You are in.") + (json.discountCode ? " Code: " + json.discountCode : "");
         form.replaceWith(ok);
@@ -127,9 +197,8 @@ function onPopupPainted(overlay: HTMLElement, campaignId: string): void {
     try {
       track(campaignId, "impression");
       if (shouldCountUnique(campaignId)) track(campaignId, "unique");
-      const state = loadState();
-      state.campaigns[campaignId] = { lastSeenAt: Date.now() };
-      localStorage.setItem(STATE_KEY, JSON.stringify(state));
+      const now = Date.now();
+      patchCampaign(campaignId, { lastSeenAt: now }, { lastPopupAt: now });
     } catch {
       /* fail silent */
     }
@@ -162,48 +231,8 @@ function shopCalendarDay(ms: number): string {
   }
 }
 
-function loadState(): { campaigns: Record<string, { lastSeenAt?: number }> } {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(STATE_KEY) || "null") as { campaigns?: Record<string, { lastSeenAt?: number }> } | null;
-    if (parsed && typeof parsed === "object") return { campaigns: parsed.campaigns || {} };
-  } catch {
-    /* private browsing */
-  }
-  return { campaigns: {} };
-}
-
 function shouldCountUnique(campaignId: string): boolean {
-  const row = loadState().campaigns[campaignId];
+  const row = loadVisitor().campaigns[campaignId];
   if (!row?.lastSeenAt) return true;
   return shopCalendarDay(row.lastSeenAt) < shopCalendarDay(Date.now());
-}
-
-function seenKey(id: string): string {
-  return "email_popup_seen_" + id;
-}
-
-function wasSeen(id: string, days: number): boolean {
-  try {
-    const ts = Number(localStorage.getItem(seenKey(id)));
-    return Boolean(ts) && Date.now() - ts < days * 86400000;
-  } catch {
-    return false;
-  }
-}
-
-function markSeen(id: string): void {
-  try {
-    localStorage.setItem(seenKey(id), String(Date.now()));
-  } catch {
-    /* private browsing */
-  }
-}
-
-function track(campaignId: string, event: string): void {
-  fetch(proxy + "/track?shop=" + encodeURIComponent(shop!), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ campaignId, event }),
-    keepalive: true,
-  }).catch(() => {});
 }

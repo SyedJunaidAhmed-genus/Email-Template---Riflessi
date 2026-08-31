@@ -1,6 +1,7 @@
 /** Stage 1 launcher (SPEC 6.2). Must stay under 8 KB gzipped. */
 import { eligibilityAllowsLaunch } from "./eligibility.ts";
 import type { WindowGlobals } from "./globals.ts";
+import { loadVisitor } from "./identity.ts";
 
 declare const __EP_BUILD_ID__: string;
 
@@ -33,9 +34,17 @@ function boot(): void {
 
 async function run(shop: string, proxy: string, w: Window & WindowGlobals): Promise<void> {
   try {
-    const res = await fetch(proxy + "/campaigns?shop=" + encodeURIComponent(shop), {
-      headers: { Accept: "application/json" },
-    });
+    const visitor = loadVisitor();
+    const res = await fetch(
+      proxy +
+        "/campaigns?shop=" +
+        encodeURIComponent(shop) +
+        "&vid=" +
+        encodeURIComponent(visitor.vid),
+      {
+        headers: { Accept: "application/json" },
+      },
+    );
     const data = (await res.json()) as {
       enabled?: boolean;
       timezone?: string;

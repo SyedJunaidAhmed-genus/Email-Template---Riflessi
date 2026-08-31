@@ -4,38 +4,52 @@ import { getCampaign } from "../lib/campaigns.server";
 import { bumpFacts } from "../lib/analytics.server";
 import { shopDate } from "../lib/dates";
 
+type TrackItem = {
+  campaignId?: unknown;
+  event?: unknown;
+};
+
 export const action = async ({ request }: ActionFunctionArgs) => {
-  const { shop } = await authenticateStorefrontProxy(request);
-  if (!shop.billing_plan_name) {
-    return Response.json({ ok: true }, { headers: jsonHeaders });
-  }
-
-  let body: Record<string, unknown> = {};
   try {
-    body = (await request.json()) as Record<string, unknown>;
-  } catch {
-    return Response.json({ error: "Invalid JSON" }, { status: 400, headers: jsonHeaders });
-  }
+    const { shop } = await authenticateStorefrontProxy(request);
+    if (!shop.billing_plan_name) {
+      return Response.json({ ok: true }, { headers: jsonHeaders });
+    }
 
-  const campaignId = String(body.campaignId || "");
-  const event = String(body.event || "");
-  const campaign = campaignId ? await getCampaign(shop.id, campaignId) : null;
-  if (!campaign) {
+    let body: Record<string, unknown> = {};
+    try {
+      body = (await request.json()) as Record<string, unknown>;
+    } catch {
+      return Response.json({ ok: true }, { headers: jsonHeaders });
+    }
+
+    const items: TrackItem[] = Array.isArray(body.events)
+      ? (body.events as TrackItem[])
+      : [{ campaignId: body.campaignId, event: body.event }];
+
+    const reportDate = shopDate(new Date(), shop.iana_timezone) ?? new Date().toISOString().slice(0, 10);
+
+    for (const item of items) {
+      const campaignId = String(item?.campaignId || "");
+      const event = String(item?.event || "");
+      if (!campaignId || !event) continue;
+      const campaign = await getCampaign(shop.id, campaignId);
+      if (!campaign) continue;
+      await bumpFacts({
+        shopId: shop.id,
+        campaignId: campaign.id,
+        reportDate,
+        impressions: event === "impression" ? 1 : 0,
+        uniqueVisitors: event === "unique" ? 1 : 0,
+        formOpens: event === "open" ? 1 : 0,
+        closes: event === "close" ? 1 : 0,
+      });
+    }
+
+    return Response.json({ ok: true }, { headers: jsonHeaders });
+  } catch {
     return Response.json({ ok: true }, { headers: jsonHeaders });
   }
-
-  const reportDate = shopDate(new Date(), shop.iana_timezone) ?? new Date().toISOString().slice(0, 10);
-  await bumpFacts({
-    shopId: shop.id,
-    campaignId: campaign.id,
-    reportDate,
-    impressions: event === "impression" ? 1 : 0,
-    uniqueVisitors: event === "unique" ? 1 : 0,
-    formOpens: event === "open" ? 1 : 0,
-    closes: event === "close" ? 1 : 0,
-  });
-
-  return Response.json({ ok: true }, { headers: jsonHeaders });
 };
 
 export const loader = () => new Response(null, { status: 405 });

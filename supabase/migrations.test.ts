@@ -97,3 +97,10 @@ test("019 snapshots variants on ab_tests for history after archive", () => {
   assert.match(sql, /variant_snapshot/);
   assert.match(sql, /ab_tests/);
 });
+
+test("020 caches screenshot imports and daily generation quota", () => {
+  const sql = readFileSync(new URL("./migrations/020_screenshot_imports.sql", import.meta.url), "utf8");
+  assert.match(sql, /screenshot_imports/);
+  assert.match(sql, /image_hash/);
+  assert.match(sql, /screenshot_import_usage/);
+});

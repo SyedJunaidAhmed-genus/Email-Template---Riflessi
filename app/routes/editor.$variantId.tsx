@@ -37,6 +37,16 @@ import {
   STEP_TYPES,
 } from "../lib/editor-steps";
 import {
+  addImportedThemeColours,
+  colourOfferCopy,
+  extractPalette,
+  IMPORT_BANNER,
+  IMPORT_STARTING_POINT,
+  insertGeneratedStep,
+  replaceGeneratedStep,
+} from "../lib/screenshot-import";
+import { generateStepFromImage, screenshotImportQuota } from "../lib/screenshot-import.server";
+import {
   duplicateElement,
   elementLabel,
   findInDocument,
@@ -80,6 +90,7 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   const campaign = await getCampaign(session.shopId, variant.campaign_id);
   const savedAt = await latestRevisionAt(variant.id);
   const revisions = await listVariantRevisions(variant.id);
+  const quota = await screenshotImportQuota(session.shopId);
   return {
     variantId: variant.id,
     name: document.name,
@@ -89,6 +100,7 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
     userId: session.userId,
     campaignId: variant.campaign_id,
     triggers: campaign ? campaignTriggers(campaign) : [],
+    importRemaining: quota.remaining,
   };
 };
 
@@ -97,6 +109,35 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
   const session = requireEditorSession(request, variantId);
   const variant = await getVariant(session.shopId, variantId);
   if (!variant) throw new Response("Not found", { status: 404 });
+  const contentType = request.headers.get("content-type") || "";
+  if (contentType.includes("multipart/form-data")) {
+    const form = await request.formData();
+    if (String(form.get("intent")) !== "generateFromImage") {
+      return { error: "Unknown import intent." };
+    }
+    const working = await editorDocumentForVariant(variant.document, variant.id);
+    const file = form.get("file");
+    const hash = String(form.get("hash") || "");
+    let hints: { palette?: string[]; notes?: string } | undefined;
+    try {
+      const raw = String(form.get("hints") || "");
+      hints = raw ? (JSON.parse(raw) as { palette?: string[]; notes?: string }) : undefined;
+    } catch {
+      hints = undefined;
+    }
+    const result = await generateStepFromImage({
+      shopId: session.shopId,
+      bytes: file instanceof File ? new Uint8Array(await file.arrayBuffer()) : undefined,
+      mime: file instanceof File ? file.type : "image/png",
+      filename: file instanceof File ? file.name : "import.png",
+      hash: hash || undefined,
+      theme: working.theme,
+      hints,
+      force: String(form.get("force")) === "1",
+    });
+    if (!result.ok) return { error: result.error, remaining: result.remaining };
+    return { ok: true, import: result };
+  }
   const body = (await request.json()) as {
     intent?: string;
     document?: unknown;
@@ -157,6 +198,7 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
 export default function EditorShell() {
   const data = useLoaderData<typeof loader>();
   const fetcher = useFetcher<typeof action>();
+  const importFetcher = useFetcher<typeof action>();
   const [name, setName] = useState(data.name);
   const [doc, setDoc] = useState<PopupDocument>(data.document);
   const [leftTab, setLeftTab] = useState<"theme" | "layers">("layers");
@@ -181,8 +223,17 @@ export default function EditorShell() {
   const [insertOpen, setInsertOpen] = useState(false);
   const [insertQuery, setInsertQuery] = useState("");
   const [stepPickerOpen, setStepPickerOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [importRemaining, setImportRemaining] = useState(data.importRemaining);
+  const [colourOffer, setColourOffer] = useState<string[] | null>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
   const skipAutosave = useRef(true);
+  const docRef = useRef(doc);
+  docRef.current = doc;
+  const importMode = useRef<"insert" | "replace">("insert");
+  const replaceStepId = useRef<string | null>(null);
+  const paletteRef = useRef<string[]>([]);
+  const appliedImport = useRef<string | null>(null);
   const revisions =
     (fetcher.data && "revisions" in fetcher.data && fetcher.data.revisions) || data.revisions;
 
@@ -246,6 +297,27 @@ export default function EditorShell() {
     setHistoryIndex(trimmed.length - 1);
     setDoc(next);
   };
+
+  useEffect(() => {
+    if (importFetcher.state !== "idle") return;
+    const payload = importFetcher.data && "import" in importFetcher.data ? importFetcher.data.import : null;
+    if (!payload) return;
+    const key = `${payload.hash}:${payload.path}:${importMode.current}:${replaceStepId.current || ""}`;
+    if (appliedImport.current === key) return;
+    appliedImport.current = key;
+    setImportRemaining(payload.remaining);
+    const current = docRef.current;
+    const source = { hash: payload.hash, path: payload.path };
+    const next =
+      importMode.current === "replace" && replaceStepId.current
+        ? replaceGeneratedStep(current, replaceStepId.current, payload.content, source)
+        : insertGeneratedStep(current, payload.content, source);
+    pushDoc(next);
+    const added = next.steps.at(-1);
+    if (importMode.current !== "replace" && added) setStepId(added.id);
+    if (paletteRef.current.length) setColourOffer(paletteRef.current);
+    setImportOpen(false);
+  }, [importFetcher.state, importFetcher.data]);
 
   const undo = () => {
     if (historyIndex <= 0) return;
@@ -481,7 +553,30 @@ export default function EditorShell() {
               if (select) setStepId(select);
             }}
             onAdd={() => setStepPickerOpen(true)}
+            onGenerateFromImage={() => setImportOpen(true)}
           />
+          {doc.steps.find((step) => step.id === stepId)?.generatedFromImage ? (
+            <div className="ep-editor__import-banner">
+              <p>{IMPORT_BANNER}</p>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  const step = doc.steps.find((item) => item.id === stepId);
+                  if (!step?.generatedFromImage) return;
+                  importMode.current = "replace";
+                  replaceStepId.current = step.id;
+                  appliedImport.current = null;
+                  const form = new FormData();
+                  form.set("intent", "generateFromImage");
+                  form.set("hash", step.generatedFromImage.hash);
+                  form.set("force", "1");
+                  importFetcher.submit(form, { method: "post", encType: "multipart/form-data" });
+                }}
+              >
+                Regenerate
+              </Button>
+            </div>
+          ) : null}
           <main className="ep-editor__canvas" ref={canvasRef}>
           {frames !== "desktop" ? (
             <DeviceFrame
@@ -688,6 +783,55 @@ export default function EditorShell() {
           </button>
         </div>
       ) : null}
+      {importOpen ? (
+        <div className="ep-editor__modal" role="dialog" aria-label="Generate from image">
+          <h2>Generate from image</h2>
+          <p>{IMPORT_STARTING_POINT}</p>
+          <p className="ep-editor__muted">{importRemaining} generations left today</p>
+          {importFetcher.data && "error" in importFetcher.data && importFetcher.data.error ? (
+            <ErrorText>{String(importFetcher.data.error)}</ErrorText>
+          ) : null}
+          <input
+            type="file"
+            accept="image/png,image/jpeg"
+            disabled={importFetcher.state !== "idle"}
+            onChange={async (event) => {
+              const file = event.target.files?.[0];
+              if (!file) return;
+              importMode.current = "insert";
+              replaceStepId.current = null;
+              appliedImport.current = null;
+              const palette = await paletteFromFile(file);
+              paletteRef.current = palette;
+              const form = new FormData();
+              form.set("intent", "generateFromImage");
+              form.set("file", file);
+              form.set("hints", JSON.stringify({ palette }));
+              importFetcher.submit(form, { method: "post", encType: "multipart/form-data" });
+            }}
+          />
+          <button type="button" onClick={() => setImportOpen(false)}>
+            Close
+          </button>
+        </div>
+      ) : null}
+      {colourOffer ? (
+        <div className="ep-editor__modal" role="dialog" aria-label="Add colours">
+          <p>{colourOfferCopy(colourOffer.length)}</p>
+          <Button
+            variant="primary"
+            onClick={() => {
+              pushDoc(addImportedThemeColours(doc, colourOffer));
+              setColourOffer(null);
+            }}
+          >
+            Add them to your theme
+          </Button>
+          <button type="button" onClick={() => setColourOffer(null)}>
+            Not now
+          </button>
+        </div>
+      ) : null}
       <style>{EDITOR_CSS}</style>
     </div>
   );
@@ -699,12 +843,14 @@ function StepTabs({
   onSelect,
   onChange,
   onAdd,
+  onGenerateFromImage,
 }: {
   doc: PopupDocument;
   stepId: string;
   onSelect: (id: string) => void;
   onChange: (doc: PopupDocument, select?: string) => void;
   onAdd: () => void;
+  onGenerateFromImage: () => void;
 }) {
   const [menuId, setMenuId] = useState<string | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
@@ -725,6 +871,11 @@ function StepTabs({
     if (intent === "delete") onChange(deleteStep(doc, id));
     if (intent === "left") onChange(moveStepBy(doc, id, "left"));
     if (intent === "right") onChange(moveStepBy(doc, id, "right"));
+    if (intent === "generate") {
+      onGenerateFromImage();
+      setMenuId(null);
+      return;
+    }
     setMenuId(null);
   };
 
@@ -799,6 +950,7 @@ function StepTabs({
                 [
                   ["rename", "Rename"],
                   ["duplicate", "Duplicate"],
+                  ["generate", "Generate from image"],
                   ["delete", "Delete"],
                   ["left", "Move left"],
                   ["right", "Move right"],
@@ -1232,6 +1384,20 @@ function DeviceFrame(props: {
   );
 }
 
+async function paletteFromFile(file: File): Promise<string[]> {
+  const bitmap = await createImageBitmap(file);
+  const canvas = document.createElement("canvas");
+  const width = Math.min(64, bitmap.width);
+  const height = Math.min(64, bitmap.height);
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return [];
+  ctx.drawImage(bitmap, 0, 0, width, height);
+  const pixels = ctx.getImageData(0, 0, width, height).data;
+  return extractPalette(pixels);
+}
+
 function cssAttr(value: string): string {
   return value.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
 }
@@ -1375,4 +1541,5 @@ const EDITOR_CSS = `
 .ep-editor__layer input { font:inherit; width:100px; }
 .ep-editor__modal { position:fixed; left:50%; top:20%; transform:translateX(-50%); z-index:5; width:min(420px, 90vw); max-height:70vh; overflow:auto; background:var(--ep-paper); border:1px solid var(--ep-hairline); border-radius:var(--ep-radius-lg); padding:16px; display:flex; flex-direction:column; gap:8px; box-shadow: var(--ep-shadow-lg); }
 .ep-editor__modal input { font:inherit; padding:6px 8px; }
+.ep-editor__import-banner { display:flex; gap:12px; align-items:center; justify-content:space-between; padding:8px 12px; border-bottom:1px solid var(--ep-hairline); background: var(--ep-paper); }
 `;

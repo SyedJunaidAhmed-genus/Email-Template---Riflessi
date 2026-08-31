@@ -245,6 +245,8 @@ export type Step = {
   content: ElementNode;
   onSubmit?: Action[];
   skipIf?: Condition;
+  /** Present when the step was generated from an uploaded image (SPEC 17.1). */
+  generatedFromImage?: { hash: string; path: string };
 };
 
 export type DocumentSettings = {
@@ -949,6 +951,7 @@ const stepSchema: z.ZodType<Step> = z.object({
   content: elementNodeSchema,
   onSubmit: z.array(actionSchema).optional(),
   skipIf: conditionSchema.optional(),
+  generatedFromImage: z.object({ hash: z.string().min(1), path: z.string().min(1) }).optional(),
 });
 
 const documentSettingsSchema = z
@@ -1041,6 +1044,24 @@ export function nodeTreeHasSmsConsent(node: ElementNode): boolean {
 
 export function documentCollectsPhone(doc: PopupDocument): boolean {
   return doc.steps.some((step) => nodeTreeHasType(step.content, "input_phone"));
+}
+
+export const ELEMENT_TYPES = elementTypeSchema.options;
+
+export type ValidateElementNodeResult =
+  | { ok: true; node: ElementNode }
+  | { ok: false; errors: string[] };
+
+export function validateElementNode(input: unknown): ValidateElementNodeResult {
+  const parsed = elementNodeSchema.safeParse(input);
+  if (parsed.success) return { ok: true, node: parsed.data };
+  return {
+    ok: false,
+    errors: parsed.error.issues.map((issue) => {
+      const path = issue.path.length > 0 ? `${issue.path.join(".")}: ` : "";
+      return `${path}${issue.message}`;
+    }),
+  };
 }
 
 export type ValidatePopupDocumentResult =

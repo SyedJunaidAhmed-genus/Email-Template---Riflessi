@@ -952,6 +952,29 @@ create index if not exists ab_tests_campaign_idx
 
 alter table ab_tests enable row level security;
 
+-- Screenshot import cache and daily quota (SPEC 17.5).
+
+create table if not exists screenshot_imports (
+  shop_id uuid not null references shops(id) on delete cascade,
+  image_hash text not null,
+  storage_path text not null,
+  content jsonb not null,
+  tokens integer not null default 0,
+  created_at timestamptz not null default now(),
+  primary key (shop_id, image_hash)
+);
+
+create table if not exists screenshot_import_usage (
+  shop_id uuid not null references shops(id) on delete cascade,
+  used_on date not null,
+  generations integer not null default 0,
+  tokens integer not null default 0,
+  primary key (shop_id, used_on)
+);
+
+alter table screenshot_imports enable row level security;
+alter table screenshot_import_usage enable row level security;
+
 -- Orders attributed to a signup or a code (SPEC 4.6).
 
 create table if not exists attributed_orders (

@@ -5,6 +5,7 @@ import {
   DEFAULT_THEME_TOKENS,
   canRenderDocumentVersion,
   sanitizeCustomCss,
+  validateElementNode,
   validatePopupDocument,
   type PopupDocument,
 } from "./index.ts";
@@ -224,6 +225,61 @@ test("a phone step with an SMS consent_block is valid", () => {
                 style: {},
               },
             ],
+          },
+        },
+      ],
+    }),
+  );
+  assert.equal(result.ok, true);
+});
+
+test("validateElementNode accepts a flex container and rejects empty image alt", () => {
+  const ok = validateElementNode({
+    id: "root",
+    type: "container",
+    props: {},
+    style: {
+      layout: {
+        direction: "column",
+        alignMain: "start",
+        alignCross: "stretch",
+        wrap: false,
+        overflow: "visible",
+      },
+    },
+    children: [
+      {
+        id: "h",
+        type: "heading1",
+        props: { content: "Hello", expressionsEnabled: false },
+        style: {},
+      },
+    ],
+  });
+  assert.equal(ok.ok, true);
+  const bad = validateElementNode({
+    id: "img",
+    type: "image",
+    props: { assetId: "a", alt: "" },
+    style: {},
+  });
+  assert.equal(bad.ok, false);
+});
+
+test("generatedFromImage on a step still validates the document", () => {
+  const result = validatePopupDocument(
+    validDocument({
+      steps: [
+        {
+          id: "s_custom",
+          type: "custom",
+          name: "From image",
+          generatedFromImage: { hash: "abc", path: "shop/imports/abc.png" },
+          content: {
+            id: "root",
+            type: "container",
+            props: {},
+            style: {},
           },
         },
       ],

@@ -119,5 +119,7 @@ function normalizeShop(row: Record<string, unknown>): ShopRecord {
     billing_plan_name: (row.billing_plan_name as string) ?? null,
     subscription_id: (row.subscription_id as string) ?? null,
     settings: { ...DEFAULT_SETTINGS, ...((row.settings as ShopSettings) || {}) },
+    popups_disabled: Boolean(row.popups_disabled),
+    popups_paused_by_merchant: Boolean(row.popups_paused_by_merchant),
   };
 }

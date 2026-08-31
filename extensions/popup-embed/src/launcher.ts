@@ -1,4 +1,5 @@
 /** Stage 1 launcher (SPEC 6.2). Must stay under 8 KB gzipped. */
+import { eligibilityAllowsLaunch } from "./eligibility.ts";
 import type { WindowGlobals } from "./globals.ts";
 
 declare const __EP_BUILD_ID__: string;
@@ -41,9 +42,8 @@ async function run(shop: string, proxy: string, w: Window & WindowGlobals): Prom
       appVersion?: string;
       campaigns?: unknown[];
     };
-    if (data?.timezone) w.__EMAIL_POPUP_TZ__ = data.timezone;
-    if (data?.enabled === false) return;
-    if (!data?.campaigns?.length) return;
+    if (!eligibilityAllowsLaunch(data)) return;
+    if (data.timezone) w.__EMAIL_POPUP_TZ__ = data.timezone;
     const base = w.__EMAIL_POPUP_APP_SRC__;
     if (!base) return;
     const version = data.appVersion || w.__EMAIL_POPUP_BUILD__ || __EP_BUILD_ID__;

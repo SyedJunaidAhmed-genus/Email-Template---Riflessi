@@ -1,0 +1,112 @@
+import supabase from "../db.server";
+import { listPublishedCampaigns } from "./campaigns.server";
+import {
+  bustCampaignsCache,
+  campaignsPayloadCache,
+  resolveDelivery,
+  shopMerchantPausePatch,
+  shopOpsDisablePatch,
+  type DeliveryDecision,
+} from "./delivery";
+import type { CampaignRecord, ShopRecord } from "./types";
+
+export type CampaignsEligibility = {
+  enabled: boolean;
+  timezone: string;
+  campaigns: Array<{
+    id: string;
+    name: string;
+    config: CampaignRecord["config"];
+  }>;
+};
+
+async function readKillSwitch(): Promise<{ globalDisabled: boolean }> {
+  const { data, error } = await supabase
+    .from("kill_switch")
+    .select("global_disabled")
+    .eq("id", true)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return { globalDisabled: Boolean(data?.global_disabled) };
+}
+
+function mapCampaigns(rows: CampaignRecord[]) {
+  return rows.slice(0, 3).map((campaign) => ({
+    id: campaign.id,
+    name: campaign.name,
+    config: campaign.config,
+  }));
+}
+
+export async function getCampaignsEligibility(shop: ShopRecord): Promise<CampaignsEligibility> {
+  const cached = campaignsPayloadCache.get(shop.id) as CampaignsEligibility | undefined;
+  if (cached) return cached;
+
+  const { globalDisabled } = await readKillSwitch();
+  const gate: DeliveryDecision = resolveDelivery({
+    globalDisabled,
+    shopDisabled: Boolean(shop.popups_disabled),
+    merchantPaused: Boolean(shop.popups_paused_by_merchant),
+  });
+
+  let campaigns: CampaignsEligibility["campaigns"] = [];
+  if (gate.enabled && shop.billing_plan_name) {
+    campaigns = mapCampaigns(await listPublishedCampaigns(shop.id));
+  }
+
+  const payload: CampaignsEligibility = {
+    enabled: gate.enabled,
+    timezone: shop.iana_timezone,
+    campaigns,
+  };
+  campaignsPayloadCache.set(shop.id, payload);
+  return payload;
+}
+
+export async function setGlobalKillSwitch(input: {
+  disabled: boolean;
+  reason: string | null;
+  updatedBy: string;
+}): Promise<void> {
+  const { error } = await supabase
+    .from("kill_switch")
+    .update({
+      global_disabled: input.disabled,
+      reason: input.reason,
+      updated_by: input.updatedBy,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", true);
+  if (error) throw new Error(error.message);
+  bustCampaignsCache();
+}
+
+export async function setShopPopupsDisabled(input: {
+  shopId: string;
+  disabled: boolean;
+  reason: string | null;
+}): Promise<void> {
+  const patch = shopOpsDisablePatch({
+    disabled: input.disabled,
+    reason: input.reason,
+    at: new Date().toISOString(),
+  });
+  const { error } = await supabase.from("shops").update(patch).eq("id", input.shopId);
+  if (error) throw new Error(error.message);
+  bustCampaignsCache(input.shopId);
+}
+
+export async function setShopMerchantPause(input: {
+  shopId: string;
+  paused: boolean;
+  by: string | null;
+}): Promise<void> {
+  const patch = shopMerchantPausePatch({
+    paused: input.paused,
+    by: input.by,
+    at: new Date().toISOString(),
+  });
+  const { error } = await supabase.from("shops").update(patch).eq("id", input.shopId);
+  if (error) throw new Error(error.message);
+  bustCampaignsCache(input.shopId);
+}

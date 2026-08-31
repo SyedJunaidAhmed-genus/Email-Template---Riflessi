@@ -16,14 +16,23 @@ try {
 }
 
 async function start(): Promise<void> {
-  const res = await fetch(proxy + "/campaigns?shop=" + encodeURIComponent(shop!), {
-    headers: { Accept: "application/json" },
-  });
-  const data = (await res.json()) as { timezone?: string; campaigns?: LegacyCampaign[] };
-  if (data.timezone) shopTz = data.timezone;
-  const campaign = data.campaigns?.[0];
-  if (!campaign) return;
-  arm(campaign);
+  try {
+    const res = await fetch(proxy + "/campaigns?shop=" + encodeURIComponent(shop!), {
+      headers: { Accept: "application/json" },
+    });
+    const data = (await res.json()) as {
+      enabled?: boolean;
+      timezone?: string;
+      campaigns?: LegacyCampaign[];
+    };
+    if (data.enabled !== true) return;
+    if (data.timezone) shopTz = data.timezone;
+    const campaign = data.campaigns?.[0];
+    if (!campaign) return;
+    arm(campaign);
+  } catch {
+    /* fail closed */
+  }
 }
 
 function arm(campaign: LegacyCampaign): void {

@@ -21,6 +21,8 @@ export type ShopRecord = {
   billing_plan_name: string | null;
   subscription_id: string | null;
   settings: ShopSettings;
+  popups_disabled: boolean;
+  popups_paused_by_merchant: boolean;
 };
 
 export type SyncJobType = "bootstrap" | "klaviyo_flush" | "sync_shop";

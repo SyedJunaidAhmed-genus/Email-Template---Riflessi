@@ -12,4 +12,7 @@ const src = readFileSync("extensions/popup-embed/src/launcher.ts", "utf8");
 assert.match(src, /prefers-reduced-data/);
 assert.match(src, /designMode/);
 assert.match(src, /inject|appendChild|app\.js|APP_SRC/);
+assert.match(src, /eligibilityAllowsLaunch/);
+const appSrc = readFileSync("extensions/popup-embed/src/app.ts", "utf8");
+assert.match(appSrc, /enabled !== true/);
 console.log("pass: embed split + gzip budgets");

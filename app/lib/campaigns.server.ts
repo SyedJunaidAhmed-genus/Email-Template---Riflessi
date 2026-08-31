@@ -1,4 +1,5 @@
 import supabase from "../db.server";
+import { bustCampaignsCache } from "./delivery";
 import {
   DEFAULT_CAMPAIGN_CONFIG,
   type CampaignConfig,
@@ -116,6 +117,7 @@ export async function createCampaign(input: {
     .select("*")
     .single();
   if (error || !data) throw new Error(error?.message || "Failed to create campaign");
+  bustCampaignsCache(input.shopId);
   return toCampaign(data as Record<string, unknown>);
 }
 
@@ -145,6 +147,7 @@ export async function updateCampaign(
     .select("*")
     .single();
   if (error || !data) throw new Error(error?.message || "Failed to update campaign");
+  bustCampaignsCache(shopId);
   return toCampaign(data as Record<string, unknown>);
 }
 
@@ -155,4 +158,5 @@ export async function deleteCampaign(shopId: string, campaignId: string) {
     .eq("shop_id", shopId)
     .eq("id", campaignId);
   if (error) throw new Error(error.message);
+  bustCampaignsCache(shopId);
 }

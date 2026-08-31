@@ -36,7 +36,7 @@ export function exportLinkEmail(input: { to: string; filename: string; url: stri
   };
 }
 
-export function csvAttachmentHeaders(filename: string): HeadersInit {
+export function csvAttachmentHeaders(filename: string): Record<string, string> {
   return {
     "Content-Type": "text/csv; charset=utf-8",
     "Content-Disposition": `attachment; filename="${filename}"`,

@@ -18,6 +18,7 @@ import {
 import { bumpGameFacts, bumpSliceFacts, bumpStepFacts, bumpStepSliceFacts, bumpAnswerFacts, loadVariantAnswerQuestions } from "../lib/analytics.server";
 import { answerPairs, parseAnswerQuestions, stepIdForQuestion } from "../lib/answers";
 import { shopDate } from "../lib/dates";
+import { parseShopifyTagSettings } from "../lib/shopify-tags";
 import {
   captureReward,
   contentLengthTooLarge,

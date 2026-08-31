@@ -1,6 +1,6 @@
 {% comment %}
   Email Popup — theme app embed
-  Loads published popup campaigns via the app proxy and collects email/SMS.
+  Stage 1 launcher only. app.js is injected if a campaign is eligible (SPEC 6.2).
 {% endcomment %}
 <div
   id="email-popup-root"
@@ -11,8 +11,11 @@
 <script>
   window.__EMAIL_POPUP_SHOP__ = {{ shop.permanent_domain | json }};
   window.__EMAIL_POPUP_PROXY__ = "/apps/capture";
+  window.__EMAIL_POPUP_TZ__ = {{ shop.iana_timezone | json }};
+  window.__EMAIL_POPUP_APP_SRC__ = {{ 'app.js' | asset_url | json }};
+  window.__EMAIL_POPUP_BUILD__ = "dev";
 </script>
-<script src="{{ 'popup.js' | asset_url }}" defer></script>
+<script src="{{ 'launcher.js' | asset_url }}" async></script>
 
 {% schema %}
 {

@@ -1,5 +1,14 @@
 import type { Len, BoxLen, StyleBlock, ThemeTokens } from "@email-popup/schema";
-import { sanitizeCustomCss } from "@email-popup/schema";
+
+function sanitizeCustomCss(block: string): { ok: true } | { ok: false; error: string } {
+  const text = block.trim();
+  if (!text) return { ok: true };
+  if (/[{}]/.test(text) || /@import/i.test(text) || /expression\s*\(/i.test(text)) {
+    return { ok: false, error: "Custom CSS contains a forbidden construct." };
+  }
+  if (/url\s*\(/i.test(text)) return { ok: false, error: "Custom CSS url() must point at the asset domain." };
+  return { ok: true };
+}
 
 const ALIGN_MAIN: Record<string, string> = {
   start: "flex-start",

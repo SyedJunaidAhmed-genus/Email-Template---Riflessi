@@ -2,7 +2,8 @@
   "name": "email-popup",
   "private": true,
   "scripts": {
-    "build": "react-router build",
+    "build:embed": "node extensions/popup-embed/scripts/build.mjs",
+    "build": "npm run build:embed && react-router build",
     "dev": "shopify app dev",
     "config:link": "shopify app config link",
     "generate": "shopify app generate",

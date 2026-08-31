@@ -2,15 +2,13 @@
  * Popup document → DOM (SPEC 2.3 / 0.7).
  * No framework. The storefront bundle and editor canvas must import this.
  */
-import {
-  canRenderDocumentVersion,
-  POPUP_DOCUMENT_VERSION,
-  type Action,
-  type ElementNode,
-  type PopupDocument,
-  type Step,
-} from "@email-popup/schema";
+import type { Action, ElementNode, PopupDocument, Step } from "@email-popup/schema";
 import { isolationCss, styleBlockToCss, textStyleCss, themeCustomProperties, tokenVar } from "./css.ts";
+
+export const POPUP_DOCUMENT_VERSION = 2;
+export function canRenderDocumentVersion(version: number, rendererVersion = POPUP_DOCUMENT_VERSION): boolean {
+  return version <= rendererVersion;
+}
 
 export type Viewport = "mobile" | "desktop";
 
@@ -281,6 +279,8 @@ function applyTypeProps(
     const input = el as HTMLInputElement;
     input.placeholder = String(props.placeholder ?? "");
     input.required = Boolean(props.required);
+    input.name =
+      node.type === "input_email" ? "email" : node.type === "input_phone" ? "phone" : "name";
     input.type =
       node.type === "input_email" ? "email" : node.type === "input_phone" ? "tel" : "text";
     applyInputStyle(input, doc);
@@ -424,5 +424,3 @@ function trapTargets(root: HTMLElement): HTMLElement[] {
 function cssEscapeId(id: string): string {
   return id.replace(/[^a-zA-Z0-9_-]/g, "-");
 }
-
-export { canRenderDocumentVersion, POPUP_DOCUMENT_VERSION };

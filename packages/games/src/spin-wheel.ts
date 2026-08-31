@@ -1,4 +1,5 @@
 import type { ConfigField } from "@email-popup/schema";
+import { mountSpinWheel } from "./spin-wheel-mount.ts";
 import type { GameModule } from "./types.ts";
 
 export type WheelSlice = {
@@ -110,14 +111,7 @@ export const spinWheel: GameModule<SpinWheelConfig> = {
     }
     return errors.length ? { ok: false, errors } : { ok: true };
   },
-  mount(ctx) {
-    ctx.root.replaceChildren();
-    return {
-      destroy() {
-        ctx.root.replaceChildren();
-      },
-    };
-  },
+  mount: mountSpinWheel,
 };
 
 export default spinWheel;

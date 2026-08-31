@@ -64,7 +64,8 @@ export type SyncJobType =
   | "sync_shop"
   | "reward_pool"
   | "shopify_tag"
-  | "code_cleanup";
+  | "code_cleanup"
+  | "delay_optimize";
 
 export type CampaignStatus = "draft" | "published" | "paused";
 

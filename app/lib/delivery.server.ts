@@ -46,6 +46,7 @@ export type CampaignsEligibility = {
   }>;
   consent?: { smsText: string; emailText: string };
   signupHook?: string;
+  autoDelaySeconds?: number | null;
 };
 
 async function readKillSwitch(): Promise<{
@@ -130,6 +131,7 @@ export async function getCampaignsEligibility(
       emailText: composeEmailConsentText(legal),
     },
     signupHook: extra.signupHook || undefined,
+    autoDelaySeconds: extra.autoDelaySeconds,
   };
   if (extras.country) payload.country = extras.country;
   campaignsPayloadCache.set(shop.id, { ...payload, country: undefined });

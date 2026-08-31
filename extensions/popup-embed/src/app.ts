@@ -22,6 +22,7 @@ import {
   campaignTriggers,
   currentDevice,
 } from "./triggers.ts";
+import { applyAutoDelay, resolveShownDelay } from "./auto-delay.ts";
 import {
   hourInZone,
   targetingAllowsShow,
@@ -40,6 +41,7 @@ let useShadowDom = false;
 let signupHook = "";
 let smsConsentText = "";
 let emailConsentText = "";
+let shopAutoDelay: number | null = null;
 const visitor = loadVisitor();
 
 const batcher = createEventBatcher({
@@ -102,6 +104,7 @@ async function start(): Promise<void> {
       country?: string;
       useShadowDom?: boolean;
       signupHook?: string;
+      autoDelaySeconds?: number | null;
       consent?: { smsText?: string; emailText?: string };
       campaigns?: Array<LegacyCampaign & { holdoutPercent?: number }>;
     };
@@ -111,6 +114,7 @@ async function start(): Promise<void> {
     signupHook = String(data.signupHook || "");
     smsConsentText = String(data.consent?.smsText || "");
     emailConsentText = String(data.consent?.emailText || "");
+    shopAutoDelay = typeof data.autoDelaySeconds === "number" ? data.autoDelaySeconds : null;
     const campaign = data.campaigns?.[0];
     if (!campaign) return;
     const page = readPageContext(w);
@@ -189,7 +193,7 @@ function arm(campaign: LegacyCampaign, variantId: string): void {
   const show = frequency.preloadImages ? () => preloadThenShow(campaign, fire) : fire;
   try {
     const pageCount = bumpPageCount(window.sessionStorage);
-    armTriggers(campaignTriggers(campaign), show, {
+    armTriggers(applyAutoDelay(campaignTriggers(campaign), resolveShownDelay(visitor.vid, shopAutoDelay)), show, {
       device: currentDevice(window.innerWidth),
       document,
       window,

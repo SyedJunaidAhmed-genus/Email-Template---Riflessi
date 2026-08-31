@@ -114,6 +114,14 @@ async function runJob(job: JobRow) {
         settingsRaw: shop?.settings,
         runAfter: new Date(Date.now() + CODE_CLEANUP_INTERVAL_MS),
       });
+    } else if (job.type === "delay_optimize") {
+      const { refreshAutoDelay, ensureDelayOptimizeJob } = await import("./auto-delay.server");
+      await refreshAutoDelay(job.shop_id);
+      await ensureDelayOptimizeJob({
+        shopId: job.shop_id,
+        shopDomain: job.shop_domain,
+        runAfter: new Date(Date.now() + 24 * 60 * 60 * 1000),
+      });
     }
 
     await supabase

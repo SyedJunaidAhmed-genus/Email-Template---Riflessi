@@ -28,6 +28,23 @@ export async function bumpFacts(input: {
   if (error) console.error("bump_campaign_facts", error);
 }
 
+export async function bumpDelayFacts(input: {
+  shopId: string;
+  delaySeconds: number;
+  reportDate: string;
+  impressions?: number;
+  submits?: number;
+}) {
+  const { error } = await supabase.rpc("bump_delay_facts", {
+    p_shop_id: input.shopId,
+    p_delay_seconds: input.delaySeconds,
+    p_date: input.reportDate,
+    p_impressions: input.impressions ?? 0,
+    p_submits: input.submits ?? 0,
+  });
+  if (error) console.error("bump_delay_facts", error);
+}
+
 export async function bumpVariantFacts(input: {
   shopId: string;
   campaignId: string;

@@ -136,6 +136,18 @@ export const action = async ({ request }: ActionFunctionArgs) => {
         emailText,
       }),
     });
+    if (vid) {
+      const { resolveShownDelay } = await import("../lib/auto-delay");
+      const { parseShopExtraSettings } = await import("../lib/shop-settings");
+      const { bumpDelayFacts } = await import("../lib/analytics.server");
+      const reportDate = shopDate(new Date(), shop.iana_timezone) ?? new Date().toISOString().slice(0, 10);
+      await bumpDelayFacts({
+        shopId: shop.id,
+        delaySeconds: resolveShownDelay(vid, parseShopExtraSettings(shop.settings).autoDelaySeconds),
+        reportDate,
+        submits: 1,
+      });
+    }
 
     if (variantRow) {
       const reportDate = shopDate(new Date(), shop.iana_timezone) ?? new Date().toISOString().slice(0, 10);

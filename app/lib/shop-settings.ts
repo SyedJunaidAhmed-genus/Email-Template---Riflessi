@@ -13,6 +13,7 @@ export type ShopExtraSettings = {
   deleteExpiredCodes: boolean;
   customEventNames: string;
   signupHook: string;
+  autoDelaySeconds: number | null;
 };
 
 export const DEFAULT_SHOP_EXTRA_SETTINGS: ShopExtraSettings = {
@@ -21,6 +22,7 @@ export const DEFAULT_SHOP_EXTRA_SETTINGS: ShopExtraSettings = {
   deleteExpiredCodes: true,
   customEventNames: "",
   signupHook: "",
+  autoDelaySeconds: null,
 };
 
 export function parseShopExtraSettings(raw: unknown): ShopExtraSettings {
@@ -38,6 +40,10 @@ export function parseShopExtraSettings(raw: unknown): ShopExtraSettings {
     deleteExpiredCodes: deleteExpired,
     customEventNames: String(value.custom_event_names ?? value.customEventNames ?? "").trim(),
     signupHook: String(value.signup_hook ?? value.signupHook ?? ""),
+    autoDelaySeconds: (() => {
+      const raw = Number(value.auto_delay_seconds ?? value.autoDelaySeconds);
+      return Number.isFinite(raw) && raw > 0 ? raw : null;
+    })(),
   };
 }
 
@@ -48,6 +54,7 @@ export function shopExtraSettingsPatch(settings: ShopExtraSettings): Record<stri
     delete_expired_codes: settings.deleteExpiredCodes,
     custom_event_names: settings.customEventNames,
     signup_hook: settings.signupHook,
+    auto_delay_seconds: settings.autoDelaySeconds,
   };
 }
 

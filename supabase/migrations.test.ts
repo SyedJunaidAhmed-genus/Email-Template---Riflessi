@@ -117,3 +117,10 @@ test("022 marks cleaned issued_codes instead of deleting them", () => {
   assert.match(sql, /cleaned_at/);
   assert.match(sql, /issued_codes/);
 });
+
+test("023 stores delay-bucket facts for auto delay", () => {
+  const sql = readFileSync(new URL("./migrations/023_daily_delay_facts.sql", import.meta.url), "utf8");
+  assert.match(sql, /daily_delay_facts/);
+  assert.match(sql, /bump_delay_facts/);
+  assert.match(sql, /delay_seconds/);
+});

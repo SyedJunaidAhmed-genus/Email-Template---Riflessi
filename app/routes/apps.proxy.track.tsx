@@ -113,6 +113,17 @@ export const action = async ({ request }: ActionFunctionArgs) => {
         formOpens: event === "open" ? 1 : 0,
         closes: event === "close" ? 1 : 0,
       });
+      if (event === "impression" && vid) {
+        const { resolveShownDelay } = await import("../lib/auto-delay");
+        const { parseShopExtraSettings } = await import("../lib/shop-settings");
+        const { bumpDelayFacts } = await import("../lib/analytics.server");
+        await bumpDelayFacts({
+          shopId: shop.id,
+          delaySeconds: resolveShownDelay(vid, parseShopExtraSettings(shop.settings).autoDelaySeconds),
+          reportDate,
+          impressions: 1,
+        });
+      }
       const variantId = typeof item.variantId === "string" ? item.variantId : "";
       const variantDelta = trackEventToVariantFacts(event);
       if (variantDelta && isUuid(variantId)) {

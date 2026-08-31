@@ -1,5 +1,4 @@
 import supabase from "../db.server";
-import { addDays, shopDate } from "./dates";
 import type { HoldoutDay, HoldoutTotals } from "./dashboard";
 
 export async function bumpFacts(input: {
@@ -66,6 +65,21 @@ export async function bumpVariantFacts(input: {
   if (error) console.error("bump_variant_facts", error);
 }
 
+export async function bumpAttributedFacts(input: {
+  shopId: string;
+  campaignId: string;
+  reportDate: string;
+  revenue: number;
+}): Promise<void> {
+  const { error } = await supabase.rpc("bump_attributed_facts", {
+    p_shop_id: input.shopId,
+    p_campaign_id: input.campaignId,
+    p_date: input.reportDate,
+    p_revenue: input.revenue,
+  });
+  if (error) console.error("bump_attributed_facts", error);
+}
+
 export async function bumpHoldoutFacts(input: {
   shopId: string;
   campaignId: string;
@@ -97,6 +111,7 @@ export type ShopFacts = {
   submits: number;
   emails_captured: number;
   sms_captured: number;
+  attributed_revenue: number;
 };
 
 const EMPTY_FACTS: ShopFacts = {
@@ -105,6 +120,7 @@ const EMPTY_FACTS: ShopFacts = {
   submits: 0,
   emails_captured: 0,
   sms_captured: 0,
+  attributed_revenue: 0,
 };
 
 export async function loadShopFacts(
@@ -114,7 +130,7 @@ export async function loadShopFacts(
 ): Promise<{ current: ShopFacts; trend: Array<ShopFacts & { date: string }> }> {
   const { data, error } = await supabase
     .from("daily_shop_facts")
-    .select("report_date, impressions, unique_visitors, submits, emails_captured, sms_captured")
+    .select("report_date, impressions, unique_visitors, submits, emails_captured, sms_captured, attributed_revenue")
     .eq("shop_id", shopId)
     .gte("report_date", start)
     .lte("report_date", end)
@@ -128,6 +144,7 @@ export async function loadShopFacts(
     submits: Number(row.submits || 0),
     emails_captured: Number(row.emails_captured || 0),
     sms_captured: Number(row.sms_captured || 0),
+    attributed_revenue: Number(row.attributed_revenue || 0),
   }));
 
   const current = trend.reduce<ShopFacts>(
@@ -137,6 +154,7 @@ export async function loadShopFacts(
       submits: acc.submits + day.submits,
       emails_captured: acc.emails_captured + day.emails_captured,
       sms_captured: acc.sms_captured + day.sms_captured,
+      attributed_revenue: acc.attributed_revenue + day.attributed_revenue,
     }),
     { ...EMPTY_FACTS },
   );
@@ -156,12 +174,13 @@ export async function loadCampaignFacts(
       submits: number;
       emails_captured: number;
       sms_captured: number;
+      attributed_revenue: number;
     }
   >
 > {
   const { data, error } = await supabase
     .from("daily_campaign_facts")
-    .select("campaign_id, impressions, submits, emails_captured, sms_captured")
+    .select("campaign_id, impressions, submits, emails_captured, sms_captured, attributed_revenue")
     .eq("shop_id", shopId)
     .gte("report_date", start)
     .lte("report_date", end);
@@ -169,7 +188,7 @@ export async function loadCampaignFacts(
 
   const totals: Record<
     string,
-    { impressions: number; submits: number; emails_captured: number; sms_captured: number }
+    { impressions: number; submits: number; emails_captured: number; sms_captured: number; attributed_revenue: number }
   > = {};
   for (const row of data ?? []) {
     const id = String(row.campaign_id);
@@ -178,11 +197,13 @@ export async function loadCampaignFacts(
       submits: 0,
       emails_captured: 0,
       sms_captured: 0,
+      attributed_revenue: 0,
     };
     current.impressions += Number(row.impressions || 0);
     current.submits += Number(row.submits || 0);
     current.emails_captured += Number(row.emails_captured || 0);
     current.sms_captured += Number(row.sms_captured || 0);
+    current.attributed_revenue += Number(row.attributed_revenue || 0);
     totals[id] = current;
   }
   return totals;
@@ -269,38 +290,5 @@ export async function loadCampaignCodesIssued(
     totals[id] = (totals[id] ?? 0) + Number(row.codes_issued || 0);
   }
   return totals;
-}
-
-export async function loadAttributedRevenue(
-  shopId: string,
-  start: string,
-  end: string,
-  timeZone: string,
-): Promise<{ total: number; byCampaign: Record<string, number>; trend: Array<{ date: string; amount: number }> }> {
-  const { data, error } = await supabase
-    .from("attributed_orders")
-    .select("campaign_id, order_total, ordered_at, attribution_type")
-    .eq("shop_id", shopId)
-    .in("attribution_type", ["code", "signup_window"])
-    .gte("ordered_at", `${addDays(start, -1)}T00:00:00Z`)
-    .lt("ordered_at", `${addDays(end, 2)}T00:00:00Z`);
-  if (error) throw new Error(error.message);
-
-  let total = 0;
-  const byCampaign: Record<string, number> = {};
-  const byDate = new Map<string, number>();
-  for (const row of data ?? []) {
-    const date = shopDate(row.ordered_at as string, timeZone);
-    if (!date || date < start || date > end) continue;
-    const amount = Number(row.order_total || 0);
-    total += amount;
-    const campaignId = row.campaign_id ? String(row.campaign_id) : "";
-    if (campaignId) byCampaign[campaignId] = (byCampaign[campaignId] ?? 0) + amount;
-    byDate.set(date, (byDate.get(date) ?? 0) + amount);
-  }
-  const trend = [...byDate.entries()]
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([date, amount]) => ({ date, amount }));
-  return { total, byCampaign, trend };
 }
 

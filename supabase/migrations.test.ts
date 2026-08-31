@@ -51,3 +51,11 @@ test("013 stores primary_game_id on variants for game reports", () => {
   assert.match(sql, /primary_game_id/);
   assert.match(sql, /variants/);
 });
+
+test("014 rolls attributed revenue into daily facts so dashboards never scan orders", () => {
+  const sql = readFileSync(new URL("./migrations/014_attributed_revenue_facts.sql", import.meta.url), "utf8");
+  assert.match(sql, /attributed_revenue/);
+  assert.match(sql, /bump_attributed_facts/);
+  assert.match(sql, /daily_shop_facts/);
+  assert.match(sql, /daily_campaign_facts/);
+});

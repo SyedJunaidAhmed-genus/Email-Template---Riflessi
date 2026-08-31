@@ -4,7 +4,6 @@ import { boundary } from "@shopify/shopify-app-react-router/server";
 import { requireShop } from "../lib/require-shop.server";
 import { resolveRange } from "../lib/dates";
 import {
-  loadAttributedRevenue,
   loadCampaignCodesIssued,
   loadCampaignFacts,
   loadHoldoutFacts,
@@ -30,7 +29,6 @@ import {
   buildCampaignRows,
   campaignRowsToCsv,
   dailyIncrementalSeries,
-  fillAmountTrend,
   fillHoldoutTrend,
   fillShopTrend,
   incrementalFromHoldout,
@@ -68,8 +66,6 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     campaignFacts,
     previousCampaignFacts,
     codes,
-    attributed,
-    previousAttributed,
   ] = await Promise.all([
     loadShopFacts(shop.id, range.start, range.end),
     loadShopFacts(shop.id, range.compareStart, range.compareEnd),
@@ -80,11 +76,15 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     loadCampaignFacts(shop.id, range.start, range.end),
     loadCampaignFacts(shop.id, range.compareStart, range.compareEnd),
     loadCampaignCodesIssued(shop.id, range.start, range.end),
-    loadAttributedRevenue(shop.id, range.start, range.end, shop.iana_timezone),
-    loadAttributedRevenue(shop.id, range.compareStart, range.compareEnd, shop.iana_timezone),
   ]);
 
-  const emptyFacts = { impressions: 0, submits: 0, emails_captured: 0, sms_captured: 0 };
+  const emptyFacts = {
+    impressions: 0,
+    submits: 0,
+    emails_captured: 0,
+    sms_captured: 0,
+    attributed_revenue: 0,
+  };
   const campaignRows = sortCampaignRows(
     buildCampaignRows(
       campaigns.map((campaign) => ({
@@ -94,7 +94,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
         current: campaignFacts[campaign.id] ?? emptyFacts,
         previous: previousCampaignFacts[campaign.id] ?? emptyFacts,
         codesIssued: codes[campaign.id] ?? 0,
-        attributedRevenue: attributed.byCampaign[campaign.id] ?? 0,
+        attributedRevenue: campaignFacts[campaign.id]?.attributed_revenue ?? 0,
       })),
     ),
     sort.key,
@@ -133,9 +133,9 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
         conversionRate(previousFacts.current.submits, previousFacts.current.impressions),
       ),
       submitSpark: sparklineRates(days),
-      attributed: attributed.total,
-      attributedDelta: periodDelta(attributed.total, previousAttributed.total),
-      attributedSpark: fillAmountTrend(attributed.trend, range.start, range.end),
+      attributed: facts.current.attributed_revenue,
+      attributedDelta: periodDelta(facts.current.attributed_revenue, previousFacts.current.attributed_revenue),
+      attributedSpark: days.map((d) => d.attributed_revenue),
       incrementalDelta: periodDelta(
         incremental.incrementalRevenue,
         previousIncremental.incrementalRevenue,

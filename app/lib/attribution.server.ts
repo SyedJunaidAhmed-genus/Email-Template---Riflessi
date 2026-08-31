@@ -1,5 +1,5 @@
 import supabase from "../db.server";
-import { bumpHoldoutFacts } from "./analytics.server";
+import { bumpHoldoutFacts, bumpAttributedFacts } from "./analytics.server";
 import {
   chooseAttribution,
   parseOrderDiscountCodes,
@@ -169,6 +169,14 @@ export async function attributeShopifyOrder(input: {
       exposedOrders: chosen.type === "holdout_control" ? 0 : 1,
       exposedRevenue: chosen.type === "holdout_control" ? 0 : money.total,
     });
+    if (chosen.type !== "holdout_control") {
+      await bumpAttributedFacts({
+        shopId: input.shopId,
+        campaignId: chosen.campaignId,
+        reportDate,
+        revenue: money.total,
+      });
+    }
   }
 
   const { data: shopRow } = await supabase

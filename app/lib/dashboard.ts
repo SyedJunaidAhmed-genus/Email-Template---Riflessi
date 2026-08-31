@@ -10,6 +10,7 @@ export type ShopFactDay = {
   submits: number;
   emails_captured: number;
   sms_captured: number;
+  attributed_revenue: number;
 };
 
 export type HoldoutDay = {
@@ -29,6 +30,7 @@ export type CampaignFacts = {
   submits: number;
   emails_captured: number;
   sms_captured: number;
+  attributed_revenue: number;
 };
 
 export type CampaignTableInput = {
@@ -107,6 +109,7 @@ export function fillShopTrend(
         submits: 0,
         emails_captured: 0,
         sms_captured: 0,
+        attributed_revenue: 0,
       }
     );
   });
@@ -195,15 +198,17 @@ export function dailyIncrementalSeries(days: HoldoutDay[]): number[] {
   return days.map((day) => incrementalFromHoldout(day).incrementalRevenue);
 }
 
-export function campaignTrend(currentEmails: number, previousEmails: number): "up" | "down" | "flat" {
-  if (currentEmails > previousEmails) return "up";
-  if (currentEmails < previousEmails) return "down";
+/** Submit rate vs the compare period — the conversion column already on this table. */
+export function campaignTrend(currentRate: number, previousRate: number): "up" | "down" | "flat" {
+  if (currentRate > previousRate) return "up";
+  if (currentRate < previousRate) return "down";
   return "flat";
 }
 
 export function buildCampaignRows(input: CampaignTableInput[]): CampaignTableRow[] {
   return input.map((row) => {
     const submitRate = conversionRate(row.current.submits, row.current.impressions);
+    const previousRate = conversionRate(row.previous.submits, row.previous.impressions);
     const emails = row.current.emails_captured;
     return {
       id: row.id,
@@ -217,7 +222,7 @@ export function buildCampaignRows(input: CampaignTableInput[]): CampaignTableRow
       codesIssued: row.codesIssued,
       attributedRevenue: row.attributedRevenue,
       previousEmails: row.previous.emails_captured,
-      trend: campaignTrend(emails, row.previous.emails_captured),
+      trend: campaignTrend(submitRate, previousRate),
     };
   });
 }

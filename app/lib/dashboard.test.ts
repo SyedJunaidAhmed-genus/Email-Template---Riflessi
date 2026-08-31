@@ -1,5 +1,6 @@
 /* eslint-env node */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
   HOLDOUT_MIN_SESSIONS,
@@ -30,6 +31,7 @@ test("fillShopTrend inserts zero days so sparklines and the chart stay aligned",
         submits: 2,
         emails_captured: 2,
         sms_captured: 1,
+        attributed_revenue: 40,
       },
       {
         date: "2026-08-03",
@@ -38,6 +40,7 @@ test("fillShopTrend inserts zero days so sparklines and the chart stay aligned",
         submits: 4,
         emails_captured: 3,
         sms_captured: 0,
+        attributed_revenue: 80,
       },
     ],
     "2026-08-01",
@@ -106,14 +109,14 @@ test("daily incremental series uses the same formula per day", () => {
   assert.equal(series[0], 50);
 });
 
-test("campaign table rows sort, trend from emails, and CSV export the spec columns", () => {
+test("campaign table rows sort, trend from submit rate vs previous period, and CSV export the spec columns", () => {
   const rows = buildCampaignRows([
     {
       id: "a",
       name: "Welcome",
       status: "published",
-      current: { impressions: 100, submits: 10, emails_captured: 8, sms_captured: 2 },
-      previous: { impressions: 80, submits: 8, emails_captured: 10, sms_captured: 1 },
+      current: { impressions: 100, submits: 10, emails_captured: 8, sms_captured: 2, attributed_revenue: 120.5 },
+      previous: { impressions: 80, submits: 16, emails_captured: 10, sms_captured: 1, attributed_revenue: 90 },
       codesIssued: 7,
       attributedRevenue: 120.5,
     },
@@ -121,8 +124,8 @@ test("campaign table rows sort, trend from emails, and CSV export the spec colum
       id: "b",
       name: "Sale",
       status: "draft",
-      current: { impressions: 50, submits: 20, emails_captured: 19, sms_captured: 0 },
-      previous: { impressions: 40, submits: 5, emails_captured: 4, sms_captured: 0 },
+      current: { impressions: 50, submits: 20, emails_captured: 19, sms_captured: 0, attributed_revenue: 0 },
+      previous: { impressions: 40, submits: 5, emails_captured: 4, sms_captured: 0, attributed_revenue: 0 },
       codesIssued: 1,
       attributedRevenue: 0,
     },
@@ -142,4 +145,11 @@ test("campaign table rows sort, trend from emails, and CSV export the spec colum
   const csv = campaignRowsToCsv(sorted, "USD");
   assert.match(csv, /Name,Status,Impressions,Submits,Submit rate,Emails,SMS,Codes issued,Attributed revenue \(USD\),Trend/);
   assert.match(csv, /Sale,draft,50,20,0.4,19,0,1,0,up/);
+});
+
+test("dashboard fact loaders never scan attributed_orders", () => {
+  const src = readFileSync(new URL("./analytics.server.ts", import.meta.url), "utf8");
+  assert.doesNotMatch(src, /attributed_orders/);
+  const route = readFileSync(new URL("../routes/app._index.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(route, /attributed_orders/);
 });

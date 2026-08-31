@@ -2,89 +2,185 @@ import type { HeadersFunction, LoaderFunctionArgs } from "react-router";
 import { Form, useLoaderData } from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { requireShop } from "../lib/require-shop.server";
-import { listSubscribers } from "../lib/subscribers.server";
+import { listSubscriberFilterOptions, listSubscribers } from "../lib/subscribers.server";
 import { listCampaigns } from "../lib/campaigns.server";
+import { clipExport } from "../lib/attribution-report";
+import { editorGame } from "@email-popup/games";
+import { subscribersListCsv } from "../lib/subscribers";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { shop } = await requireShop(request);
   const url = new URL(request.url);
-  const query = url.searchParams.get("q");
-  const campaignId = url.searchParams.get("campaignId");
+  const query = url.searchParams.get("q") || "";
+  const campaignId = url.searchParams.get("campaignId") || "";
+  const variantId = url.searchParams.get("variantId") || "";
+  const gameId = url.searchParams.get("gameId") || "";
+  const klaviyo = url.searchParams.get("klaviyo") || "";
+  const consent = url.searchParams.get("consent") || "";
   const page = Math.max(1, Number(url.searchParams.get("page") || 1));
-  const limit = 50;
-  const [{ rows, total }, campaigns] = await Promise.all([
+  const exportCsv = url.searchParams.get("export") === "csv";
+  const limit = exportCsv ? 5000 : 50;
+  const [{ rows, total }, campaigns, filters] = await Promise.all([
     listSubscribers({
       shopId: shop.id,
-      query,
+      query: query || null,
       campaignId: campaignId || null,
+      variantId: variantId || null,
+      gameId: gameId || null,
+      klaviyo: klaviyo || null,
+      consent: consent || null,
       limit,
-      offset: (page - 1) * limit,
+      offset: exportCsv ? 0 : (page - 1) * 50,
     }),
     listCampaigns(shop.id),
+    listSubscriberFilterOptions(shop.id),
   ]);
-  return { rows, total, page, query: query ?? "", campaignId: campaignId ?? "", campaigns };
+  const clipped = clipExport(rows);
+  if (exportCsv) {
+    return new Response(subscribersListCsv(clipped.rows), {
+      headers: {
+        "Content-Type": "text/csv; charset=utf-8",
+        "Content-Disposition": 'attachment; filename="subscribers.csv"',
+      },
+    });
+  }
+  return {
+    rows: clipped.rows,
+    truncated: clipped.truncated,
+    total,
+    page,
+    query,
+    campaignId,
+    variantId,
+    gameId,
+    klaviyo,
+    consent,
+    campaigns,
+    variants: filters.variants,
+    games: filters.games,
+    currency: shop.currency_code || "USD",
+  };
 };
 
+function money(value: number, currency: string): string {
+  try {
+    return new Intl.NumberFormat("en-US", { style: "currency", currency, minimumFractionDigits: 2 }).format(value);
+  } catch {
+    return `$${value.toFixed(2)}`;
+  }
+}
+
 export default function SubscribersPage() {
-  const { rows, total, page, query, campaignId, campaigns } = useLoaderData<typeof loader>();
+  const data = useLoaderData<typeof loader>();
+  const csv = new URLSearchParams({
+    q: data.query,
+    campaignId: data.campaignId,
+    variantId: data.variantId,
+    gameId: data.gameId,
+    klaviyo: data.klaviyo,
+    consent: data.consent,
+    export: "csv",
+  });
 
   return (
     <s-page heading="Subscribers">
       <s-stack direction="block" gap="base">
         <s-paragraph color="subdued">
-          {total} captured. New emails sync to Klaviyo when an integration is connected.
+          {data.total} captured. Open a row’s consent snapshot when a complaint arrives.
         </s-paragraph>
         <Form method="get">
-          <s-stack direction="inline" gap="base" alignItems="end">
-            <s-text-field name="q" label="Search email or phone" value={query} />
-            <s-select name="campaignId" label="Campaign" value={campaignId}>
-              <s-option value="">All campaigns</s-option>
-              {campaigns.map((campaign) => (
-                <s-option key={campaign.id} value={campaign.id}>
-                  {campaign.name}
-                </s-option>
-              ))}
-            </s-select>
-            <s-button type="submit">Filter</s-button>
+          <s-stack direction="block" gap="base">
+            <s-stack direction="inline" gap="base" alignItems="end">
+              <s-text-field name="q" label="Search email or phone" value={data.query} />
+              <s-select name="campaignId" label="Campaign" value={data.campaignId}>
+                <s-option value="">All campaigns</s-option>
+                {data.campaigns.map((campaign) => (
+                  <s-option key={campaign.id} value={campaign.id}>
+                    {campaign.name}
+                  </s-option>
+                ))}
+              </s-select>
+              <s-select name="variantId" label="Variant" value={data.variantId}>
+                <s-option value="">All variants</s-option>
+                {data.variants.map((variant) => (
+                  <s-option key={variant.id} value={variant.id}>
+                    {variant.name}
+                  </s-option>
+                ))}
+              </s-select>
+              <s-select name="gameId" label="Game" value={data.gameId}>
+                <s-option value="">All games</s-option>
+                {data.games.map((id) => (
+                  <s-option key={id} value={id}>
+                    {editorGame(id)?.meta.name ?? id}
+                  </s-option>
+                ))}
+              </s-select>
+            </s-stack>
+            <s-stack direction="inline" gap="base" alignItems="end">
+              <s-select name="klaviyo" label="Klaviyo" value={data.klaviyo}>
+                <s-option value="">All Klaviyo statuses</s-option>
+                <s-option value="pending">pending</s-option>
+                <s-option value="synced">synced</s-option>
+                <s-option value="error">error</s-option>
+                <s-option value="skipped">skipped</s-option>
+              </s-select>
+              <s-select name="consent" label="Consent" value={data.consent}>
+                <s-option value="">All consent</s-option>
+                <s-option value="email">Email</s-option>
+                <s-option value="sms">SMS</s-option>
+              </s-select>
+              <s-button type="submit">Filter</s-button>
+            </s-stack>
           </s-stack>
         </Form>
+        <s-link href={`?${csv.toString()}`}>Export CSV</s-link>
+        {data.truncated ? (
+          <s-banner tone="warning">Showing the first {data.rows.length} rows.</s-banner>
+        ) : null}
 
-        {rows.length === 0 ? (
+        {data.rows.length === 0 ? (
           <s-paragraph>No subscribers yet.</s-paragraph>
         ) : (
           <s-table>
             <s-table-header-row>
               <s-table-header>Email</s-table-header>
               <s-table-header>Phone</s-table-header>
+              <s-table-header>Campaign</s-table-header>
+              <s-table-header>Variant</s-table-header>
+              <s-table-header>Game</s-table-header>
+              <s-table-header>Answers</s-table-header>
+              <s-table-header>Consent</s-table-header>
               <s-table-header>Klaviyo</s-table-header>
-                  <s-table-header>Consent</s-table-header>
-                  <s-table-header>Captured</s-table-header>
+              <s-table-header>Code</s-table-header>
+              <s-table-header>Attributed revenue</s-table-header>
+              <s-table-header>Snapshot</s-table-header>
             </s-table-header-row>
             <s-table-body>
-              {rows.map((row) => (
+              {data.rows.map((row) => (
                 <s-table-row key={row.id}>
                   <s-table-cell>{row.email || "—"}</s-table-cell>
                   <s-table-cell>{row.phone || "—"}</s-table-cell>
-                  <s-table-cell>{row.klaviyo_status}</s-table-cell>
+                  <s-table-cell>{row.campaignName}</s-table-cell>
+                  <s-table-cell>{row.variantName}</s-table-cell>
+                  <s-table-cell>{row.gameName}</s-table-cell>
+                  <s-table-cell>{row.answersLabel}</s-table-cell>
+                  <s-table-cell>{row.consentLabel}</s-table-cell>
+                  <s-table-cell>{row.klaviyoStatus}</s-table-cell>
+                  <s-table-cell>{row.codeIssued}</s-table-cell>
+                  <s-table-cell>{money(row.attributedRevenue, data.currency)}</s-table-cell>
                   <s-table-cell>
                     <details>
-                      <summary>
-                        {row.sms_consent ? "SMS" : ""}
-                        {row.sms_consent && row.email_consent ? " · " : ""}
-                        {row.email_consent ? "Email" : row.sms_consent ? "" : "—"}
-                      </summary>
-                      <pre>{JSON.stringify(row.consent_snapshot ?? {}, null, 2)}</pre>
+                      <summary>consent_snapshot</summary>
+                      <pre>{JSON.stringify(row.consentSnapshot ?? {}, null, 2)}</pre>
                     </details>
-                  </s-table-cell>
-                  <s-table-cell>
-                    {new Date(row.created_at).toLocaleString()}
                   </s-table-cell>
                 </s-table-row>
               ))}
             </s-table-body>
           </s-table>
         )}
-        <s-text color="subdued">Page {page}</s-text>
+        <s-text color="subdued">Page {data.page}</s-text>
       </s-stack>
     </s-page>
   );

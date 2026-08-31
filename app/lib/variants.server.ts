@@ -168,6 +168,49 @@ export type RevisionRow = {
   label: string | null;
 };
 
+export async function listTrafficVariants(
+  shopId: string,
+  campaignId: string,
+): Promise<Array<{ id: string; weight: number }>> {
+  const { data, error } = await supabase
+    .from("variants")
+    .select("id, traffic_weight")
+    .eq("shop_id", shopId)
+    .eq("campaign_id", campaignId)
+    .eq("status", "active")
+    .order("id", { ascending: true });
+  if (error) throw new Error(error.message);
+  return (data ?? []).map((row) => ({
+    id: String(row.id),
+    weight: Number(row.traffic_weight || 100),
+  }));
+}
+
+export async function firstVariantForCampaign(
+  shopId: string,
+  campaignId: string,
+): Promise<VariantRow | null> {
+  const { data, error } = await supabase
+    .from("variants")
+    .select("id, shop_id, campaign_id, name, document, traffic_weight, status")
+    .eq("shop_id", shopId)
+    .eq("campaign_id", campaignId)
+    .order("created_at", { ascending: true })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) return null;
+  return {
+    id: String(data.id),
+    shop_id: String(data.shop_id),
+    campaign_id: String(data.campaign_id),
+    name: String(data.name),
+    document: asDocument(data.document, String(data.id), String(data.name)),
+    traffic_weight: Number(data.traffic_weight || 100),
+    status: String(data.status || "active"),
+  };
+}
+
 export async function listVariantRevisions(variantId: string): Promise<RevisionRow[]> {
   const { data, error } = await supabase
     .from("variant_revisions")

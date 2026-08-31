@@ -1,6 +1,7 @@
 import type { ActionFunctionArgs } from "react-router";
 import { authenticateStorefrontProxy, jsonHeaders } from "../lib/proxy.server";
 import { getCampaign } from "../lib/campaigns.server";
+import { firstVariantForCampaign, getVariant } from "../lib/variants.server";
 import { captureSubscriber, mergeSubscriberExtra } from "../lib/subscribers.server";
 import { getReward, issueCodeForCapture } from "../lib/rewards.server";
 import { PENDING_CODE_COPY } from "../lib/rewards";
@@ -65,10 +66,16 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     return Response.json({ error: "Campaign not found" }, { status: 404, headers: jsonHeaders });
   }
 
-  const variantId = typeof body.variantId === "string" ? body.variantId : "";
-  if (variantId && variantId !== campaign.id) {
-    return Response.json({ error: "Campaign not found" }, { status: 404, headers: jsonHeaders });
+  const requestedVariantId = typeof body.variantId === "string" ? body.variantId.trim() : "";
+  let variantRow = requestedVariantId ? await getVariant(shop.id, requestedVariantId) : null;
+  if (variantRow && variantRow.campaign_id !== campaign.id) variantRow = null;
+  if (!variantRow) {
+    variantRow = await firstVariantForCampaign(shop.id, campaign.id);
   }
+  const answers =
+    body.answers && typeof body.answers === "object" && !Array.isArray(body.answers)
+      ? (body.answers as Record<string, unknown>)
+      : {};
 
   const sms = readSmsConsent(body);
 
@@ -79,6 +86,8 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       shopDomain,
       timezone: shop.iana_timezone,
       campaignId: campaign.id,
+      variantId: variantRow?.id ?? null,
+      answers,
       email: typeof body.email === "string" ? body.email : null,
       phone: typeof body.phone === "string" ? body.phone : null,
       emailConsent: body.emailConsent !== false,
@@ -90,12 +99,8 @@ export const action = async ({ request }: ActionFunctionArgs) => {
         ...(typeof body.extra === "object" && body.extra
           ? (body.extra as Record<string, unknown>)
           : {}),
-        ...(typeof body.variantId === "string" && body.variantId
-          ? { variantId: body.variantId }
-          : {}),
-        ...(typeof body.answers === "object" && body.answers
-          ? { answers: body.answers }
-          : {}),
+        ...(variantRow ? { variantId: variantRow.id } : {}),
+        ...(Object.keys(answers).length ? { answers } : {}),
       },
       klaviyoConnected,
     });
@@ -135,6 +140,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 
     await mergeSubscriberExtra(result.subscriber.id, {
       ...(code ? { rewardCode: code } : {}),
+      ...(variantRow ? { variantId: variantRow.id } : {}),
     }).catch(() => undefined);
 
     return Response.json(

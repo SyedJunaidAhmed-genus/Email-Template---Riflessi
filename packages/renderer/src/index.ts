@@ -231,6 +231,9 @@ function renderNode(
   for (const child of node.children ?? []) {
     el.appendChild(renderNode(page, doc, child, step, viewport, reducedMotion, handlers, ctx));
   }
+  if (node.type === "choice_group") {
+    stampChoiceGroup(el, node, page);
+  }
   return el;
 }
 
@@ -327,6 +330,9 @@ function applyTypeProps(
     box.type = "checkbox";
     box.checked = Boolean(props.defaultChecked);
     box.required = Boolean(props.required);
+    const propertyKey = String(props.propertyKey ?? "").trim();
+    if (propertyKey) box.setAttribute("data-question-key", propertyKey);
+    box.value = "true";
     const span = el.ownerDocument.createElement("span");
     span.textContent = String(props.label ?? "");
     el.append(box, span);
@@ -369,6 +375,24 @@ function applyTypeProps(
     return;
   }
   void reducedMotion;
+}
+
+function stampChoiceGroup(el: HTMLElement, node: ElementNode, page: Document): void {
+  const questionKey = String(node.props.questionKey ?? "").trim();
+  const questionText = String(node.props.questionText ?? "");
+  const multiSelect = Boolean(node.props.multiSelect);
+  if (questionKey) el.setAttribute("data-question-key", questionKey);
+  if (questionText && !el.querySelector("legend")) {
+    const legend = page.createElement("legend");
+    legend.textContent = questionText;
+    el.prepend(legend);
+  }
+  const name = `ep-q-${node.id}`;
+  el.querySelectorAll("input").forEach((input) => {
+    input.name = name;
+    input.type = multiSelect ? "checkbox" : "radio";
+    if (questionKey) input.setAttribute("data-question-key", questionKey);
+  });
 }
 
 function sharedStyleCss(node: ElementNode, doc: PopupDocument): string {

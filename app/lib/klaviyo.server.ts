@@ -1,6 +1,6 @@
 import supabase from "../db.server";
 import { decryptSecret, encryptSecret, isEncryptedSecret } from "./crypto.server";
-import { getVariant } from "./variants.server";
+import { firstVariantForCampaign, getVariant } from "./variants.server";
 import {
   KLAVIYO_SIGNUP_EVENT,
   klaviyoProfileProperties,
@@ -36,6 +36,8 @@ type ClaimedSubscriber = {
   first_name: string | null;
   last_name: string | null;
   campaign_id: string | null;
+  variant_id?: string | null;
+  answers?: Record<string, unknown> | null;
   extra: Record<string, unknown>;
 };
 
@@ -170,11 +172,14 @@ function extraOf(row: ClaimedSubscriber): Record<string, unknown> {
 async function variantOverride(
   shopId: string,
   extra: Record<string, unknown>,
+  campaignId: string | null,
 ): Promise<{ emailListId?: string; smsListId?: string } | null> {
-  const variantId = typeof extra.variantId === "string" ? extra.variantId : "";
-  if (!variantId) return null;
+  const extraVariantId = typeof extra.variantId === "string" ? extra.variantId : "";
   try {
-    const variant = await getVariant(shopId, variantId);
+    let variant = extraVariantId ? await getVariant(shopId, extraVariantId) : null;
+    if (!variant && campaignId) {
+      variant = await firstVariantForCampaign(shopId, campaignId);
+    }
     const klaviyo = variant?.document.settings.klaviyo;
     if (!klaviyo) return null;
     return {
@@ -184,6 +189,17 @@ async function variantOverride(
   } catch {
     return null;
   }
+}
+
+function answersOf(row: ClaimedSubscriber): Record<string, unknown> {
+  const extra = extraOf(row);
+  const fromExtra =
+    extra.answers && typeof extra.answers === "object" && !Array.isArray(extra.answers)
+      ? (extra.answers as Record<string, unknown>)
+      : {};
+  const fromColumn =
+    row.answers && typeof row.answers === "object" && !Array.isArray(row.answers) ? row.answers : {};
+  return { ...fromColumn, ...fromExtra };
 }
 
 async function postBulkToList(
@@ -265,16 +281,18 @@ export async function flushKlaviyoForShop(shopId: string) {
     for (const row of subscribers) {
       const extra = extraOf(row);
       const lists = resolveKlaviyoLists({
-        variant: await variantOverride(shopId, extra),
+        variant: await variantOverride(shopId, extra, row.campaign_id),
         shop: shopLists,
       });
-      const answers =
-        extra.answers && typeof extra.answers === "object"
-          ? (extra.answers as Record<string, unknown>)
-          : {};
+      const answers = answersOf(row);
       const properties = klaviyoProfileProperties({
         campaign: row.campaign_id,
-        variant: typeof extra.variantId === "string" ? extra.variantId : null,
+        variant:
+          typeof extra.variantId === "string"
+            ? extra.variantId
+            : typeof row.variant_id === "string"
+              ? row.variant_id
+              : null,
         game: typeof extra.game === "string" ? extra.game : null,
         rewardCode: typeof extra.rewardCode === "string" ? extra.rewardCode : null,
         answers,
@@ -349,7 +367,12 @@ export async function flushKlaviyoForShop(shopId: string) {
         row,
         signupEventProperties({
           campaign: row.campaign_id,
-          variant: typeof extra.variantId === "string" ? extra.variantId : null,
+          variant:
+            typeof extra.variantId === "string"
+              ? extra.variantId
+              : typeof row.variant_id === "string"
+                ? row.variant_id
+                : null,
           game: typeof extra.game === "string" ? extra.game : null,
           reward: typeof extra.rewardCode === "string" ? extra.rewardCode : null,
         }),

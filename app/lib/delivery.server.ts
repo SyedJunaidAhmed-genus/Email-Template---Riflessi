@@ -13,6 +13,7 @@ import {
 import type { CampaignRecord, ShopRecord } from "./types";
 import type { Targeting } from "./targeting";
 import { storefrontCampaignConfig } from "./proxy-contract";
+import { firstVariantForCampaign, listTrafficVariants } from "./variants.server";
 
 export type TrafficVariantPayload = {
   id: string;
@@ -59,21 +60,30 @@ async function readKillSwitch(): Promise<{
   };
 }
 
-function mapCampaigns(rows: CampaignRecord[]) {
-  return rows.slice(0, 3).map((campaign) => {
-    const raw = Number(campaign.config.holdoutPercent);
-    const holdoutPercent = Number.isFinite(raw) ? Math.min(50, Math.max(0, raw)) : 5;
-    return {
-      id: campaign.id,
-      name: campaign.name,
-      holdoutPercent,
-      targeting: campaign.targeting,
-      frequency: campaign.frequency,
-      triggers: campaign.triggers,
-      config: storefrontCampaignConfig({ ...campaign.config }),
-      variants: [{ id: campaign.id, weight: 100 }],
-    };
-  });
+async function mapCampaigns(shopId: string, rows: CampaignRecord[]) {
+  return Promise.all(
+    rows.slice(0, 3).map(async (campaign) => {
+      const raw = Number(campaign.config.holdoutPercent);
+      const holdoutPercent = Number.isFinite(raw) ? Math.min(50, Math.max(0, raw)) : 5;
+      let variants = await listTrafficVariants(shopId, campaign.id);
+      if (variants.length === 0) {
+        const first = await firstVariantForCampaign(shopId, campaign.id);
+        variants = first
+          ? [{ id: first.id, weight: first.traffic_weight }]
+          : [{ id: campaign.id, weight: 100 }];
+      }
+      return {
+        id: campaign.id,
+        name: campaign.name,
+        holdoutPercent,
+        targeting: campaign.targeting,
+        frequency: campaign.frequency,
+        triggers: campaign.triggers,
+        config: storefrontCampaignConfig({ ...campaign.config }),
+        variants,
+      };
+    }),
+  );
 }
 
 export async function getCampaignsEligibility(
@@ -94,7 +104,7 @@ export async function getCampaignsEligibility(
 
   let campaigns: CampaignsEligibility["campaigns"] = [];
   if (gate.enabled && shop.billing_plan_name) {
-    campaigns = mapCampaigns(await listPublishedCampaigns(shop.id));
+    campaigns = await mapCampaigns(shop.id, await listPublishedCampaigns(shop.id));
   }
 
   const payload: CampaignsEligibility = {

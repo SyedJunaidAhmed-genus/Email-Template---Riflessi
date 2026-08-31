@@ -47,6 +47,8 @@ export async function captureSubscriber(input: {
   referrer?: string | null;
   userAgent?: string | null;
   extra?: Record<string, unknown>;
+  variantId?: string | null;
+  answers?: Record<string, unknown>;
   klaviyoConnected: boolean;
 }): Promise<{ subscriber: SubscriberRecord; created: boolean }> {
   const emailNormalized = normalizeEmail(input.email);
@@ -82,6 +84,8 @@ export async function captureSubscriber(input: {
       referrer: input.referrer ?? null,
       user_agent: input.userAgent ?? null,
       extra: input.extra ?? {},
+      ...(input.variantId ? { variant_id: input.variantId } : {}),
+      answers: input.answers && typeof input.answers === "object" ? input.answers : {},
       email_consent: Boolean(emailNormalized) && input.emailConsent !== false,
       sms_consent: Boolean(phoneNormalized) && Boolean(input.smsConsent),
       klaviyo_status: input.klaviyoConnected ? "pending" : "skipped",

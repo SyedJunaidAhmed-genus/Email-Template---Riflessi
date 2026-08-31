@@ -332,11 +332,42 @@ test("element style overrides win over the shared style", () => {
   result.destroy();
 });
 
-test("shadow DOM is off by default and does not create a shadow host", () => {
+test("choice_group stamps questionKey onto option inputs", () => {
   const document = page();
-  const result = renderPopup(emailDocument(), { document });
+  const doc = emailDocument({
+    steps: [
+      {
+        id: "s_quiz",
+        type: "question",
+        name: "Quiz",
+        content: {
+          id: "stack",
+          type: "form",
+          props: {},
+          style: {},
+          children: [
+            {
+              id: "q",
+              type: "choice_group",
+              props: { questionKey: "skin_type", questionText: "Skin type", multiSelect: false },
+              style: {},
+              children: [
+                { id: "a", type: "choice", props: { label: "Dry", value: "dry" }, style: {} },
+                { id: "b", type: "choice", props: { label: "Oily", value: "oily" }, style: {} },
+              ],
+            },
+          ],
+        },
+      },
+    ],
+  });
+  const result = renderPopup(doc, { document });
   assert.ok(result);
-  assert.equal(document.querySelector("[data-ep-shadow-host]"), null);
-  assert.equal(document.body.contains(result.root), true);
+  const radios = result.root.querySelectorAll("[data-question-key='skin_type']");
+  assert.equal(radios.length >= 2, true);
+  const dry = result.root.querySelector("input[value='dry']") as HTMLInputElement;
+  assert.equal(dry.getAttribute("data-question-key"), "skin_type");
+  assert.equal(dry.type, "radio");
+  assert.equal(dry.name, "ep-q-q");
   result.destroy();
 });

@@ -27,6 +27,7 @@ import {
 } from "./targeting.ts";
 import { readPageContext } from "./page-context.ts";
 import { assignVariant } from "./variant.ts";
+import { collectGameId, collectPopupAnswers } from "./capture-answers.ts";
 
 const w = window as Window & WindowGlobals;
 const shop = w.__EMAIL_POPUP_SHOP__;
@@ -261,6 +262,8 @@ function bindCapture(
     const form = event.target as HTMLFormElement;
     const smsBox = root.querySelector('[data-ep-consent="sms"]') as HTMLInputElement | null;
     const smsChecked = !!(smsBox && smsBox.checked);
+    const answers = collectPopupAnswers(root);
+    const gameId = collectGameId(root);
     fetch(proxy + "/capture?shop=" + encodeURIComponent(shop!), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -276,6 +279,10 @@ function bindCapture(
         smsConsentText: smsBox?.parentElement?.textContent || "",
         pageUrl: location.href,
         referrer: document.referrer || "",
+        ...(Object.keys(answers).length ? { answers } : {}),
+        extra: {
+          ...(gameId ? { game: gameId } : {}),
+        },
       }),
     })
       .then((res) =>

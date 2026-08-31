@@ -127,6 +127,7 @@ test("campaign and history routes expose probability to win and all four outcome
   const server = readFileSync(new URL("./ab-tests.server.ts", import.meta.url), "utf8");
   assert.match(server, /outcome: "stopped"/);
   assert.match(server, /traffic_weight: keep \? 100 : 0/);
+  assert.match(server, /winner_variant_id: null/);
   assert.match(history, /inconclusive/);
   assert.match(history, /stopped/);
 });

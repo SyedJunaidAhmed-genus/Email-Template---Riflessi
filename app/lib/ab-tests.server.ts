@@ -320,7 +320,7 @@ export async function stopAbTest(input: { shopId: string; campaignId: string }):
     .update({
       outcome: "stopped",
       ended_at: new Date().toISOString(),
-      winner_variant_id: control?.id ?? null,
+      winner_variant_id: null,
       variant_snapshot: variants.map((row) => ({ id: row.id, name: row.name })),
     })
     .eq("id", test.id)

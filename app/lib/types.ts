@@ -78,6 +78,7 @@ export type CampaignConfig = {
   frequencyDays: number;
   holdoutPercent: number;
   design: PopupDesign;
+  skeletonId?: string | null;
 };
 
 export const DEFAULT_CAMPAIGN_CONFIG: CampaignConfig = {

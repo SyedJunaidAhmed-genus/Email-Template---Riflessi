@@ -1,6 +1,7 @@
 import supabase from "../db.server";
 import { bustCampaignsCache } from "./delivery";
 import { starterPopupDocument } from "./editor-document";
+import { isSkeletonId, skeletonDocument } from "./skeletons";
 import { editorWorkingDocument } from "./editor-persist";
 import type { PopupDocument } from "@email-popup/schema";
 import { validatePopupDocument } from "@email-popup/schema";
@@ -67,7 +68,20 @@ export async function getOrCreateDefaultVariant(input: {
     };
   }
   const id = crypto.randomUUID();
-  const document = starterPopupDocument(id, input.name);
+  let document = starterPopupDocument(id, input.name);
+  const { data: campaign } = await supabase
+    .from("campaigns")
+    .select("config")
+    .eq("id", input.campaignId)
+    .eq("shop_id", input.shopId)
+    .maybeSingle();
+  const skeletonId =
+    campaign?.config && typeof campaign.config === "object"
+      ? String((campaign.config as { skeletonId?: string }).skeletonId || "")
+      : "";
+  if (isSkeletonId(skeletonId)) {
+    document = skeletonDocument(skeletonId, id, input.name);
+  }
   const { data, error: insertError } = await supabase
     .from("variants")
     .insert({

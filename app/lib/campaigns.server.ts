@@ -11,6 +11,7 @@ import {
 import { campaignTriggers } from "./triggers";
 import { parseTargeting } from "./targeting";
 import { parseFrequency } from "./frequency";
+import { isSkeletonId, skeletonMeta } from "./skeletons";
 
 function mergeConfig(raw: unknown): CampaignConfig {
   const value = (raw && typeof raw === "object" ? raw : {}) as Partial<CampaignConfig>;
@@ -22,6 +23,7 @@ function mergeConfig(raw: unknown): CampaignConfig {
     ...DEFAULT_CAMPAIGN_CONFIG,
     ...value,
     holdoutPercent,
+    skeletonId: typeof value.skeletonId === "string" ? value.skeletonId : value.skeletonId === null ? null : undefined,
     trigger: { ...DEFAULT_CAMPAIGN_CONFIG.trigger, ...(value.trigger || {}) },
     design: { ...DEFAULT_CAMPAIGN_CONFIG.design, ...(value.design || {}) },
   };
@@ -115,7 +117,14 @@ export async function createCampaign(input: {
   config?: CampaignConfig;
 }): Promise<CampaignRecord> {
   let config = input.config ?? DEFAULT_CAMPAIGN_CONFIG;
-  if (input.templateId) {
+  let triggers = campaignTriggers({ config });
+  if (input.templateId && isSkeletonId(input.templateId)) {
+    const meta = skeletonMeta(input.templateId);
+    if (meta) {
+      config = { ...config, collectSms: meta.collectSms, skeletonId: meta.id };
+      triggers = meta.triggers;
+    }
+  } else if (input.templateId) {
     const template = await getTemplate(input.templateId);
     if (template) config = template.default_config;
   }
@@ -124,11 +133,11 @@ export async function createCampaign(input: {
     .from("campaigns")
     .insert({
       shop_id: input.shopId,
-      template_id: input.templateId ?? null,
+      template_id: input.templateId && isSkeletonId(input.templateId) ? null : input.templateId ?? null,
       name: input.name,
       status: "draft",
       config,
-      triggers: campaignTriggers({ config }),
+      triggers,
       targeting: parseTargeting({}),
       frequency: parseFrequency({}),
     })

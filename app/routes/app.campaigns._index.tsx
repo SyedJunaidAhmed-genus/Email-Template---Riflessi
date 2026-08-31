@@ -7,6 +7,7 @@ import { Form, useLoaderData } from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { requireShop } from "../lib/require-shop.server";
 import { listCampaigns, listTemplates, createCampaign } from "../lib/campaigns.server";
+import { SKELETONS } from "../lib/skeletons";
 import { loadCampaignFacts } from "../lib/analytics.server";
 import { resolveRange } from "../lib/dates";
 import { formatNumber, formatPercent, conversionRate } from "../lib/format";
@@ -51,10 +52,29 @@ export default function CampaignsIndex() {
         />
         <s-section heading="Start from a template">
           <s-paragraph color="subdued">
-            Gaming and other custom HTML templates can be pasted later. These starters
-            already collect email and sync to Klaviyo.
+            Six skeletons. Phone always comes after email so an abandon at the phone step still leaves you the email.
           </s-paragraph>
           <s-grid gridTemplateColumns="repeat(2, 1fr)" gap="base">
+            {SKELETONS.map((template) => (
+              <s-box
+                key={template.id}
+                padding="base"
+                border="base"
+                borderRadius="base"
+              >
+                <s-stack direction="block" gap="small">
+                  <s-heading>{template.name}</s-heading>
+                  <s-text color="subdued">{template.description}</s-text>
+                  <Form method="post">
+                    <input type="hidden" name="templateId" value={template.id} />
+                    <input type="hidden" name="templateName" value={template.name} />
+                    <s-button type="submit" variant="primary">
+                      Use template
+                    </s-button>
+                  </Form>
+                </s-stack>
+              </s-box>
+            ))}
             {templates.map((template) => (
               <s-box
                 key={template.id}

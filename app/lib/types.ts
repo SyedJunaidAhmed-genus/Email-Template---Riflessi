@@ -79,6 +79,7 @@ export type CampaignConfig = {
   holdoutPercent: number;
   design: PopupDesign;
   skeletonId?: string | null;
+  skinId?: string | null;
 };
 
 export const DEFAULT_CAMPAIGN_CONFIG: CampaignConfig = {

@@ -2,6 +2,7 @@ import supabase from "../db.server";
 import { bustCampaignsCache } from "./delivery";
 import { starterPopupDocument } from "./editor-document";
 import { isSkeletonId, skeletonDocument } from "./skeletons";
+import { isSkinId, skinnedDocument } from "./skins";
 import { editorWorkingDocument } from "./editor-persist";
 import type { PopupDocument } from "@email-popup/schema";
 import { validatePopupDocument } from "@email-popup/schema";
@@ -79,7 +80,13 @@ export async function getOrCreateDefaultVariant(input: {
     campaign?.config && typeof campaign.config === "object"
       ? String((campaign.config as { skeletonId?: string }).skeletonId || "")
       : "";
-  if (isSkeletonId(skeletonId)) {
+  const skinId =
+    campaign?.config && typeof campaign.config === "object"
+      ? String((campaign.config as { skinId?: string }).skinId || "")
+      : "";
+  if (isSkeletonId(skeletonId) && isSkinId(skinId)) {
+    document = skinnedDocument(skeletonId, skinId, id, input.name);
+  } else if (isSkeletonId(skeletonId)) {
     document = skeletonDocument(skeletonId, id, input.name);
   }
   const { data, error: insertError } = await supabase

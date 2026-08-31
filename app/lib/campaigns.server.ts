@@ -12,6 +12,7 @@ import { campaignTriggers } from "./triggers";
 import { parseTargeting } from "./targeting";
 import { parseFrequency } from "./frequency";
 import { isSkeletonId, skeletonMeta } from "./skeletons";
+import { parseGalleryId } from "./gallery";
 
 function mergeConfig(raw: unknown): CampaignConfig {
   const value = (raw && typeof raw === "object" ? raw : {}) as Partial<CampaignConfig>;
@@ -24,6 +25,7 @@ function mergeConfig(raw: unknown): CampaignConfig {
     ...value,
     holdoutPercent,
     skeletonId: typeof value.skeletonId === "string" ? value.skeletonId : value.skeletonId === null ? null : undefined,
+    skinId: typeof value.skinId === "string" ? value.skinId : value.skinId === null ? null : undefined,
     trigger: { ...DEFAULT_CAMPAIGN_CONFIG.trigger, ...(value.trigger || {}) },
     design: { ...DEFAULT_CAMPAIGN_CONFIG.design, ...(value.design || {}) },
   };
@@ -118,7 +120,19 @@ export async function createCampaign(input: {
 }): Promise<CampaignRecord> {
   let config = input.config ?? DEFAULT_CAMPAIGN_CONFIG;
   let triggers = campaignTriggers({ config });
-  if (input.templateId && isSkeletonId(input.templateId)) {
+  const gallery = input.templateId ? parseGalleryId(input.templateId) : null;
+  if (gallery) {
+    const meta = skeletonMeta(gallery.skeletonId);
+    if (meta) {
+      config = {
+        ...config,
+        collectSms: meta.collectSms,
+        skeletonId: meta.id,
+        skinId: gallery.skinId,
+      };
+      triggers = meta.triggers;
+    }
+  } else if (input.templateId && isSkeletonId(input.templateId)) {
     const meta = skeletonMeta(input.templateId);
     if (meta) {
       config = { ...config, collectSms: meta.collectSms, skeletonId: meta.id };
@@ -133,7 +147,10 @@ export async function createCampaign(input: {
     .from("campaigns")
     .insert({
       shop_id: input.shopId,
-      template_id: input.templateId && isSkeletonId(input.templateId) ? null : input.templateId ?? null,
+      template_id:
+        gallery || (input.templateId && isSkeletonId(input.templateId))
+          ? null
+          : input.templateId ?? null,
       name: input.name,
       status: "draft",
       config,

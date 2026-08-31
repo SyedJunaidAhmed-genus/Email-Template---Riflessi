@@ -7,7 +7,7 @@ import { Form, useLoaderData } from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { requireShop } from "../lib/require-shop.server";
 import { listCampaigns, listTemplates, createCampaign } from "../lib/campaigns.server";
-import { SKELETONS } from "../lib/skeletons";
+import { galleryItems } from "../lib/gallery";
 import { loadCampaignFacts } from "../lib/analytics.server";
 import { resolveRange } from "../lib/dates";
 import { formatNumber, formatPercent, conversionRate } from "../lib/format";
@@ -40,6 +40,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 
 export default function CampaignsIndex() {
   const { shop, campaigns, templates, facts } = useLoaderData<typeof loader>();
+  const gallery = galleryItems();
 
   return (
     <s-page heading="Campaigns">
@@ -52,23 +53,30 @@ export default function CampaignsIndex() {
         />
         <s-section heading="Start from a template">
           <s-paragraph color="subdued">
-            Six skeletons. Phone always comes after email so an abandon at the phone step still leaves you the email.
+            Thirty templates: six flows and five looks. Phone always comes after email.
           </s-paragraph>
           <s-grid gridTemplateColumns="repeat(2, 1fr)" gap="base">
-            {SKELETONS.map((template) => (
+            {gallery.map((item) => (
               <s-box
-                key={template.id}
+                key={item.id}
                 padding="base"
                 border="base"
                 borderRadius="base"
               >
                 <s-stack direction="block" gap="small">
-                  <s-heading>{template.name}</s-heading>
-                  <s-text color="subdued">{template.description}</s-text>
+                  {item.badge ? <s-text>{item.badge}</s-text> : null}
+                  <s-heading>
+                    {item.skeleton.name} · {item.skin.name}
+                  </s-heading>
+                  <s-text color="subdued">{item.skeleton.description}</s-text>
                   <Form method="post">
-                    <input type="hidden" name="templateId" value={template.id} />
-                    <input type="hidden" name="templateName" value={template.name} />
-                    <s-button type="submit" variant="primary">
+                    <input type="hidden" name="templateId" value={item.id} />
+                    <input
+                      type="hidden"
+                      name="templateName"
+                      value={`${item.skeleton.name} · ${item.skin.name}`}
+                    />
+                    <s-button type="submit" variant={item.preselected ? "primary" : "secondary"}>
                       Use template
                     </s-button>
                   </Form>

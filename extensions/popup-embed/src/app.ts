@@ -14,6 +14,12 @@ import {
   shouldCountUnique,
 } from "./identity.ts";
 import { campaignToDocument, type LegacyCampaign } from "./legacy-document.ts";
+import {
+  armTriggers,
+  bumpPageCount,
+  campaignTriggers,
+  currentDevice,
+} from "./triggers.ts";
 import { assignVariant } from "./variant.ts";
 
 const w = window as Window & WindowGlobals;
@@ -116,30 +122,30 @@ function arm(campaign: LegacyCampaign, variantId: string): void {
   if (campaignWasSeen(loadVisitor(), campaign.id, Number(campaign.frequency?.reshowAfterCloseDays || config.frequencyDays || 7), Date.now())) {
     return;
   }
-  const trigger = config.trigger || { type: "delay", delayMs: 4000 };
   const show = () => {
     if (document.querySelector("[data-ep-overlay]")) return;
     showCampaign(campaign, variantId);
   };
-  if (trigger.type === "exit") {
-    document.addEventListener("mouseout", (ev) => {
-      if (ev.clientY <= 0) show();
-    }, { once: true });
-    return;
+  try {
+    const pageCount = bumpPageCount(window.sessionStorage);
+    armTriggers(campaignTriggers(campaign), show, {
+      device: currentDevice(window.innerWidth),
+      document,
+      window,
+      pageCount,
+      fetchCart: async () => {
+        try {
+          const res = await fetch("/cart.js");
+          const cart = (await res.json()) as { total_price?: number };
+          return Number(cart.total_price || 0) / 100;
+        } catch {
+          return null;
+        }
+      },
+    });
+  } catch {
+    /* never break the storefront */
   }
-  if (trigger.type === "scroll") {
-    const pct = Number(trigger.scrollPercent || 40);
-    const onScroll = () => {
-      const max = document.documentElement.scrollHeight - window.innerHeight;
-      if (max > 0 && window.scrollY / max >= pct / 100) {
-        window.removeEventListener("scroll", onScroll);
-        show();
-      }
-    };
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return;
-  }
-  setTimeout(show, Number(trigger.delayMs || 4000));
 }
 
 function showCampaign(campaign: LegacyCampaign, variantId: string): void {

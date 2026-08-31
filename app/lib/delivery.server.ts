@@ -31,7 +31,7 @@ export type CampaignsEligibility = {
     name: string;
     holdoutPercent: number;
     frequency: { reshowAfterCloseDays: number };
-    triggers: CampaignRecord["config"]["trigger"][];
+    triggers: CampaignRecord["triggers"];
     config: Omit<CampaignRecord["config"], "discountCode" | "successMessage">;
     variants: TrafficVariantPayload[];
   }>;
@@ -62,7 +62,7 @@ function mapCampaigns(rows: CampaignRecord[]) {
       name: campaign.name,
       holdoutPercent,
       frequency: { reshowAfterCloseDays: Number(campaign.config.frequencyDays || 7) },
-      triggers: [campaign.config.trigger],
+      triggers: campaign.triggers,
       config: storefrontCampaignConfig({ ...campaign.config }),
       variants: [{ id: campaign.id, weight: 100 }],
     };

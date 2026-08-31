@@ -7,6 +7,7 @@ import {
   type CampaignStatus,
   type TemplateRecord,
 } from "./types";
+import { campaignTriggers, type Trigger } from "./triggers";
 
 function mergeConfig(raw: unknown): CampaignConfig {
   const value = (raw && typeof raw === "object" ? raw : {}) as Partial<CampaignConfig>;
@@ -34,6 +35,10 @@ function toCampaign(row: Record<string, unknown>): CampaignRecord {
     published_at: (row.published_at as string) ?? null,
     created_at: String(row.created_at),
     updated_at: String(row.updated_at),
+    triggers: campaignTriggers({
+      triggers: row.triggers,
+      config: mergeConfig(row.config),
+    }),
   };
 }
 
@@ -118,6 +123,7 @@ export async function createCampaign(input: {
       name: input.name,
       status: "draft",
       config,
+      triggers: campaignTriggers({ config }),
     })
     .select("*")
     .single();
@@ -133,11 +139,13 @@ export async function updateCampaign(
     name?: string;
     config?: CampaignConfig;
     status?: CampaignStatus;
+    triggers?: Trigger[];
   },
 ): Promise<CampaignRecord> {
   const next: Record<string, unknown> = {};
   if (patch.name) next.name = patch.name;
   if (patch.config) next.config = patch.config;
+  if (patch.triggers) next.triggers = patch.triggers;
   if (patch.status) {
     next.status = patch.status;
     if (patch.status === "published") next.published_at = new Date().toISOString();

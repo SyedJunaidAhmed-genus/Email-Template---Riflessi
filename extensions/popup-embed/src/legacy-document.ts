@@ -18,6 +18,7 @@ export type LegacyCampaign = {
   document?: PopupDocument;
   holdoutPercent?: number;
   frequency?: { reshowAfterCloseDays?: number };
+  triggers?: unknown;
   variants?: Array<{ id?: string; weight?: number; traffic_weight?: number }>;
   config?: LegacyConfig;
 };

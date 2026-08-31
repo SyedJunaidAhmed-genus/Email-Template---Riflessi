@@ -5,6 +5,9 @@ import { renderPopup } from "@email-popup/renderer";
 import { validatePopupDocument, type ElementNode, type ElementType, type PopupDocument } from "@email-popup/schema";
 import { EditorProperties } from "../components/editor-properties";
 import { requireEditorSession } from "../lib/editor-auth.server";
+import { EditorTriggers } from "../components/editor-triggers";
+import { getCampaign, updateCampaign } from "../lib/campaigns.server";
+import { campaignTriggers, parseTriggers } from "../lib/triggers";
 import {
   addStep,
   deleteStep,
@@ -55,6 +58,7 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   const variant = await getVariant(session.shopId, variantId);
   if (!variant) throw new Response("Not found", { status: 404 });
   const document = await editorDocumentForVariant(variant.document, variant.id);
+  const campaign = await getCampaign(session.shopId, variant.campaign_id);
   const savedAt = await latestRevisionAt(variant.id);
   const revisions = await listVariantRevisions(variant.id);
   return {
@@ -64,6 +68,8 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
     savedAt,
     revisions,
     userId: session.userId,
+    campaignId: variant.campaign_id,
+    triggers: campaign ? campaignTriggers(campaign) : [],
   };
 };
 
@@ -77,7 +83,14 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
     document?: unknown;
     name?: string;
     revisionId?: string;
+    triggers?: unknown;
   };
+  if (body.intent === "triggers") {
+    await updateCampaign(session.shopId, variant.campaign_id, {
+      triggers: parseTriggers(body.triggers),
+    });
+    return { ok: true, triggers: parseTriggers(body.triggers) };
+  }
   if (body.intent === "restore" && typeof body.revisionId === "string") {
     const restored = await restoreVariantRevision({
       shopId: session.shopId,
@@ -468,13 +481,23 @@ export default function EditorShell() {
             ) : (
               <p className="ep-editor__muted">Select an element.</p>
             )
+          ) : rightTab === "triggers" ? (
+            <EditorTriggers
+              initial={
+                (fetcher.data && "triggers" in fetcher.data && fetcher.data.triggers) || data.triggers
+              }
+              onSave={(triggers) =>
+                fetcher.submit(JSON.stringify({ intent: "triggers", triggers }), {
+                  method: "post",
+                  encType: "application/json",
+                })
+              }
+            />
           ) : (
             <p className="ep-editor__muted">
-              {rightTab === "triggers"
-                ? "When this popup shows."
-                : rightTab === "integration"
-                  ? "Klaviyo and Shopify for this popup."
-                  : "Theme app embed."}
+              {rightTab === "integration"
+                ? "Klaviyo and Shopify for this popup."
+                : "Theme app embed."}
             </p>
           )}
         </aside>

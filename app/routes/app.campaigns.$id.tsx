@@ -16,7 +16,8 @@ import { editorUrl, mintEditorJwt } from "../lib/editor-token";
 import { getOrCreateDefaultVariant } from "../lib/variants.server";
 import { DEFAULT_CAMPAIGN_CONFIG, type CampaignConfig } from "../lib/types";
 import { embeddedRedirect } from "../lib/embedded-app.server";
-import { AppEmbedSetupBanner } from "../components/ui";
+import { CampaignTriggers, triggersFromForm } from "../components/campaign-triggers";
+import { campaignTriggers } from "../lib/triggers";
 
 export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   const { shop } = await requireShop(request);
@@ -93,6 +94,7 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
   await updateCampaign(shop.id, campaignId, {
     name: String(form.get("name") || "Campaign"),
     config: configFromForm(form),
+    triggers: triggersFromForm(form),
   });
 
   return { success: "Saved." };
@@ -181,29 +183,14 @@ export default function CampaignEditor() {
             </s-stack>
           </s-section>
 
-          <s-section heading="Trigger">
-            <s-stack direction="block" gap="base">
-              <s-select name="triggerType" label="When to show" value={config.trigger.type}>
-                <s-option value="delay">After a delay</s-option>
-                <s-option value="exit">Exit intent</s-option>
-                <s-option value="scroll">On scroll</s-option>
-              </s-select>
-              <s-text-field
-                name="delayMs"
-                label="Delay (ms)"
-                value={String(config.trigger.delayMs)}
-              />
-              <s-text-field
-                name="scrollPercent"
-                label="Scroll percent"
-                value={String(config.trigger.scrollPercent)}
-              />
-              <s-text-field
-                name="frequencyDays"
-                label="Do not show again for (days)"
-                value={String(config.frequencyDays)}
-              />
-            </s-stack>
+          <CampaignTriggers initial={campaignTriggers(campaign)} />
+
+          <s-section heading="Frequency">
+            <s-text-field
+              name="frequencyDays"
+              label="Do not show again for (days)"
+              value={String(config.frequencyDays)}
+            />
           </s-section>
 
           <s-section heading="Design">

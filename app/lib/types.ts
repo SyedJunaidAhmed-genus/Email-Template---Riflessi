@@ -1,3 +1,5 @@
+import type { Trigger } from "./triggers";
+
 export type ShopSettings = {
   double_opt_in: boolean;
   show_on_mobile: boolean;
@@ -99,6 +101,7 @@ export type CampaignRecord = {
   published_at: string | null;
   created_at: string;
   updated_at: string;
+  triggers: Trigger[];
 };
 
 export type SubscriberRecord = {

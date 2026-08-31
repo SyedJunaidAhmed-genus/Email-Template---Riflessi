@@ -6,6 +6,7 @@ import { isSkinId, skinnedDocument } from "./skins";
 import { editorWorkingDocument } from "./editor-persist";
 import { primaryGameIdFromDocument } from "./primary-game";
 import { funnelStepsFromDocument } from "./funnel";
+import { questionsFromDocument } from "./answers";
 import type { PopupDocument } from "@email-popup/schema";
 import { validatePopupDocument } from "@email-popup/schema";
 
@@ -101,6 +102,7 @@ export async function getOrCreateDefaultVariant(input: {
       document,
       primary_game_id: primaryGameIdFromDocument(document),
       funnel_steps: funnelStepsFromDocument(document),
+      answer_questions: questionsFromDocument(document),
       traffic_weight: 100,
       status: "active",
       is_control: true,
@@ -184,6 +186,7 @@ export async function publishVariantDocument(input: {
       name: checked.document.name,
       primary_game_id: primaryGameIdFromDocument(checked.document),
       funnel_steps: funnelStepsFromDocument(checked.document),
+      answer_questions: questionsFromDocument(checked.document),
     })
     .eq("id", input.variantId)
     .eq("shop_id", input.shopId);

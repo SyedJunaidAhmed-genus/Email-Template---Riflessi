@@ -649,3 +649,94 @@ export async function loadShopOrderTotals(
   return { orders, revenue };
 }
 
+export async function bumpAnswerFacts(input: {
+  shopId: string;
+  variantId: string;
+  stepId: string;
+  answerKey: string;
+  reportDate: string;
+  questionKey?: string;
+  count?: number;
+  submits?: number;
+  revenue?: number;
+}): Promise<void> {
+  const { error } = await supabase.rpc("bump_answer_facts", {
+    p_shop_id: input.shopId,
+    p_variant_id: input.variantId,
+    p_step_id: input.stepId,
+    p_answer_key: input.answerKey,
+    p_date: input.reportDate,
+    p_question_key: input.questionKey ?? "",
+    p_count: input.count ?? 0,
+    p_submits: input.submits ?? 0,
+    p_revenue: input.revenue ?? 0,
+  });
+  if (error) console.error("bump_answer_facts", error);
+}
+
+export async function loadVariantAnswerQuestions(
+  shopId: string,
+  variantId: string,
+): Promise<unknown> {
+  const { data, error } = await supabase
+    .from("variants")
+    .select("answer_questions")
+    .eq("shop_id", shopId)
+    .eq("id", variantId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return data?.answer_questions;
+}
+
+export async function loadVariantQuestions(
+  shopId: string,
+): Promise<Array<{ id: string; campaignId: string; name: string; answerQuestions: unknown }>> {
+  const { data, error } = await supabase
+    .from("variants")
+    .select("id, campaign_id, name, answer_questions")
+    .eq("shop_id", shopId);
+  if (error) throw new Error(error.message);
+  return (data ?? []).map((row) => ({
+    id: String(row.id),
+    campaignId: String(row.campaign_id),
+    name: String(row.name || ""),
+    answerQuestions: row.answer_questions,
+  }));
+}
+
+export async function loadAnswerFacts(input: {
+  shopId: string;
+  start: string;
+  end: string;
+  variantId?: string;
+}): Promise<
+  Array<{
+    variantId: string;
+    stepId: string;
+    questionKey: string;
+    answerKey: string;
+    count: number;
+    submits: number;
+    attributedRevenue: number;
+  }>
+> {
+  let query = supabase
+    .from("answer_facts")
+    .select("variant_id, step_id, question_key, answer_key, count, submits, attributed_revenue")
+    .eq("shop_id", input.shopId)
+    .gte("report_date", input.start)
+    .lte("report_date", input.end);
+  if (input.variantId) query = query.eq("variant_id", input.variantId);
+  const { data, error } = await query;
+  if (error) throw new Error(error.message);
+  return (data ?? []).map((row) => ({
+    variantId: String(row.variant_id),
+    stepId: String(row.step_id),
+    questionKey: String(row.question_key || row.step_id),
+    answerKey: String(row.answer_key),
+    count: Number(row.count || 0),
+    submits: Number(row.submits || 0),
+    attributedRevenue: Number(row.attributed_revenue || 0),
+  }));
+}
+

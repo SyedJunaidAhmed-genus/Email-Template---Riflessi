@@ -7,6 +7,8 @@ const LINKS = [
   { href: "/app/reports/driven", label: "Driven orders" },
   { href: "/app/reports/ltv", label: "LTV" },
   { href: "/app/reports/codes", label: "Code performance" },
+  { href: "/app/reports/answers", label: "Answers" },
+  { href: "/app/reports/answer-performance", label: "Performance by answer" },
 ] as const;
 
 export function ReportNav({ current }: { current: string }): ReactNode {

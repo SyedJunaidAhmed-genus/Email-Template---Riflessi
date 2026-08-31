@@ -1,5 +1,6 @@
 import supabase from "../db.server";
-import { bumpHoldoutFacts, bumpAttributedFacts, bumpGameFacts, bumpShopOrderFacts, refreshAttributionReports } from "./analytics.server";
+import { bumpHoldoutFacts, bumpAttributedFacts, bumpGameFacts, bumpShopOrderFacts, refreshAttributionReports, bumpAnswerFacts, loadVariantAnswerQuestions } from "./analytics.server";
+import { answerPairs, parseAnswerQuestions, stepIdForQuestion } from "./answers";
 import {
   chooseAttribution,
   parseOrderDiscountCodes,
@@ -65,7 +66,7 @@ async function findRecentSubscriber(shopId: string, email: string | null) {
   const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
   const { data } = await supabase
     .from("subscribers")
-    .select("id, campaign_id, variant_id, created_at")
+    .select("id, campaign_id, variant_id, created_at, answers")
     .eq("shop_id", shopId)
     .eq("email_normalized", normalized)
     .gte("created_at", since)
@@ -78,6 +79,7 @@ async function findRecentSubscriber(shopId: string, email: string | null) {
     campaignId: (data.campaign_id as string) ?? null,
     variantId: (data.variant_id as string) ?? null,
     createdAt: String(data.created_at),
+    answers: data.answers && typeof data.answers === "object" ? (data.answers as Record<string, unknown>) : {},
   };
 }
 
@@ -191,6 +193,14 @@ export async function attributeShopifyOrder(input: {
           reportDate,
           revenue: money.total,
         });
+        await bumpAnswerRevenue({
+          shopId: input.shopId,
+          variantId: chosen.variantId,
+          subscriberId: chosen.subscriberId,
+          knownAnswers: subscriber?.answers,
+          reportDate,
+          revenue: money.total,
+        });
       }
     }
   }
@@ -219,5 +229,40 @@ export async function attributeShopifyOrder(input: {
     } catch (error) {
       console.error("order tag", error);
     }
+  }
+}
+
+async function bumpAnswerRevenue(input: {
+  shopId: string;
+  variantId: string;
+  subscriberId: string | null;
+  knownAnswers?: Record<string, unknown>;
+  reportDate: string;
+  revenue: number;
+}): Promise<void> {
+  let answers = input.knownAnswers ?? {};
+  if (!Object.keys(answers).length && input.subscriberId) {
+    const { data } = await supabase
+      .from("subscribers")
+      .select("answers")
+      .eq("id", input.subscriberId)
+      .maybeSingle();
+    if (data?.answers && typeof data.answers === "object") {
+      answers = data.answers as Record<string, unknown>;
+    }
+  }
+  const pairs = answerPairs(answers);
+  if (!pairs.length) return;
+  const questions = parseAnswerQuestions(await loadVariantAnswerQuestions(input.shopId, input.variantId));
+  for (const pair of pairs) {
+    await bumpAnswerFacts({
+      shopId: input.shopId,
+      variantId: input.variantId,
+      stepId: stepIdForQuestion(questions, pair.questionKey),
+      answerKey: pair.value,
+      reportDate: input.reportDate,
+      questionKey: pair.questionKey,
+      revenue: input.revenue,
+    });
   }
 }

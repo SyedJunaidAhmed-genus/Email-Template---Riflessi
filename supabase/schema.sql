@@ -704,6 +704,7 @@ create table if not exists variants (
   is_control boolean not null default false,
   primary_game_id text,
   funnel_steps jsonb not null default '[]'::jsonb,
+  answer_questions jsonb not null default '[]'::jsonb,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -902,8 +903,10 @@ create table if not exists answer_facts (
   step_id text not null,
   answer_key text not null,
   report_date date not null,
+  question_key text not null default '',
   count integer not null default 0,
   submits integer not null default 0,
+  attributed_revenue numeric(14,2) not null default 0,
   primary key (shop_id, variant_id, step_id, answer_key, report_date)
 );
 
@@ -1411,5 +1414,40 @@ begin
       where shop_id = p_shop_id and redeemed_at is not null
       group by 1, 2, 3
   ) red using (shop_id, reward_id, report_date);
+end;
+$$;
+
+create or replace function bump_answer_facts(
+  p_shop_id uuid,
+  p_variant_id uuid,
+  p_step_id text,
+  p_answer_key text,
+  p_date date,
+  p_question_key text default '',
+  p_count integer default 0,
+  p_submits integer default 0,
+  p_revenue numeric default 0
+)
+returns void
+language plpgsql
+as $$
+begin
+  insert into answer_facts (
+    shop_id, variant_id, step_id, answer_key, report_date, question_key,
+    count, submits, attributed_revenue
+  )
+  values (
+    p_shop_id, p_variant_id, p_step_id, p_answer_key, p_date, p_question_key,
+    p_count, p_submits, p_revenue
+  )
+  on conflict (shop_id, variant_id, step_id, answer_key, report_date)
+  do update set
+    question_key = case
+      when excluded.question_key <> '' then excluded.question_key
+      else answer_facts.question_key
+    end,
+    count = answer_facts.count + excluded.count,
+    submits = answer_facts.submits + excluded.submits,
+    attributed_revenue = answer_facts.attributed_revenue + excluded.attributed_revenue;
 end;
 $$;

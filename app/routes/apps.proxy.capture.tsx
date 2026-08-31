@@ -15,7 +15,8 @@ import {
   shopKey,
   visitorKey,
 } from "../lib/rate-limit";
-import { bumpGameFacts, bumpStepFacts } from "../lib/analytics.server";
+import { bumpGameFacts, bumpStepFacts, bumpAnswerFacts, loadVariantAnswerQuestions } from "../lib/analytics.server";
+import { answerPairs, parseAnswerQuestions, stepIdForQuestion } from "../lib/answers";
 import { shopDate } from "../lib/dates";
 import {
   captureReward,
@@ -160,6 +161,18 @@ export const action = async ({ request }: ActionFunctionArgs) => {
           device,
           visitorType,
           advances: 1,
+        });
+      }
+      const questions = parseAnswerQuestions(await loadVariantAnswerQuestions(shop.id, variantRow.id));
+      for (const pair of answerPairs(answers)) {
+        await bumpAnswerFacts({
+          shopId: shop.id,
+          variantId: variantRow.id,
+          stepId: stepIdForQuestion(questions, pair.questionKey),
+          answerKey: pair.value,
+          reportDate,
+          questionKey: pair.questionKey,
+          submits: 1,
         });
       }
     }

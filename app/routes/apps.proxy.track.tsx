@@ -7,6 +7,7 @@ import {
   bumpVariantFacts,
   bumpGameFacts,
   bumpStepFacts,
+  bumpAnswerFacts,
 } from "../lib/analytics.server";
 import { recordHoldoutVisitor } from "../lib/attribution.server";
 import { shopDate } from "../lib/dates";
@@ -157,6 +158,22 @@ export const action = async ({ request }: ActionFunctionArgs) => {
             advances: event === "step_advance" ? 1 : 0,
             exits: event === "close" ? 1 : 0,
           });
+        }
+        if (event === "answer") {
+          const questionKey = String(payload.questionKey || "").trim();
+          const value = String(payload.value || "").trim();
+          const answerStep = stepId || String(payload.stepId || "").trim();
+          if (questionKey && value && answerStep) {
+            await bumpAnswerFacts({
+              shopId: shop.id,
+              variantId,
+              stepId: answerStep,
+              answerKey: value,
+              reportDate,
+              questionKey,
+              count: 1,
+            });
+          }
         }
       }
     }

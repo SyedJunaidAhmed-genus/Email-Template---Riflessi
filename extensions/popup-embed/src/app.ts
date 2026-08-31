@@ -340,6 +340,25 @@ function showCampaign(campaign: LegacyCampaign, variantId: string): void {
     innerDestroy();
   };
   bindCapture(rendered.root, campaign, variantId, () => rendered?.destroy(), () => currentStepId, doc);
+  try {
+    rendered.root.addEventListener("change", (event) => {
+      try {
+        const el = event.target as HTMLInputElement | null;
+        const key = el?.getAttribute?.("data-question-key")?.trim();
+        const value = String(el?.value || "").trim();
+        if (!key || !value || !el?.checked) return;
+        track(campaign.id, "answer", {
+          variantId,
+          stepId: currentStepId || null,
+          payload: { stepId: currentStepId, questionKey: key, value },
+        });
+      } catch {
+        /* fail silent */
+      }
+    });
+  } catch {
+    /* fail silent */
+  }
   onPopupPainted(rendered.root, campaign.id, variantId, () => currentStepId);
   const appSrc = w.__EMAIL_POPUP_APP_SRC__ || "";
   const gameStartedAt = new Map<string, number>();

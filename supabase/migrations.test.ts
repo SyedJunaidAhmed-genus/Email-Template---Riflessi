@@ -84,3 +84,10 @@ test("017 builds attribution report tables instead of scanning orders in dashboa
   assert.match(sql, /daily_shop_order_facts/);
   assert.match(sql, /refresh_attribution_reports/);
 });
+
+test("018 stores answer_facts revenue and denormalised question labels", () => {
+  const sql = readFileSync(new URL("./migrations/018_answer_facts.sql", import.meta.url), "utf8");
+  assert.match(sql, /answer_questions/);
+  assert.match(sql, /attributed_revenue/);
+  assert.match(sql, /bump_answer_facts/);
+});

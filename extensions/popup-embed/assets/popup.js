@@ -347,6 +347,9 @@
       return res.json();
     })
     .then(function (data) {
+      if (data && typeof data.timezone === "string" && data.timezone) {
+        shopTz = data.timezone;
+      }
       var campaigns = (data && data.campaigns) || [];
       if (!campaigns.length) return;
       arm(campaigns[0]);

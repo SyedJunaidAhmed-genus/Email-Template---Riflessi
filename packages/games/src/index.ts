@@ -14,6 +14,7 @@ export { editorGame, EDITOR_GAMES, mergeGameConfig, setConfigKey, setConfigPath 
 export { spinWheel, type SpinWheelConfig, type WheelSlice } from "./spin-wheel.ts";
 export { mysteryBox, type MysteryBoxConfig } from "./mystery-box.ts";
 export { pickACard, type PickACardConfig } from "./pick-a-card.ts";
+export { scratchCard, type ScratchCardConfig } from "./scratch-card.ts";
 export { mountCardReveal, type CardRevealOptions } from "./card-reveal.ts";
 export {
   addOutcome,

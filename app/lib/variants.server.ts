@@ -1,5 +1,7 @@
 import supabase from "../db.server";
+import { bustCampaignsCache } from "./delivery";
 import { starterPopupDocument } from "./editor-document";
+import { editorWorkingDocument } from "./editor-persist";
 import type { PopupDocument } from "@email-popup/schema";
 import { validatePopupDocument } from "@email-popup/schema";
 
@@ -101,12 +103,6 @@ export async function saveVariantRevision(input: {
 }): Promise<{ createdAt: string }> {
   const checked = validatePopupDocument(input.document);
   if (!checked.ok) throw new Error(checked.errors.join("; "));
-  const { error: liveError } = await supabase
-    .from("variants")
-    .update({ document: checked.document, name: checked.document.name })
-    .eq("id", input.variantId)
-    .eq("shop_id", input.shopId);
-  if (liveError) throw new Error(liveError.message);
   const { data, error } = await supabase
     .from("variant_revisions")
     .insert({
@@ -120,6 +116,50 @@ export async function saveVariantRevision(input: {
     .single();
   if (error) throw new Error(error.message);
   return { createdAt: String(data.created_at) };
+}
+
+export async function latestRevisionDocument(variantId: string): Promise<PopupDocument | null> {
+  const { data, error } = await supabase
+    .from("variant_revisions")
+    .select("document")
+    .eq("variant_id", variantId)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) return null;
+  const checked = validatePopupDocument(data.document);
+  return checked.ok ? checked.document : null;
+}
+
+export async function editorDocumentForVariant(
+  live: PopupDocument,
+  variantId: string,
+): Promise<PopupDocument> {
+  return editorWorkingDocument(live, await latestRevisionDocument(variantId));
+}
+
+export async function publishVariantDocument(input: {
+  shopId: string;
+  variantId: string;
+  document: PopupDocument;
+  createdBy: string;
+}): Promise<{ createdAt: string }> {
+  const checked = validatePopupDocument(input.document);
+  if (!checked.ok) throw new Error(checked.errors.join("; "));
+  const saved = await saveVariantRevision({
+    ...input,
+    document: checked.document,
+    label: "Publish",
+  });
+  const { error } = await supabase
+    .from("variants")
+    .update({ document: checked.document, name: checked.document.name })
+    .eq("id", input.variantId)
+    .eq("shop_id", input.shopId);
+  if (error) throw new Error(error.message);
+  bustCampaignsCache(input.shopId);
+  return saved;
 }
 
 export type RevisionRow = {

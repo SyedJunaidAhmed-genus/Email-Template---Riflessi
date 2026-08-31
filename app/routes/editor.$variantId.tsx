@@ -40,9 +40,11 @@ import {
   type ZoomMode,
 } from "../lib/editor-tree";
 import {
+  editorDocumentForVariant,
   getVariant,
   latestRevisionAt,
   listVariantRevisions,
+  publishVariantDocument,
   restoreVariantRevision,
   saveVariantRevision,
 } from "../lib/variants.server";
@@ -52,12 +54,13 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   const session = requireEditorSession(request, variantId);
   const variant = await getVariant(session.shopId, variantId);
   if (!variant) throw new Response("Not found", { status: 404 });
+  const document = await editorDocumentForVariant(variant.document, variant.id);
   const savedAt = await latestRevisionAt(variant.id);
   const revisions = await listVariantRevisions(variant.id);
   return {
     variantId: variant.id,
-    name: variant.name,
-    document: variant.document,
+    name: document.name,
+    document,
     savedAt,
     revisions,
     userId: session.userId,
@@ -95,7 +98,11 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
     ...parsed.document,
     name: typeof body.name === "string" && body.name.trim() ? body.name.trim() : parsed.document.name,
   };
-  const saved = await saveVariantRevision({
+  const persist =
+    body.intent === "publish"
+      ? publishVariantDocument
+      : saveVariantRevision;
+  const saved = await persist({
     shopId: session.shopId,
     variantId: variant.id,
     document,
@@ -330,6 +337,17 @@ export default function EditorShell() {
           }
         >
           Save
+        </button>
+        <button
+          type="button"
+          onClick={() =>
+            fetcher.submit(JSON.stringify({ intent: "publish", document: doc, name }), {
+              method: "post",
+              encType: "application/json",
+            })
+          }
+        >
+          Publish
         </button>
       </header>
       <div className="ep-editor__body">

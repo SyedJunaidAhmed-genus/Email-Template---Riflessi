@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Form, useRouteLoaderData } from "react-router";
-import { DATE_PRESETS } from "../lib/dates";
+import { DATE_PRESETS, formatPausedOn } from "../lib/dates";
 import { themeAppEmbedDeepLinkUrl } from "../lib/theme-urls";
 import { APP_NAME } from "../constants/branding";
 
@@ -80,6 +80,27 @@ export function AppEmbedSetupBanner() {
           Open theme editor
         </s-link>
         , toggle the embed on, and save.
+      </s-text>
+    </s-banner>
+  );
+}
+
+export function MerchantPausedBanner({
+  paused,
+  pausedAt,
+  timeZone,
+}: {
+  paused: boolean;
+  pausedAt: string | null;
+  timeZone: string;
+}) {
+  if (!paused) return null;
+  const when = formatPausedOn(pausedAt, timeZone);
+  return (
+    <s-banner tone="warning" heading="Popups are paused">
+      <s-text>
+        {when ? `Paused on ${when}. ` : ""}
+        No popups are showing on your storefront. Your campaigns are unchanged.
       </s-text>
     </s-banner>
   );

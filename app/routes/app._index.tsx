@@ -7,8 +7,7 @@ import { loadShopFacts } from "../lib/analytics.server";
 import { listCampaigns } from "../lib/campaigns.server";
 import { getKlaviyoAccount } from "../lib/klaviyo.server";
 import { formatNumber, formatPercent, conversionRate } from "../lib/format";
-import { DateRangeBar, Metric } from "../components/ui";
-import { AppEmbedSetupBanner } from "../components/AppEmbedDeepLink";
+import { DateRangeBar, Metric, AppEmbedSetupBanner, MerchantPausedBanner } from "../components/ui";
 import { APP_NAME } from "../constants/branding";
 
 type AppLayoutData = {
@@ -44,7 +43,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
 };
 
 export default function Dashboard() {
-  const { current, range, publishedCount, campaignCount, klaviyoConnected } =
+  const { current, range, publishedCount, campaignCount, klaviyoConnected, shop } =
     useLoaderData<typeof loader>();
   const layout = useRouteLoaderData("routes/app") as AppLayoutData | undefined;
   const rate = conversionRate(current.submits, current.impressions);
@@ -57,6 +56,11 @@ export default function Dashboard() {
           subscriber to Klaviyo for marketing.
         </s-paragraph>
         <AppEmbedSetupBanner />
+        <MerchantPausedBanner
+          paused={shop.popups_paused_by_merchant}
+          pausedAt={shop.popups_paused_at}
+          timeZone={shop.iana_timezone}
+        />
         {!klaviyoConnected ? (
           <s-banner tone="info" heading="Connect Klaviyo">
             Subscribers stay in this app until Klaviyo is connected. Open Integrations

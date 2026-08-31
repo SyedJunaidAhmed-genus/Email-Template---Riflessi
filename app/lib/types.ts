@@ -25,6 +25,8 @@ export type ShopRecord = {
   settings: ShopSettings;
   popups_disabled: boolean;
   popups_paused_by_merchant: boolean;
+  popups_paused_at: string | null;
+  popups_paused_by: string | null;
   pinned_app_version: string | null;
 };
 

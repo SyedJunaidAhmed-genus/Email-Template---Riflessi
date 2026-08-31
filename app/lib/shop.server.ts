@@ -126,6 +126,8 @@ function normalizeShop(row: Record<string, unknown>): ShopRecord {
     settings: { ...DEFAULT_SETTINGS, ...((row.settings as ShopSettings) || {}) },
     popups_disabled: Boolean(row.popups_disabled),
     popups_paused_by_merchant: Boolean(row.popups_paused_by_merchant),
+    popups_paused_at: (row.popups_paused_at as string) ?? null,
+    popups_paused_by: (row.popups_paused_by as string) ?? null,
     pinned_app_version: (row.pinned_app_version as string) ?? null,
   };
 }

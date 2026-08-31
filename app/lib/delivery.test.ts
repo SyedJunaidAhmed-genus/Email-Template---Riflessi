@@ -69,6 +69,8 @@ test("merchant pause patch never writes ops disable columns", () => {
   assert.equal("popups_disabled_reason" in patch, false);
   assert.equal(patch.popups_paused_by_merchant, true);
   assert.equal(patch.popups_paused_by, "staff_1");
+  assert.equal("status" in patch, false);
+  assert.equal("campaigns" in patch, false);
 });
 
 test("campaigns cache returns the stored payload until TTL", () => {

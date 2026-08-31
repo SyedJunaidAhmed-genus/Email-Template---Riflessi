@@ -10,7 +10,7 @@ import { listCampaigns, listTemplates, createCampaign } from "../lib/campaigns.s
 import { loadCampaignFacts } from "../lib/analytics.server";
 import { resolveRange } from "../lib/dates";
 import { formatNumber, formatPercent, conversionRate } from "../lib/format";
-import { AppEmbedSetupBanner, StatusBadge } from "../components/ui";
+import { AppEmbedSetupBanner, MerchantPausedBanner, StatusBadge } from "../components/ui";
 import { embeddedRedirect } from "../lib/embedded-app.server";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
@@ -21,7 +21,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     listTemplates(),
     loadCampaignFacts(shop.id, range.start, range.end),
   ]);
-  return { campaigns, templates, facts };
+  return { shop, campaigns, templates, facts };
 };
 
 export const action = async ({ request }: ActionFunctionArgs) => {
@@ -38,12 +38,17 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 };
 
 export default function CampaignsIndex() {
-  const { campaigns, templates, facts } = useLoaderData<typeof loader>();
+  const { shop, campaigns, templates, facts } = useLoaderData<typeof loader>();
 
   return (
     <s-page heading="Campaigns">
       <s-stack direction="block" gap="base">
         <AppEmbedSetupBanner />
+        <MerchantPausedBanner
+          paused={shop.popups_paused_by_merchant}
+          pausedAt={shop.popups_paused_at}
+          timeZone={shop.iana_timezone}
+        />
         <s-section heading="Start from a template">
           <s-paragraph color="subdued">
             Gaming and other custom HTML templates can be pasted later. These starters

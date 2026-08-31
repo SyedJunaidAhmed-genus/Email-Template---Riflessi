@@ -4,13 +4,18 @@ import { test } from "node:test";
 import type { ElementNode, PopupDocument } from "@email-popup/schema";
 import { starterPopupDocument } from "./editor-document.ts";
 import {
+  duplicateElement,
   findInDocument,
   findParentInDocument,
   insertionIndexAlongAxis,
   isTextElement,
   layerRows,
   moveAmongSiblings,
+  moveTo,
+  removeElement,
   setElementContent,
+  toggleHidden,
+  wrapInContainer,
   zoomFactor,
 } from "./editor-tree.ts";
 
@@ -78,4 +83,48 @@ test("zoom fit never exceeds 100 percent", () => {
   assert.equal(zoomFactor("50", 1), 0.5);
   assert.equal(zoomFactor("150", 1), 1.5);
   assert.equal(zoomFactor("100", 0.2), 1);
+});
+
+test("duplicate clones a node with new ids as the next sibling", () => {
+  const doc = rowDoc();
+  let n = 0;
+  const next = duplicateElement(doc, "a", () => `x${++n}`);
+  assert.deepEqual(
+    findInDocument(next, "row")?.children?.map((child) => child.id),
+    ["a", "x1", "b", "c"],
+  );
+  assert.equal(findInDocument(next, "x1")?.props.content, "A");
+});
+
+test("wrap in container replaces the node with a box parent", () => {
+  const doc = rowDoc();
+  const next = wrapInContainer(doc, "b", () => "box1");
+  const row = findInDocument(next, "row");
+  assert.deepEqual(row?.children?.map((child) => child.id), ["a", "box1", "c"]);
+  assert.deepEqual(findInDocument(next, "box1")?.children?.map((child) => child.id), ["b"]);
+});
+
+test("delete refuses shell and placeholder, and removes a sibling", () => {
+  const doc = rowDoc();
+  assert.equal(removeElement(doc, "shell").shell.id, "shell");
+  assert.equal(findInDocument(removeElement(doc, "ph"), "ph")?.type, "placeholder");
+  assert.deepEqual(
+    findInDocument(removeElement(doc, "b"), "row")?.children?.map((child) => child.id),
+    ["a", "c"],
+  );
+});
+
+test("moveTo reparents and refuses a drop into the dragged subtree", () => {
+  const doc = wrapInContainer(rowDoc(), "a", () => "box1");
+  const nested = moveTo(doc, "b", "box1", 1);
+  assert.equal(findParentInDocument(nested, "b")?.parent.id, "box1");
+  const blocked = moveTo(nested, "box1", "b", 0);
+  assert.equal(findParentInDocument(blocked, "box1")?.parent.id, "row");
+});
+
+test("hide on mobile toggles visibility.mobile", () => {
+  const doc = rowDoc();
+  const hidden = toggleHidden(doc, "a", "mobile");
+  assert.equal(findInDocument(hidden, "a")?.visibility?.mobile, false);
+  assert.equal(findInDocument(toggleHidden(hidden, "a", "mobile"), "a")?.visibility?.mobile, true);
 });

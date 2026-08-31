@@ -139,3 +139,164 @@ export function zoomFactor(zoom: ZoomMode, fitScale: number): number {
   if (zoom === "fit") return Math.max(0.2, Math.min(fitScale, 1));
   return 1;
 }
+
+export function allIds(doc: PopupDocument): string[] {
+  const ids: string[] = [];
+  const walk = (node: ElementNode) => {
+    ids.push(node.id);
+    for (const child of node.children ?? []) walk(child);
+  };
+  walk(doc.shell);
+  for (const step of doc.steps) walk(step.content);
+  return ids;
+}
+
+export function makeIdFactory(doc: PopupDocument): () => string {
+  const used = new Set(allIds(doc));
+  return () => {
+    let id = "";
+    do {
+      id = `el_${Math.random().toString(36).slice(2, 10)}`;
+    } while (used.has(id));
+    used.add(id);
+    return id;
+  };
+}
+
+export function cloneWithNewIds(node: ElementNode, nextId: () => string): ElementNode {
+  return {
+    ...node,
+    id: nextId(),
+    children: node.children?.map((child) => cloneWithNewIds(child, nextId)),
+  };
+}
+
+export function isProtectedLayer(node: ElementNode | null): boolean {
+  return !node || node.id === "shell" || node.type === "placeholder";
+}
+
+export function replaceNode(doc: PopupDocument, id: string, next: ElementNode): PopupDocument {
+  if (doc.shell.id === id) return { ...doc, shell: next };
+  const stepHit = doc.steps.some((step) => step.content.id === id);
+  if (stepHit) {
+    return {
+      ...doc,
+      steps: doc.steps.map((step) => (step.content.id === id ? { ...step, content: next } : step)),
+    };
+  }
+  const loc = findParentInDocument(doc, id);
+  if (!loc?.parent.children) return doc;
+  const kids = loc.parent.children.slice();
+  kids[loc.index] = next;
+  return updateDocumentElement(doc, loc.parent.id, (node) => ({ ...node, children: kids }));
+}
+
+export function removeElement(doc: PopupDocument, id: string): PopupDocument {
+  const node = findInDocument(doc, id);
+  if (isProtectedLayer(node)) return doc;
+  if (doc.steps.some((step) => step.content.id === id)) return doc;
+  const loc = findParentInDocument(doc, id);
+  if (!loc?.parent.children) return doc;
+  const kids = loc.parent.children.filter((child) => child.id !== id);
+  return updateDocumentElement(doc, loc.parent.id, (item) => ({ ...item, children: kids }));
+}
+
+export function insertChild(
+  doc: PopupDocument,
+  parentId: string,
+  child: ElementNode,
+  index?: number,
+): PopupDocument {
+  const parent = findInDocument(doc, parentId);
+  if (!parent || parent.type === "placeholder") return doc;
+  const kids = parent.children ? parent.children.slice() : [];
+  const at = index == null ? kids.length : Math.max(0, Math.min(index, kids.length));
+  kids.splice(at, 0, child);
+  return updateDocumentElement(doc, parentId, (node) => ({ ...node, children: kids }));
+}
+
+export function isDescendant(doc: PopupDocument, ancestorId: string, id: string): boolean {
+  const ancestor = findInDocument(doc, ancestorId);
+  if (!ancestor || ancestorId === id) return false;
+  return Boolean(findElement(ancestor, id));
+}
+
+export function moveTo(
+  doc: PopupDocument,
+  id: string,
+  parentId: string,
+  index: number,
+): PopupDocument {
+  if (id === parentId || isDescendant(doc, id, parentId)) return doc;
+  const node = findInDocument(doc, id);
+  if (!node || isProtectedLayer(node) || doc.steps.some((step) => step.content.id === id)) return doc;
+  const stripped = removeElement(doc, id);
+  const parent = findInDocument(stripped, parentId);
+  if (!parent) return doc;
+  const from = findParentInDocument(doc, id);
+  let at = index;
+  if (from?.parent.id === parentId && from.index < index) at = Math.max(0, index - 1);
+  return insertChild(stripped, parentId, node, at);
+}
+
+export function duplicateElement(doc: PopupDocument, id: string, nextId: () => string): PopupDocument {
+  const node = findInDocument(doc, id);
+  if (!node || node.id === "shell") return doc;
+  const clone = cloneWithNewIds(node, nextId);
+  const loc = findParentInDocument(doc, id);
+  if (loc) return insertChild(doc, loc.parent.id, clone, loc.index + 1);
+  return doc;
+}
+
+export function wrapInContainer(doc: PopupDocument, id: string, nextId: () => string): PopupDocument {
+  const node = findInDocument(doc, id);
+  if (!node || node.id === "shell") return doc;
+  const wrap: ElementNode = {
+    id: nextId(),
+    type: "container",
+    name: "box",
+    props: {},
+    style: {},
+    children: [node],
+  };
+  return replaceNode(doc, id, wrap);
+}
+
+export function renameElement(doc: PopupDocument, id: string, name: string): PopupDocument {
+  return updateDocumentElement(doc, id, (node) => ({ ...node, name }));
+}
+
+export function setElementStyle(
+  doc: PopupDocument,
+  id: string,
+  style: ElementNode["style"],
+): PopupDocument {
+  return updateDocumentElement(doc, id, (node) => ({ ...node, style: { ...style } }));
+}
+
+export function toggleHidden(
+  doc: PopupDocument,
+  id: string,
+  viewport: "mobile" | "desktop",
+): PopupDocument {
+  return updateDocumentElement(doc, id, (node) => {
+    const visibility = node.visibility ?? { mobile: true, desktop: true };
+    return {
+      ...node,
+      visibility: { ...visibility, [viewport]: visibility[viewport] === false },
+    };
+  });
+}
+
+export function moveSibling(doc: PopupDocument, id: string, direction: "up" | "down"): PopupDocument {
+  const loc = findParentInDocument(doc, id);
+  if (!loc) return doc;
+  const toIndex = direction === "up" ? loc.index - 1 : loc.index;
+  if (direction === "up" && loc.index === 0) return doc;
+  if (direction === "down" && loc.index >= (loc.parent.children?.length ?? 0) - 1) return doc;
+  return moveAmongSiblings(doc, id, toIndex);
+}
+
+export function defaultBox(id: string): ElementNode {
+  return { id, type: "container", name: "box", props: {}, style: {}, children: [] };
+}

@@ -2,18 +2,30 @@ import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import { useFetcher, useLoaderData } from "react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { renderPopup } from "@email-popup/renderer";
-import { validatePopupDocument, type PopupDocument } from "@email-popup/schema";
+import { validatePopupDocument, type ElementNode, type PopupDocument } from "@email-popup/schema";
 import { requireEditorSession } from "../lib/editor-auth.server";
 import {
+  defaultBox,
+  duplicateElement,
   elementLabel,
   findInDocument,
   findParentInDocument,
   insertionIndexAlongAxis,
+  insertChild,
   isTextElement,
   layerRows,
+  makeIdFactory,
   moveAmongSiblings,
+  moveSibling,
+  moveTo,
+  removeElement,
+  renameElement,
   setElementContent,
+  setElementStyle,
+  toggleHidden,
+  wrapInContainer,
   zoomFactor,
+  type LayerRow,
   type ZoomMode,
 } from "../lib/editor-tree";
 import {
@@ -103,6 +115,7 @@ export default function EditorShell() {
   const [frames, setFrames] = useState<"both" | "mobile" | "desktop">("both");
   const [playNonce, setPlayNonce] = useState(0);
   const [fitScale, setFitScale] = useState(1);
+  const [copiedStyle, setCopiedStyle] = useState<ElementNode["style"] | null>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
   const skipAutosave = useRef(true);
   const revisions =
@@ -274,7 +287,11 @@ export default function EditorShell() {
               stepId={stepId}
               selectedId={selectedId}
               hoveredId={hoveredId}
+              copiedStyle={copiedStyle}
               onSelect={setSelectedId}
+              onHover={setHoveredId}
+              onChange={pushDoc}
+              onCopyStyle={setCopiedStyle}
             />
           )}
           <h2 className="ep-editor__muted">Version history</h2>
@@ -379,49 +396,193 @@ function LayerList({
   stepId,
   selectedId,
   hoveredId,
+  copiedStyle,
   onSelect,
+  onHover,
+  onChange,
+  onCopyStyle,
 }: {
   doc: PopupDocument;
   stepId: string;
   selectedId: string | null;
   hoveredId: string | null;
+  copiedStyle: ElementNode["style"] | null;
   onSelect: (id: string) => void;
+  onHover: (id: string | null) => void;
+  onChange: (doc: PopupDocument) => void;
+  onCopyStyle: (style: ElementNode["style"]) => void;
 }) {
   const rows = layerRows(doc, stepId);
-  const rowClass = (id: string) =>
-    id === selectedId ? "is-on" : id === hoveredId ? "is-hover" : undefined;
+  const [menuId, setMenuId] = useState<string | null>(null);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [drop, setDrop] = useState<{ id: string; where: "before" | "after" | "child" } | null>(null);
+
+  const applyDrop = (target: LayerRow, where: "before" | "after" | "child") => {
+    if (!dragId || dragId === target.id) return;
+    if (where === "child") {
+      const parent = findInDocument(doc, target.id);
+      onChange(moveTo(doc, dragId, target.id, parent?.children?.length ?? 0));
+      return;
+    }
+    const loc = findParentInDocument(doc, target.id);
+    if (!loc) return;
+    const index = where === "before" ? loc.index : loc.index + 1;
+    onChange(moveTo(doc, dragId, loc.parent.id, index));
+  };
+
+  const run = (id: string, intent: string) => {
+    const ids = makeIdFactory(doc);
+    const node = findInDocument(doc, id);
+    if (!node) return;
+    if (intent === "rename") {
+      setRenamingId(id);
+      setMenuId(null);
+      return;
+    }
+    if (intent === "duplicate") onChange(duplicateElement(doc, id, ids));
+    if (intent === "delete") onChange(removeElement(doc, id));
+    if (intent === "wrap") onChange(wrapInContainer(doc, id, ids));
+    if (intent === "copy") onCopyStyle(node.style);
+    if (intent === "paste" && copiedStyle) onChange(setElementStyle(doc, id, copiedStyle));
+    if (intent === "up") onChange(moveSibling(doc, id, "up"));
+    if (intent === "down") onChange(moveSibling(doc, id, "down"));
+    if (intent === "hide-mobile") onChange(toggleHidden(doc, id, "mobile"));
+    if (intent === "hide-desktop") onChange(toggleHidden(doc, id, "desktop"));
+    setMenuId(null);
+  };
+
+  const renderRow = (row: LayerRow) => {
+    const hidden = findInDocument(doc, row.id)?.visibility;
+    return (
+      <div
+        key={row.id}
+        className={[
+          "ep-editor__layer",
+          row.id === selectedId ? "is-on" : "",
+          row.id === hoveredId ? "is-hover" : "",
+          drop?.id === row.id ? `is-drop-${drop.where}` : "",
+        ]
+          .filter(Boolean)
+          .join(" ")}
+        style={{ marginLeft: row.depth * 12 }}
+        draggable
+        onClick={() => onSelect(row.id)}
+        onMouseEnter={() => onHover(row.id)}
+        onMouseLeave={() => onHover(null)}
+        onDragStart={() => setDragId(row.id)}
+        onDragEnd={() => {
+          setDragId(null);
+          setDrop(null);
+        }}
+        onDragOver={(event) => {
+          event.preventDefault();
+          const rect = event.currentTarget.getBoundingClientRect();
+          const y = event.clientY - rect.top;
+          const where = y < rect.height * 0.25 ? "before" : y > rect.height * 0.75 ? "after" : "child";
+          setDrop({ id: row.id, where });
+        }}
+        onDrop={(event) => {
+          event.preventDefault();
+          const rect = event.currentTarget.getBoundingClientRect();
+          const y = event.clientY - rect.top;
+          const where = y < rect.height * 0.25 ? "before" : y > rect.height * 0.75 ? "after" : "child";
+          applyDrop(row, where);
+          setDragId(null);
+          setDrop(null);
+        }}
+      >
+        <span className="ep-editor__layer-type">{row.type}</span>
+        {renamingId === row.id ? (
+          <input
+            autoFocus
+            defaultValue={row.name}
+            aria-label="Name"
+            onBlur={(event) => {
+              onChange(renameElement(doc, row.id, event.target.value));
+              setRenamingId(null);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") (event.target as HTMLInputElement).blur();
+            }}
+          />
+        ) : (
+          <span>
+            {row.name}
+            {hidden?.mobile === false ? " · off mobile" : ""}
+            {hidden?.desktop === false ? " · off desktop" : ""}
+          </span>
+        )}
+        <span className="ep-editor__layer-actions">
+          <button
+            type="button"
+            title="Insert child"
+            onClick={(event) => {
+              event.stopPropagation();
+              onChange(insertChildBox(doc, row.id));
+            }}
+          >
+            +
+          </button>
+          <button
+            type="button"
+            title="Layer menu"
+            onClick={(event) => {
+              event.stopPropagation();
+              setMenuId(menuId === row.id ? null : row.id);
+            }}
+          >
+            ⋯
+          </button>
+        </span>
+        {menuId === row.id ? (
+          <div className="ep-editor__menu" role="menu">
+            {(
+              [
+                ["rename", "Rename"],
+                ["duplicate", "Duplicate"],
+                ["delete", "Delete"],
+                ["wrap", "Wrap in container"],
+                ["copy", "Copy style"],
+                ["paste", "Paste style"],
+                ["up", "Move up"],
+                ["down", "Move down"],
+                ["hide-mobile", "Hide on mobile"],
+                ["hide-desktop", "Hide on desktop"],
+              ] as const
+            ).map(([intent, label]) => (
+              <button
+                key={intent}
+                type="button"
+                role="menuitem"
+                disabled={intent === "paste" && !copiedStyle}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  run(row.id, intent);
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        ) : null}
+      </div>
+    );
+  };
+
   return (
     <div>
       <p className="ep-editor__muted">Template used in all steps</p>
-      {rows
-        .filter((row) => row.region === "shell")
-        .map((row) => (
-          <button
-            key={row.id}
-            type="button"
-            className={rowClass(row.id)}
-            style={{ display: "block", marginLeft: row.depth * 12 }}
-            onClick={() => onSelect(row.id)}
-          >
-            {row.name}
-          </button>
-        ))}
+      {rows.filter((row) => row.region === "shell").map(renderRow)}
       <p className="ep-editor__muted">Content unique to this step</p>
-      {rows
-        .filter((row) => row.region === "step")
-        .map((row) => (
-          <button
-            key={row.id}
-            type="button"
-            className={rowClass(row.id)}
-            style={{ display: "block", marginLeft: row.depth * 12 }}
-            onClick={() => onSelect(row.id)}
-          >
-            {row.name}
-          </button>
-        ))}
+      {rows.filter((row) => row.region === "step").map(renderRow)}
     </div>
   );
+}
+
+function insertChildBox(doc: PopupDocument, parentId: string): PopupDocument {
+  const ids = makeIdFactory(doc);
+  return insertChild(doc, parentId, defaultBox(ids()));
 }
 
 function DeviceFrame(props: {
@@ -771,4 +932,14 @@ const EDITOR_CSS = `
 .ep-editor__frame { position:relative; background:#fff; overflow:hidden; border:0; display:block; }
 .ep-editor__history { list-style: none; padding: 0; margin: 12px 0 0; }
 .ep-editor__history li { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; font-size: 12px; }
+.ep-editor__layer { position:relative; display:flex; gap:6px; align-items:center; padding:4px 6px; border:1px solid transparent; border-radius:6px; cursor:grab; }
+.ep-editor__layer-type { color:var(--ep-muted); font-size:10px; text-transform:uppercase; }
+.ep-editor__layer-actions { margin-left:auto; display:none; gap:4px; }
+.ep-editor__layer:hover .ep-editor__layer-actions, .ep-editor__layer.is-on .ep-editor__layer-actions { display:flex; }
+.ep-editor__layer.is-drop-before { box-shadow: inset 0 2px 0 var(--ep-select); }
+.ep-editor__layer.is-drop-after { box-shadow: inset 0 -2px 0 var(--ep-select); }
+.ep-editor__layer.is-drop-child { outline: 2px solid var(--ep-select); }
+.ep-editor__menu { position:absolute; right:6px; top:28px; z-index:2; display:flex; flex-direction:column; background:var(--ep-paper); border:1px solid var(--ep-hairline); border-radius:8px; padding:4px; min-width:160px; }
+.ep-editor__menu button { text-align:left; }
+.ep-editor__layer input { font:inherit; width:100px; }
 `;

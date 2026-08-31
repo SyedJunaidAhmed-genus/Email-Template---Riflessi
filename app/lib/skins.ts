@@ -31,8 +31,12 @@ const inter: FontRef = { family: "Inter", source: "google", weights: [400, 500, 
 
 function swatch(fill: string): string {
   return `data:image/svg+xml,${encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="800"><rect width="100%" height="100%" fill="${fill}"/></svg>`,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400"><rect width="100%" height="100%" fill="${fill}"/></svg>`,
   )}`;
+}
+
+function photo(id: string): string {
+  return `https://images.unsplash.com/${id}?auto=format&fit=crop&w=800&h=1000&q=80`;
 }
 
 export const SKINS: Skin[] = [
@@ -43,8 +47,8 @@ export const SKINS: Skin[] = [
     palette: { text: "#1A1714", background: "#F7F1E8", accent: "#1A1714", accentForeground: "#F7F1E8" },
     fonts: { display: inter, body: inter },
     radius: 12,
-    assets: { hero: swatch("#C4B6A6") },
-    thumbnail: swatch("#C4B6A6"),
+    assets: { hero: photo("photo-1441986300917-64674bd600d8") },
+    thumbnail: photo("photo-1441986300917-64674bd600d8"),
     copy: {
       headline: "Get 10% off your first order",
       body: "Join the list for new drops and exclusive offers.",
@@ -61,8 +65,8 @@ export const SKINS: Skin[] = [
     palette: { text: "#F4EFE6", background: "#141210", accent: "#F4EFE6", accentForeground: "#141210" },
     fonts: { display: inter, body: inter },
     radius: 8,
-    assets: { hero: swatch("#2A2622") },
-    thumbnail: swatch("#2A2622"),
+    assets: { hero: photo("photo-1519681393784-d120267933ba") },
+    thumbnail: photo("photo-1519681393784-d120267933ba"),
     copy: {
       headline: "Stay a minute",
       body: "Late-night drops, members-only prices. Enter your email.",
@@ -79,8 +83,8 @@ export const SKINS: Skin[] = [
     palette: { text: "#3B2A12", background: "#FFF6E8", accent: "#C45A1A", accentForeground: "#FFFFFF" },
     fonts: { display: inter, body: inter },
     radius: 16,
-    assets: { hero: swatch("#E8B86D") },
-    thumbnail: swatch("#E8B86D"),
+    assets: { hero: photo("photo-1487412720507-e7ab37603c6f") },
+    thumbnail: photo("photo-1487412720507-e7ab37603c6f"),
     copy: {
       headline: "A little something for signing up",
       body: "10% off your first order, plus first look at what's new.",
@@ -98,7 +102,7 @@ export const SKINS: Skin[] = [
     fonts: { display: inter, body: inter },
     radius: 8,
     assets: {},
-    thumbnail: swatch("#EEEEEE"),
+    thumbnail: swatch("#F4F4F4"),
     copy: {
       headline: "Email for 10% off",
       body: "One email. A discount. That's it.",
@@ -116,7 +120,7 @@ export const SKINS: Skin[] = [
     fonts: { display: inter, body: inter },
     radius: 0,
     assets: {},
-    thumbnail: swatch("#DDDDDD"),
+    thumbnail: swatch("#E5E5E5"),
     copy: {
       headline: "10% off your first order",
       body: "Enter your email. No modal.",
@@ -193,11 +197,22 @@ function applyLayout(doc: PopupDocument, skin: Skin): PopupDocument {
         : "modal";
   const overlay =
     skin.layout === "full_bleed"
-      ? { color: "rgba(0,0,0,0.45)", blur: 0 }
+      ? { color: "rgba(20,18,16,0.55)", blur: 0 }
       : doc.settings.overlay;
-  let steps = doc.steps;
   const hero = skin.assets.hero;
-  if (hero && (skin.layout === "split_image" || skin.layout === "image_top" || skin.layout === "full_bleed")) {
+  const shell =
+    skin.layout === "full_bleed" && hero
+      ? {
+          ...doc.shell,
+          style: {
+            ...doc.shell.style,
+            background: { kind: "image" as const, assetId: hero, fit: "cover" as const, posX: 50, posY: 50 },
+          },
+        }
+      : doc.shell;
+  const maxW = { value: 360, unit: "px" as const };
+  let steps = doc.steps;
+  if (hero && (skin.layout === "split_image" || skin.layout === "image_top")) {
     steps = steps.map((step, index) => {
       if (index !== 0) return step;
       const image = imageNode(`${doc.id}_hero`, hero);
@@ -208,7 +223,7 @@ function applyLayout(doc: PopupDocument, skin: Skin): PopupDocument {
             id: `${step.content.id}_split`,
             type: "container",
             props: {},
-            style: { layout: boxLayout("row") },
+            style: { layout: boxLayout("row"), size: { maxWidth: maxW, width: { value: 100, unit: "%" } } },
             children: [
               image,
               {
@@ -228,14 +243,31 @@ function applyLayout(doc: PopupDocument, skin: Skin): PopupDocument {
           id: `${step.content.id}_stack`,
           type: "container",
           props: {},
-          style: { layout: boxLayout("column") },
+          style: { layout: boxLayout("column"), size: { maxWidth: maxW, width: { value: 100, unit: "%" } } },
           children: [image, step.content],
         },
       };
     });
   }
+  if (skin.layout === "card_center" || skin.layout === "full_bleed") {
+    steps = steps.map((step, index) =>
+      index !== 0
+        ? step
+        : {
+            ...step,
+            content: {
+              ...step.content,
+              style: {
+                ...step.content.style,
+                size: { ...step.content.style.size, maxWidth: maxW, width: { value: 100, unit: "%" } },
+              },
+            },
+          },
+    );
+  }
   return {
     ...doc,
+    shell,
     steps,
     settings: { ...doc.settings, layout, overlay },
   };

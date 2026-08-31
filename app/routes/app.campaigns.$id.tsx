@@ -33,7 +33,7 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   return { campaign, rewards };
 };
 
-function configFromForm(form: FormData): CampaignConfig {
+function configFromForm(form: FormData, current?: CampaignConfig): CampaignConfig {
   const triggerType = String(form.get("triggerType") || "delay");
   return {
     ...DEFAULT_CAMPAIGN_CONFIG,
@@ -59,6 +59,8 @@ function configFromForm(form: FormData): CampaignConfig {
       accent: String(form.get("accent") || "#111111"),
       overlay: String(form.get("overlay") || "rgba(0,0,0,0.45)"),
     },
+    skeletonId: current?.skeletonId,
+    skinId: current?.skinId,
   };
 }
 
@@ -147,7 +149,7 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
 
   await updateCampaign(shop.id, campaignId, {
     name: String(form.get("name") || "Campaign"),
-    config: configFromForm(form),
+    config: configFromForm(form, (await getCampaign(shop.id, campaignId))?.config),
     triggers: triggersFromForm(form),
     targeting: targetingFromForm(form),
     frequency: parseFrequency({

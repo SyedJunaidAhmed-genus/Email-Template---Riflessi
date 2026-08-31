@@ -65,6 +65,13 @@ export default function CampaignsIndex() {
               >
                 <s-stack direction="block" gap="small">
                   {item.badge ? <s-text>{item.badge}</s-text> : null}
+                  <img
+                    src={item.skin.thumbnail}
+                    alt=""
+                    width={320}
+                    height={200}
+                    style={{ width: "100%", height: 120, objectFit: "cover", borderRadius: 8 }}
+                  />
                   <s-heading>
                     {item.skeleton.name} · {item.skin.name}
                   </s-heading>

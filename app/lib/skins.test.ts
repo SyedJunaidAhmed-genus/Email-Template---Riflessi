@@ -33,11 +33,15 @@ test("every skinned document validates and keeps consent and No thanks", () => {
   }
 });
 
-test("strip is a bottom banner and nocturne is fullscreen", () => {
+test("strip is a bottom banner and nocturne is fullscreen behind a scrim", () => {
   const strip = skinnedDocument("plain_email", "strip", "doc", "Popup");
   const night = skinnedDocument("plain_email", "nocturne", "doc", "Popup");
   const studio = skinnedDocument("plain_email", "studio", "doc", "Popup");
   assert.equal(strip.settings.layout, "banner_bottom");
   assert.equal(night.settings.layout, "fullscreen");
   assert.equal(studio.settings.layout, "modal");
+  assert.equal(night.shell.style.background && "kind" in night.shell.style.background
+    ? night.shell.style.background.kind
+    : "", "image");
+  assert.match(JSON.stringify(studio.steps[0]?.content.style.size), /360/);
 });

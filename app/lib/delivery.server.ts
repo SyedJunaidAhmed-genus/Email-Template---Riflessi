@@ -3,6 +3,8 @@ import { listPublishedCampaigns } from "./campaigns.server";
 import {
   bustCampaignsCache,
   campaignsPayloadCache,
+  currentAppVersion,
+  resolveAppVersion,
   resolveDelivery,
   shopMerchantPausePatch,
   shopOpsDisablePatch,
@@ -13,6 +15,7 @@ import type { CampaignRecord, ShopRecord } from "./types";
 export type CampaignsEligibility = {
   enabled: boolean;
   timezone: string;
+  appVersion: string;
   campaigns: Array<{
     id: string;
     name: string;
@@ -20,14 +23,20 @@ export type CampaignsEligibility = {
   }>;
 };
 
-async function readKillSwitch(): Promise<{ globalDisabled: boolean }> {
+async function readKillSwitch(): Promise<{
+  globalDisabled: boolean;
+  pinnedAppVersion: string | null;
+}> {
   const { data, error } = await supabase
     .from("kill_switch")
-    .select("global_disabled")
+    .select("global_disabled, pinned_app_version")
     .eq("id", true)
     .maybeSingle();
   if (error) throw new Error(error.message);
-  return { globalDisabled: Boolean(data?.global_disabled) };
+  return {
+    globalDisabled: Boolean(data?.global_disabled),
+    pinnedAppVersion: (data?.pinned_app_version as string) ?? null,
+  };
 }
 
 function mapCampaigns(rows: CampaignRecord[]) {
@@ -42,7 +51,7 @@ export async function getCampaignsEligibility(shop: ShopRecord): Promise<Campaig
   const cached = campaignsPayloadCache.get(shop.id) as CampaignsEligibility | undefined;
   if (cached) return cached;
 
-  const { globalDisabled } = await readKillSwitch();
+  const { globalDisabled, pinnedAppVersion } = await readKillSwitch();
   const gate: DeliveryDecision = resolveDelivery({
     globalDisabled,
     shopDisabled: Boolean(shop.popups_disabled),
@@ -57,6 +66,11 @@ export async function getCampaignsEligibility(shop: ShopRecord): Promise<Campaig
   const payload: CampaignsEligibility = {
     enabled: gate.enabled,
     timezone: shop.iana_timezone,
+    appVersion: resolveAppVersion({
+      shopPin: shop.pinned_app_version,
+      globalPin: pinnedAppVersion,
+      current: currentAppVersion(),
+    }),
     campaigns,
   };
   campaignsPayloadCache.set(shop.id, payload);
@@ -109,4 +123,32 @@ export async function setShopMerchantPause(input: {
   const { error } = await supabase.from("shops").update(patch).eq("id", input.shopId);
   if (error) throw new Error(error.message);
   bustCampaignsCache(input.shopId);
+}
+
+export async function setShopPinnedVersion(input: {
+  shopId: string;
+  pinnedAppVersion: string | null;
+}): Promise<void> {
+  const { error } = await supabase
+    .from("shops")
+    .update({ pinned_app_version: input.pinnedAppVersion })
+    .eq("id", input.shopId);
+  if (error) throw new Error(error.message);
+  bustCampaignsCache(input.shopId);
+}
+
+export async function setGlobalPinnedVersion(input: {
+  pinnedAppVersion: string | null;
+  updatedBy: string;
+}): Promise<void> {
+  const { error } = await supabase
+    .from("kill_switch")
+    .update({
+      pinned_app_version: input.pinnedAppVersion,
+      updated_by: input.updatedBy,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", true);
+  if (error) throw new Error(error.message);
+  bustCampaignsCache();
 }

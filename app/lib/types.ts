@@ -23,6 +23,7 @@ export type ShopRecord = {
   settings: ShopSettings;
   popups_disabled: boolean;
   popups_paused_by_merchant: boolean;
+  pinned_app_version: string | null;
 };
 
 export type SyncJobType = "bootstrap" | "klaviyo_flush" | "sync_shop";

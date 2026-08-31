@@ -95,3 +95,20 @@ export const campaignsPayloadCache = new TtlCache<unknown>(CAMPAIGNS_CACHE_TTL_M
 export function bustCampaignsCache(shopId?: string): void {
   campaignsPayloadCache.bust(shopId);
 }
+
+export function resolveAppVersion(input: {
+  shopPin: string | null | undefined;
+  globalPin: string | null | undefined;
+  current: string;
+}): string {
+  const shop = input.shopPin?.trim();
+  if (shop) return shop;
+  const global = input.globalPin?.trim();
+  if (global) return global;
+  return input.current;
+}
+
+export function currentAppVersion(): string {
+  const fromEnv = process.env.EMBED_BUILD_ID?.trim();
+  return fromEnv || "dev";
+}

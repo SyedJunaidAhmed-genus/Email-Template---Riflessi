@@ -4,6 +4,7 @@ import { test } from "node:test";
 import {
   CAMPAIGNS_CACHE_TTL_MS,
   TtlCache,
+  resolveAppVersion,
   resolveDelivery,
   shopMerchantPausePatch,
   shopOpsDisablePatch,
@@ -98,4 +99,19 @@ test("bust with no key clears every shop immediately", () => {
   assert.equal(cache.get("a"), undefined);
   assert.equal(cache.get("b"), undefined);
   assert.equal(cache.size(), 0);
+});
+
+test("shop pin wins over global pin, which wins over the current build", () => {
+  assert.equal(
+    resolveAppVersion({ shopPin: "shop-1", globalPin: "global-1", current: "dev" }),
+    "shop-1",
+  );
+  assert.equal(
+    resolveAppVersion({ shopPin: "  ", globalPin: "global-1", current: "dev" }),
+    "global-1",
+  );
+  assert.equal(
+    resolveAppVersion({ shopPin: null, globalPin: null, current: "dev" }),
+    "dev",
+  );
 });

@@ -3,6 +3,7 @@ import { mysteryBox } from "./mystery-box.ts";
 import { pickACard } from "./pick-a-card.ts";
 import { plinko } from "./plinko.ts";
 import { scratchCard } from "./scratch-card.ts";
+import { skyHopper } from "./sky-hopper.ts";
 import { spinWheel } from "./spin-wheel.ts";
 
 /** Merchant editor loads games eagerly. Storefront still uses GAME_REGISTRY lazy chunks. */
@@ -12,6 +13,7 @@ export const EDITOR_GAMES: Record<string, GameModule> = {
   pick_a_card: pickACard,
   scratch_card: scratchCard,
   plinko,
+  sky_hopper: skyHopper,
 };
 
 export function editorGame(id: string): GameModule | null {

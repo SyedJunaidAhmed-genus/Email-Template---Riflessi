@@ -1,14 +1,13 @@
 import type { HeadersFunction, LoaderFunctionArgs } from "react-router";
-import { Form, useLoaderData } from "react-router";
+import { useLoaderData } from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { requireShop } from "../lib/require-shop.server";
 import { resolveRange } from "../lib/dates";
 import { listCampaigns } from "../lib/campaigns.server";
-import { loadGameFacts, loadStepFacts, loadVariantFunnels } from "../lib/analytics.server";
-import { DateRangeBar } from "../components/ui";
+import { loadGameFacts, loadSliceFacts, loadStepFacts, loadVariantFunnels } from "../lib/analytics.server";
+import { ReportFilterBar } from "../components/report-filters";
 import { ReportNav } from "../components/report-nav";
 import { formatNumber, formatPercent } from "../lib/format";
-import { parseDeviceGrain, parseVisitorGrain } from "../lib/game-report";
 import {
   buildFunnel,
   funnelCsv,
@@ -16,6 +15,7 @@ import {
   parseFunnelSteps,
   type FunnelHop,
 } from "../lib/funnel";
+import { needsSliceFacts, parseReportFilters, reportFilterParams, sliceQuery } from "../lib/report-filters";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { shop } = await requireShop(request);
@@ -26,26 +26,23 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     url.searchParams.get("start"),
     url.searchParams.get("end"),
   );
-  const device = parseDeviceGrain(url.searchParams.get("device"));
-  const visitorType = parseVisitorGrain(url.searchParams.get("visitor"));
-  const campaignId = url.searchParams.get("campaign") || "";
-  const requestedVariant = url.searchParams.get("variant") || "";
+  const filters = parseReportFilters(url.searchParams);
+  const grain = sliceQuery(filters);
+  const requestedVariant = filters.variantId;
+  const loadTable = needsSliceFacts(filters) ? loadSliceFacts : loadGameFacts;
 
   const [campaigns, variants, gameFacts] = await Promise.all([
     listCampaigns(shop.id),
     loadVariantFunnels(shop.id),
-    loadGameFacts({
+    loadTable({
       shopId: shop.id,
       start: range.start,
       end: range.end,
-      device,
-      visitorType,
-      campaignId: campaignId || undefined,
-      variantId: requestedVariant || undefined,
+      ...grain,
     }),
   ]);
 
-  const visibleVariants = variants.filter((row) => !campaignId || row.campaignId === campaignId);
+  const visibleVariants = variants.filter((row) => !filters.campaignId || row.campaignId === filters.campaignId);
   const withImpressions = gameFacts.find((row) => row.impressions > 0);
   const variantId =
     (requestedVariant && visibleVariants.some((row) => row.id === requestedVariant)
@@ -63,8 +60,8 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
         shopId: shop.id,
         start: range.start,
         end: range.end,
-        device,
-        visitorType,
+        device: filters.device,
+        visitorType: filters.visitorType,
         variantId,
       })
     : {};
@@ -91,10 +88,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
 
   return {
     range,
-    device,
-    visitorType,
-    campaignId,
-    variantId,
+    filters,
     campaigns: campaigns.map((c) => ({ id: c.id, name: c.name })),
     variants: visibleVariants.map((v) => ({ id: v.id, name: v.name, campaignId: v.campaignId })),
     hops,
@@ -118,25 +112,15 @@ function dropLabel(hop: FunnelHop): string {
 
 export default function FunnelReport() {
   const data = useLoaderData<typeof loader>();
-  const hidden: Record<string, string> = {
-    device: data.device,
-    visitor: data.visitorType,
-  };
-  if (data.campaignId) hidden.campaign = data.campaignId;
-  if (data.variantId) hidden.variant = data.variantId;
-
   const csv = new URLSearchParams({
     range: data.range.preset,
-    device: data.device,
-    visitor: data.visitorType,
     export: "csv",
+    ...reportFilterParams(data.filters),
   });
   if (data.range.preset === "custom") {
     csv.set("start", data.range.start);
     csv.set("end", data.range.end);
   }
-  if (data.campaignId) csv.set("campaign", data.campaignId);
-  if (data.variantId) csv.set("variant", data.variantId);
 
   return (
     <s-page heading="Funnel">
@@ -147,54 +131,17 @@ export default function FunnelReport() {
             {data.drop.label} — {formatPercent(data.drop.dropOff)} dropped
           </s-banner>
         ) : null}
-        <DateRangeBar
+        <ReportFilterBar
           preset={data.range.preset}
           start={data.range.start}
           end={data.range.end}
           compareStart={data.range.compareStart}
           compareEnd={data.range.compareEnd}
-          hiddenFields={hidden}
+          filters={data.filters}
+          campaigns={data.campaigns}
+          variants={data.variants}
+          games={[]}
         />
-        <Form method="get">
-          <input type="hidden" name="range" value={data.range.preset} />
-          {data.range.preset === "custom" ? (
-            <>
-              <input type="hidden" name="start" value={data.range.start} />
-              <input type="hidden" name="end" value={data.range.end} />
-            </>
-          ) : null}
-          <s-stack direction="inline" gap="base" alignItems="end">
-            <s-select name="campaign" label="Campaign" value={data.campaignId}>
-              <s-option value="">All campaigns</s-option>
-              {data.campaigns.map((campaign) => (
-                <s-option key={campaign.id} value={campaign.id}>
-                  {campaign.name}
-                </s-option>
-              ))}
-            </s-select>
-            <s-select name="variant" label="Variant" value={data.variantId}>
-              {data.variants.map((variant) => (
-                <s-option key={variant.id} value={variant.id}>
-                  {variant.name}
-                </s-option>
-              ))}
-            </s-select>
-            <s-select name="device" label="Device" value={data.device}>
-              <s-option value="all">All devices</s-option>
-              <s-option value="mobile">Mobile</s-option>
-              <s-option value="desktop">Desktop</s-option>
-              <s-option value="tablet">Tablet</s-option>
-            </s-select>
-            <s-select name="visitor" label="Visitor" value={data.visitorType}>
-              <s-option value="all">All visitors</s-option>
-              <s-option value="new">New</s-option>
-              <s-option value="returning">Returning</s-option>
-            </s-select>
-            <s-button type="submit" variant="primary">
-              Apply
-            </s-button>
-          </s-stack>
-        </Form>
         <s-link href={`?${csv.toString()}`}>Export CSV</s-link>
         {data.hops.length === 0 ? (
           <s-paragraph>No variants in this shop yet.</s-paragraph>

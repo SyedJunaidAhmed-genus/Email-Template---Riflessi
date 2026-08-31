@@ -1,30 +1,38 @@
 import type { HeadersFunction, LoaderFunctionArgs } from "react-router";
-import { Form, useLoaderData } from "react-router";
+import { useLoaderData } from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { requireShop } from "../lib/require-shop.server";
 import { resolveRange } from "../lib/dates";
 import { listCampaigns } from "../lib/campaigns.server";
-import { loadGameFacts, loadVariantGameIds } from "../lib/analytics.server";
-import { DateRangeBar } from "../components/ui";
+import { loadGameFacts, loadSliceFacts, loadVariantGameIds } from "../lib/analytics.server";
+import { ReportFilterBar } from "../components/report-filters";
 import { ReportNav } from "../components/report-nav";
 import { formatNumber, formatPercent } from "../lib/format";
 import {
   gameReportConclusion,
   gameReportCsv,
   mergeGameFacts,
-  parseDeviceGrain,
-  parseVisitorGrain,
   toReportRow,
   type GameFactRow,
 } from "../lib/game-report";
 import { editorGame } from "@email-popup/games";
+import { needsSliceFacts, parseReportFilters, reportFilterParams, sliceQuery } from "../lib/report-filters";
 
 function gameName(id: string): string {
   return editorGame(id)?.meta.name || id;
 }
 
 function toFacts(
-  rows: Awaited<ReturnType<typeof loadGameFacts>>,
+  rows: Array<{
+    variantId: string;
+    impressions: number;
+    gameStarts: number;
+    gameCompletes: number;
+    submits: number;
+    emails: number;
+    attributedRevenue?: number;
+    durationBuckets?: number[];
+  }>,
   games: Awaited<ReturnType<typeof loadVariantGameIds>>,
   gameFilter: string | null,
 ): GameFactRow[] {
@@ -43,8 +51,8 @@ function toFacts(
       gameCompletes: row.gameCompletes,
       submits: row.submits,
       emails: row.emails,
-      attributedRevenue: row.attributedRevenue,
-      durationBuckets: row.durationBuckets,
+      attributedRevenue: row.attributedRevenue ?? 0,
+      durationBuckets: row.durationBuckets ?? Array(16).fill(0),
     });
   }
   return mergeGameFacts(facts);
@@ -59,24 +67,19 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     url.searchParams.get("start"),
     url.searchParams.get("end"),
   );
-  const device = parseDeviceGrain(url.searchParams.get("device"));
-  const visitorType = parseVisitorGrain(url.searchParams.get("visitor"));
-  const campaignId = url.searchParams.get("campaign") || "";
-  const variantId = url.searchParams.get("variant") || "";
-  const gameId = url.searchParams.get("game") || "";
+  const filters = parseReportFilters(url.searchParams);
+  const grain = sliceQuery(filters);
   const currency = shop.currency_code || "USD";
+  const loadTable = needsSliceFacts(filters) ? loadSliceFacts : loadGameFacts;
 
   const [campaigns, variants, tableFacts, moneyFacts, mobileNew, desktopNew] = await Promise.all([
     listCampaigns(shop.id),
     loadVariantGameIds(shop.id),
-    loadGameFacts({
+    loadTable({
       shopId: shop.id,
       start: range.start,
       end: range.end,
-      device,
-      visitorType,
-      campaignId: campaignId || undefined,
-      variantId: variantId || undefined,
+      ...grain,
     }),
     loadGameFacts({
       shopId: shop.id,
@@ -84,8 +87,8 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
       end: range.end,
       device: "all",
       visitorType: "all",
-      campaignId: campaignId || undefined,
-      variantId: variantId || undefined,
+      campaignId: grain.campaignId,
+      variantId: grain.variantId,
     }),
     loadGameFacts({
       shopId: shop.id,
@@ -104,9 +107,9 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   ]);
 
   const moneyByGame = new Map(
-    toFacts(moneyFacts, variants, gameId || null).map((row) => [row.gameId, row]),
+    toFacts(moneyFacts, variants, filters.gameId || null).map((row) => [row.gameId, row]),
   );
-  const rows = toFacts(tableFacts, variants, gameId || null).map((row) => {
+  const rows = toFacts(tableFacts, variants, filters.gameId || null).map((row) => {
     const report = toReportRow(row);
     const money = moneyByGame.get(row.gameId);
     return {
@@ -135,11 +138,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
 
   return {
     range,
-    device,
-    visitorType,
-    campaignId,
-    variantId,
-    gameId,
+    filters,
     currency,
     campaigns: campaigns.map((c) => ({ id: c.id, name: c.name })),
     variants: variants.map((v) => ({ id: v.id, name: v.name, campaignId: v.campaignId })),
@@ -170,90 +169,32 @@ function formatMs(ms: number | null): string {
 
 export default function GamePerformanceReport() {
   const data = useLoaderData<typeof loader>();
-  const hidden: Record<string, string> = {
-    device: data.device,
-    visitor: data.visitorType,
-  };
-  if (data.campaignId) hidden.campaign = data.campaignId;
-  if (data.variantId) hidden.variant = data.variantId;
-  if (data.gameId) hidden.game = data.gameId;
-
   const csv = new URLSearchParams({
     range: data.range.preset,
-    device: data.device,
-    visitor: data.visitorType,
     export: "csv",
+    ...reportFilterParams(data.filters),
   });
   if (data.range.preset === "custom") {
     csv.set("start", data.range.start);
     csv.set("end", data.range.end);
   }
-  if (data.campaignId) csv.set("campaign", data.campaignId);
-  if (data.variantId) csv.set("variant", data.variantId);
-  if (data.gameId) csv.set("game", data.gameId);
 
   return (
     <s-page heading="Game performance">
       <s-stack direction="block" gap="base">
         <ReportNav current="/app/reports/games" />
         <s-paragraph>{data.conclusion}</s-paragraph>
-        <DateRangeBar
+        <ReportFilterBar
           preset={data.range.preset}
           start={data.range.start}
           end={data.range.end}
           compareStart={data.range.compareStart}
           compareEnd={data.range.compareEnd}
-          hiddenFields={hidden}
+          filters={data.filters}
+          campaigns={data.campaigns}
+          variants={data.variants}
+          games={data.gameOptions}
         />
-        <Form method="get">
-          <input type="hidden" name="range" value={data.range.preset} />
-          {data.range.preset === "custom" ? (
-            <>
-              <input type="hidden" name="start" value={data.range.start} />
-              <input type="hidden" name="end" value={data.range.end} />
-            </>
-          ) : null}
-          <s-stack direction="inline" gap="base" alignItems="end">
-            <s-select name="campaign" label="Campaign" value={data.campaignId}>
-              <s-option value="">All campaigns</s-option>
-              {data.campaigns.map((campaign) => (
-                <s-option key={campaign.id} value={campaign.id}>
-                  {campaign.name}
-                </s-option>
-              ))}
-            </s-select>
-            <s-select name="variant" label="Variant" value={data.variantId}>
-              <s-option value="">All variants</s-option>
-              {data.variants.map((variant) => (
-                <s-option key={variant.id} value={variant.id}>
-                  {variant.name}
-                </s-option>
-              ))}
-            </s-select>
-            <s-select name="game" label="Game" value={data.gameId}>
-              <s-option value="">All games</s-option>
-              {data.gameOptions.map((id) => (
-                <s-option key={id} value={id}>
-                  {gameName(id)}
-                </s-option>
-              ))}
-            </s-select>
-            <s-select name="device" label="Device" value={data.device}>
-              <s-option value="all">All devices</s-option>
-              <s-option value="mobile">Mobile</s-option>
-              <s-option value="desktop">Desktop</s-option>
-              <s-option value="tablet">Tablet</s-option>
-            </s-select>
-            <s-select name="visitor" label="Visitor" value={data.visitorType}>
-              <s-option value="all">All visitors</s-option>
-              <s-option value="new">New</s-option>
-              <s-option value="returning">Returning</s-option>
-            </s-select>
-            <s-button type="submit" variant="primary">
-              Apply
-            </s-button>
-          </s-stack>
-        </Form>
         <s-link href={`?${csv.toString()}`}>Export CSV</s-link>
         {data.rows.length === 0 ? (
           <s-paragraph>No game impressions in this range.</s-paragraph>

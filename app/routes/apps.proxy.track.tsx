@@ -1,14 +1,7 @@
 import type { ActionFunctionArgs } from "react-router";
 import { authenticateStorefrontProxy, jsonHeaders } from "../lib/proxy.server";
 import { getCampaign } from "../lib/campaigns.server";
-import {
-  bumpFacts,
-  bumpHoldoutFacts,
-  bumpVariantFacts,
-  bumpGameFacts,
-  bumpStepFacts,
-  bumpAnswerFacts,
-} from "../lib/analytics.server";
+import { bumpFacts, bumpHoldoutFacts, bumpVariantFacts, bumpGameFacts, bumpSliceFacts, bumpStepFacts, bumpAnswerFacts } from "../lib/analytics.server";
 import { recordHoldoutVisitor } from "../lib/attribution.server";
 import { shopDate } from "../lib/dates";
 import {
@@ -23,9 +16,10 @@ import {
   isUuid,
   parseTrackDevice,
   parseTrackVisitorType,
+  requestCountry,
   trackEventToVariantFacts,
 } from "../lib/proxy-contract";
-import { durationBucket } from "../lib/game-report";
+import { sliceContextFromRequest } from "../lib/report-filters";
 
 type TrackItem = {
   campaignId?: unknown;
@@ -69,6 +63,11 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     const reportDate = shopDate(new Date(), shop.iana_timezone) ?? new Date().toISOString().slice(0, 10);
     const device = parseTrackDevice(body.device);
     const visitorType = parseTrackVisitorType(body.visitorType);
+    const slice = sliceContextFromRequest({
+      country: requestCountry(request),
+      pageType: typeof body.pageType === "string" ? body.pageType : "",
+      search: typeof body.search === "string" ? body.search : "",
+    });
 
     for (const item of items) {
       const campaignId = String(item?.campaignId || "");
@@ -155,6 +154,22 @@ export const action = async ({ request }: ActionFunctionArgs) => {
           gameStarts: variantDelta.gameStarts,
           gameCompletes: variantDelta.gameCompletes,
           durationBucket: event === "game_complete" ? durationBucket(durationMs) : null,
+        });
+        await bumpSliceFacts({
+          shopId: shop.id,
+          campaignId: campaign.id,
+          variantId,
+          reportDate,
+          device,
+          visitorType,
+          country: slice.country,
+          utmSource: slice.utmSource,
+          utmMedium: slice.utmMedium,
+          utmCampaign: slice.utmCampaign,
+          pageType: slice.pageType,
+          impressions: variantDelta.impressions,
+          gameStarts: variantDelta.gameStarts,
+          gameCompletes: variantDelta.gameCompletes,
         });
         const stepId = typeof item.stepId === "string" ? item.stepId.trim() : "";
         if (stepId && (event === "step_view" || event === "step_advance" || event === "close")) {

@@ -57,6 +57,8 @@ const batcher = createEventBatcher({
       vid: visitor.vid,
       device: currentDevice(window.innerWidth),
       visitorType: visitorTypeFromState(visitor),
+      pageType: readPageContext(window as Window & WindowGlobals).pageType,
+      search: window.location.search,
       events,
     });
   },
@@ -496,6 +498,8 @@ function bindCapture(
         smsCheckboxChecked: smsChecked,
         pageUrl: location.href,
         referrer: document.referrer || "",
+        pageType: readPageContext(w).pageType,
+        search: location.search,
         ...(Object.keys(answers).length ? { answers } : {}),
         extra: {
           ...(gameId ? { game: gameId } : {}),

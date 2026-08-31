@@ -127,6 +127,8 @@ async function run(shop: string, proxy: string, w: Window & WindowGlobals): Prom
         vid: state.vid,
         device: window.innerWidth < 768 ? "mobile" : "desktop",
         visitorType: visitorTypeFromState(state),
+        pageType: page.pageType,
+        search: page.search,
         events: [
           {
             t: Date.now(),

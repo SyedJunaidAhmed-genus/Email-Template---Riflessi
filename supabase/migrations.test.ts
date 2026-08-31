@@ -124,3 +124,12 @@ test("023 stores delay-bucket facts for auto delay", () => {
   assert.match(sql, /bump_delay_facts/);
   assert.match(sql, /delay_seconds/);
 });
+
+test("024 stores slice facts for country UTM and page type filters", () => {
+  const sql = readFileSync(new URL("./migrations/024_daily_slice_facts.sql", import.meta.url), "utf8");
+  assert.match(sql, /daily_slice_facts/);
+  assert.match(sql, /bump_slice_facts/);
+  assert.match(sql, /utm_source/);
+  assert.match(sql, /page_type/);
+  assert.match(sql, /country_code/);
+});

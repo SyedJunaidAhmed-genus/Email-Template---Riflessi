@@ -8,6 +8,8 @@ import {
   loadCampaignFacts,
   loadHoldoutFacts,
   loadShopFacts,
+  loadSliceFacts,
+  loadVariantGameIds,
 } from "../lib/analytics.server";
 import { listCampaigns } from "../lib/campaigns.server";
 import { embeddedRedirect } from "../lib/embedded-app.server";
@@ -19,7 +21,8 @@ import {
   formatSignedPercent,
   conversionRate,
 } from "../lib/format";
-import { DateRangeBar, Metric, AppEmbedSetupBanner, MerchantPausedBanner } from "../components/ui";
+import { Metric, AppEmbedSetupBanner, MerchantPausedBanner } from "../components/ui";
+import { ReportFilterBar } from "../components/report-filters";
 import {
   CampaignPerformanceTable,
   CapturesChart,
@@ -38,6 +41,7 @@ import {
   sortCampaignRows,
   sparklineRates,
 } from "../lib/dashboard";
+import { needsSliceFacts, parseReportFilters, reportFilterParams, sliceQuery } from "../lib/report-filters";
 
 type AppLayoutData = {
   themeAppEmbedEnabled?: boolean;
@@ -59,7 +63,16 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     url.searchParams.get("end"),
   );
   const sort = parseCampaignSort(url.searchParams.get("sort"), url.searchParams.get("dir"));
+  const filters = parseReportFilters(url.searchParams);
   const currency = shop.currency_code || "USD";
+  const emptyFacts = {
+    impressions: 0,
+    unique_visitors: 0,
+    submits: 0,
+    emails_captured: 0,
+    sms_captured: 0,
+    attributed_revenue: 0,
+  };
 
   const [
     facts,
@@ -70,32 +83,38 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     campaignFacts,
     previousCampaignFacts,
     codes,
+    variants,
+    sliceRows,
   ] = await Promise.all([
     loadShopFacts(shop.id, range.start, range.end),
-    loadShopFacts(shop.id, range.compareStart, range.compareEnd),
+    filters.compare ? loadShopFacts(shop.id, range.compareStart, range.compareEnd) : Promise.resolve({ current: emptyFacts, trend: [] }),
     getKlaviyoAccount(shop.id),
     loadHoldoutFacts(shop.id, range.start, range.end),
-    loadHoldoutFacts(shop.id, range.compareStart, range.compareEnd),
+    filters.compare ? loadHoldoutFacts(shop.id, range.compareStart, range.compareEnd) : Promise.resolve({ totals: { holdoutSessions: 0, exposedSessions: 0, holdoutOrders: 0, exposedOrders: 0, holdoutRevenue: 0, exposedRevenue: 0 }, trend: [] }),
     loadCampaignFacts(shop.id, range.start, range.end),
-    loadCampaignFacts(shop.id, range.compareStart, range.compareEnd),
+    filters.compare ? loadCampaignFacts(shop.id, range.compareStart, range.compareEnd) : Promise.resolve({}),
     loadCampaignCodesIssued(shop.id, range.start, range.end),
+    loadVariantGameIds(shop.id),
+    needsSliceFacts(filters) || filters.campaignId || filters.variantId || filters.gameId
+      ? loadSliceFacts({ shopId: shop.id, start: range.start, end: range.end, ...sliceQuery(filters) })
+      : Promise.resolve([]),
   ]);
 
-  const emptyFacts = {
+  const campaignEmpty = {
     impressions: 0,
     submits: 0,
     emails_captured: 0,
     sms_captured: 0,
     attributed_revenue: 0,
   };
-  const campaignRows = sortCampaignRows(
+  let campaignRows = sortCampaignRows(
     buildCampaignRows(
       campaigns.map((campaign) => ({
         id: campaign.id,
         name: campaign.name,
         status: campaign.status,
-        current: campaignFacts[campaign.id] ?? emptyFacts,
-        previous: previousCampaignFacts[campaign.id] ?? emptyFacts,
+        current: campaignFacts[campaign.id] ?? campaignEmpty,
+        previous: previousCampaignFacts[campaign.id] ?? campaignEmpty,
         codesIssued: codes[campaign.id] ?? 0,
         attributedRevenue: campaignFacts[campaign.id]?.attributed_revenue ?? 0,
       })),
@@ -103,6 +122,9 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     sort.key,
     sort.dir,
   );
+  if (filters.campaignId) {
+    campaignRows = campaignRows.filter((row) => row.id === filters.campaignId);
+  }
 
   if (url.searchParams.get("export") === "csv") {
     return new Response(campaignRowsToCsv(campaignRows, currency), {
@@ -113,6 +135,24 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     });
   }
 
+  const gameByVariant = new Map(variants.map((row) => [row.id, row.primaryGameId]));
+  let current = facts.current;
+  if (needsSliceFacts(filters) || filters.campaignId || filters.variantId || filters.gameId) {
+    current = sliceRows
+      .filter((row) => !filters.gameId || gameByVariant.get(row.variantId) === filters.gameId)
+      .reduce(
+        (acc, row) => ({
+          impressions: acc.impressions + row.impressions,
+          unique_visitors: acc.unique_visitors,
+          submits: acc.submits + row.submits,
+          emails_captured: acc.emails_captured + row.emails,
+          sms_captured: acc.sms_captured + row.sms,
+          attributed_revenue: acc.attributed_revenue,
+        }),
+        { ...emptyFacts },
+      );
+  }
+
   const days = fillShopTrend(facts.trend, range.start, range.end);
   const incremental = incrementalFromHoldout(holdout.totals);
   const previousIncremental = incrementalFromHoldout(previousHoldout.totals);
@@ -120,29 +160,36 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   return {
     shop,
     range,
+    filters,
+    campaigns: campaigns.map((c) => ({ id: c.id, name: c.name })),
+    variants: variants.map((v) => ({ id: v.id, name: v.name, campaignId: v.campaignId })),
+    gameOptions: [...new Set(variants.map((v) => v.primaryGameId).filter((id): id is string => Boolean(id)))],
     currency,
     klaviyoConnected: Boolean(klaviyo?.connected && klaviyo.listId),
     sort,
     tiles: {
-      emails: facts.current.emails_captured,
-      emailsDelta: periodDelta(facts.current.emails_captured, previousFacts.current.emails_captured),
+      emails: current.emails_captured,
+      emailsDelta: filters.compare ? periodDelta(current.emails_captured, previousFacts.current.emails_captured) : null,
       emailsSpark: days.map((d) => d.emails_captured),
-      sms: facts.current.sms_captured,
-      smsDelta: periodDelta(facts.current.sms_captured, previousFacts.current.sms_captured),
+      sms: current.sms_captured,
+      smsDelta: filters.compare ? periodDelta(current.sms_captured, previousFacts.current.sms_captured) : null,
       smsSpark: days.map((d) => d.sms_captured),
-      submitRate: conversionRate(facts.current.submits, facts.current.impressions),
-      submitDelta: periodDelta(
-        conversionRate(facts.current.submits, facts.current.impressions),
-        conversionRate(previousFacts.current.submits, previousFacts.current.impressions),
-      ),
+      submitRate: conversionRate(current.submits, current.impressions),
+      submitDelta: filters.compare
+        ? periodDelta(
+            conversionRate(current.submits, current.impressions),
+            conversionRate(previousFacts.current.submits, previousFacts.current.impressions),
+          )
+        : null,
       submitSpark: sparklineRates(days),
-      attributed: facts.current.attributed_revenue,
-      attributedDelta: periodDelta(facts.current.attributed_revenue, previousFacts.current.attributed_revenue),
+      attributed: current.attributed_revenue,
+      attributedDelta: filters.compare
+        ? periodDelta(current.attributed_revenue, previousFacts.current.attributed_revenue)
+        : null,
       attributedSpark: days.map((d) => d.attributed_revenue),
-      incrementalDelta: periodDelta(
-        incremental.incrementalRevenue,
-        previousIncremental.incrementalRevenue,
-      ),
+      incrementalDelta: filters.compare
+        ? periodDelta(incremental.incrementalRevenue, previousIncremental.incrementalRevenue)
+        : null,
       incrementalSpark: dailyIncrementalSeries(fillHoldoutTrend(holdout.trend, range.start, range.end)),
     },
     incremental,
@@ -154,13 +201,14 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
 export default function Dashboard() {
   const data = useLoaderData<typeof loader>();
   const layout = useRouteLoaderData("routes/app") as AppLayoutData | undefined;
-  const { range, tiles, incremental, days, campaignRows, sort, currency, shop, klaviyoConnected } =
+  const { range, tiles, incremental, days, campaignRows, sort, currency, shop, klaviyoConnected, filters, campaigns, variants, gameOptions } =
     data;
 
   const query: Record<string, string> = {
     range: range.preset,
     sort: sort.key,
     dir: sort.dir,
+    ...reportFilterParams(filters),
   };
   if (range.preset === "custom") {
     query.start = range.start;
@@ -187,12 +235,16 @@ export default function Dashboard() {
           </s-banner>
         ) : null}
 
-        <DateRangeBar
+        <ReportFilterBar
           preset={range.preset}
           start={range.start}
           end={range.end}
           compareStart={range.compareStart}
           compareEnd={range.compareEnd}
+          filters={filters}
+          campaigns={campaigns}
+          variants={variants}
+          games={gameOptions}
           hiddenFields={{ sort: sort.key, dir: sort.dir }}
         />
 

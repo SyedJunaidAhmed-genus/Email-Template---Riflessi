@@ -91,12 +91,16 @@ export function sendTrackPayload(input: {
   events: TrackEvent[];
   device?: string;
   visitorType?: string;
+  pageType?: string;
+  search?: string;
 }): void {
   if (!input.events.length) return;
   const body = JSON.stringify({
     vid: input.vid,
     device: input.device,
     visitorType: input.visitorType,
+    pageType: input.pageType,
+    search: input.search,
     events: input.events,
   });
   const url = input.proxy + "/track?shop=" + encodeURIComponent(input.shop);

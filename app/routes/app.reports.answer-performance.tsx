@@ -1,11 +1,11 @@
 import type { HeadersFunction, LoaderFunctionArgs } from "react-router";
-import { Form, useLoaderData } from "react-router";
+import { useLoaderData } from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { requireShop } from "../lib/require-shop.server";
 import { resolveRange } from "../lib/dates";
 import { listCampaigns } from "../lib/campaigns.server";
 import { loadAnswerFacts, loadVariantQuestions } from "../lib/analytics.server";
-import { DateRangeBar } from "../components/ui";
+import { ReportFilterBar } from "../components/report-filters";
 import { ReportNav } from "../components/report-nav";
 import { formatNumber, formatPercent } from "../lib/format";
 import {
@@ -14,6 +14,7 @@ import {
   parseAnswerQuestions,
   type AnswerFactCounts,
 } from "../lib/answers";
+import { parseReportFilters, reportFilterParams } from "../lib/report-filters";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { shop } = await requireShop(request);
@@ -24,8 +25,9 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     url.searchParams.get("start"),
     url.searchParams.get("end"),
   );
-  const campaignId = url.searchParams.get("campaign") || "";
-  const variantId = url.searchParams.get("variant") || "";
+  const filters = parseReportFilters(url.searchParams);
+  const campaignId = filters.campaignId;
+  const variantId = filters.variantId;
   const [campaigns, variants, facts] = await Promise.all([
     listCampaigns(shop.id),
     loadVariantQuestions(shop.id),
@@ -60,11 +62,11 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   }
   return {
     range,
-    campaignId,
-    variantId: selectedId,
+    filters: { ...filters, variantId: selectedId, campaignId },
     currency: shop.currency_code || "USD",
     campaigns: campaigns.map((c) => ({ id: c.id, name: c.name })),
     variants: visible.map((v) => ({ id: v.id, campaignId: v.campaignId, name: v.name })),
+    games: [],
     rows,
   };
 };
@@ -79,16 +81,11 @@ function money(value: number, currency: string): string {
 
 export default function AnswerPerformanceReport() {
   const data = useLoaderData<typeof loader>();
-  const hidden: Record<string, string> = {};
-  if (data.campaignId) hidden.campaign = data.campaignId;
-  if (data.variantId) hidden.variant = data.variantId;
-  const csv = new URLSearchParams({ range: data.range.preset, export: "csv" });
+  const csv = new URLSearchParams({ range: data.range.preset, export: "csv", ...reportFilterParams(data.filters) });
   if (data.range.preset === "custom") {
     csv.set("start", data.range.start);
     csv.set("end", data.range.end);
   }
-  if (data.campaignId) csv.set("campaign", data.campaignId);
-  if (data.variantId) csv.set("variant", data.variantId);
 
   return (
     <s-page heading="Performance by answer">
@@ -97,43 +94,17 @@ export default function AnswerPerformanceReport() {
         <s-paragraph>
           Submit rate and revenue per impression grouped by answer.
         </s-paragraph>
-        <DateRangeBar
+        <ReportFilterBar
           preset={data.range.preset}
           start={data.range.start}
           end={data.range.end}
           compareStart={data.range.compareStart}
           compareEnd={data.range.compareEnd}
-          hiddenFields={hidden}
+          filters={data.filters}
+          campaigns={data.campaigns}
+          variants={data.variants}
+          games={data.games}
         />
-        <Form method="get">
-          <input type="hidden" name="range" value={data.range.preset} />
-          {data.range.preset === "custom" ? (
-            <>
-              <input type="hidden" name="start" value={data.range.start} />
-              <input type="hidden" name="end" value={data.range.end} />
-            </>
-          ) : null}
-          <s-stack direction="inline" gap="base" alignItems="end">
-            <s-select name="campaign" label="Campaign" value={data.campaignId}>
-              <s-option value="">All campaigns</s-option>
-              {data.campaigns.map((campaign) => (
-                <s-option key={campaign.id} value={campaign.id}>
-                  {campaign.name}
-                </s-option>
-              ))}
-            </s-select>
-            <s-select name="variant" label="Variant" value={data.variantId}>
-              {data.variants.map((variant) => (
-                <s-option key={variant.id} value={variant.id}>
-                  {variant.name || variant.id.slice(0, 8)}
-                </s-option>
-              ))}
-            </s-select>
-            <s-button type="submit" variant="primary">
-              Apply
-            </s-button>
-          </s-stack>
-        </Form>
         <s-link href={`?${csv.toString()}`}>Export CSV</s-link>
         {data.rows.length === 0 ? (
           <s-paragraph>No answers in this range.</s-paragraph>

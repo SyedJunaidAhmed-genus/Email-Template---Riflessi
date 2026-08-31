@@ -155,6 +155,47 @@ export async function bumpGameFacts(input: {
   if (error) console.error("bump_game_facts", error);
 }
 
+export async function bumpSliceFacts(input: {
+  shopId: string;
+  campaignId: string;
+  variantId: string;
+  reportDate: string;
+  device?: string;
+  visitorType?: string;
+  country?: string;
+  utmSource?: string;
+  utmMedium?: string;
+  utmCampaign?: string;
+  pageType?: string;
+  impressions?: number;
+  gameStarts?: number;
+  gameCompletes?: number;
+  submits?: number;
+  emails?: number;
+  sms?: number;
+}): Promise<void> {
+  const { error } = await supabase.rpc("bump_slice_facts", {
+    p_shop_id: input.shopId,
+    p_campaign_id: input.campaignId,
+    p_variant_id: input.variantId,
+    p_date: input.reportDate,
+    p_device: input.device ?? "all",
+    p_visitor_type: input.visitorType ?? "all",
+    p_country: input.country ?? "",
+    p_utm_source: input.utmSource ?? "",
+    p_utm_medium: input.utmMedium ?? "",
+    p_utm_campaign: input.utmCampaign ?? "",
+    p_page_type: input.pageType ?? "",
+    p_impressions: input.impressions ?? 0,
+    p_game_starts: input.gameStarts ?? 0,
+    p_game_completes: input.gameCompletes ?? 0,
+    p_submits: input.submits ?? 0,
+    p_emails: input.emails ?? 0,
+    p_sms: input.sms ?? 0,
+  });
+  if (error) console.error("bump_slice_facts", error);
+}
+
 export async function bumpStepFacts(input: {
   shopId: string;
   variantId: string;
@@ -446,6 +487,86 @@ export async function loadGameFacts(input: {
   return [...byVariant.values()];
 }
 
+export async function loadSliceFacts(input: {
+  shopId: string;
+  start: string;
+  end: string;
+  device?: string;
+  visitorType?: string;
+  campaignId?: string;
+  variantId?: string;
+  country?: string;
+  utmSource?: string;
+  utmMedium?: string;
+  utmCampaign?: string;
+  pageType?: string;
+}): Promise<
+  Array<{
+    variantId: string;
+    campaignId: string;
+    impressions: number;
+    gameStarts: number;
+    gameCompletes: number;
+    submits: number;
+    emails: number;
+    sms: number;
+  }>
+> {
+  let query = supabase
+    .from("daily_slice_facts")
+    .select(
+      "variant_id, campaign_id, impressions, game_starts, game_completes, submits, emails_captured, sms_captured",
+    )
+    .eq("shop_id", input.shopId)
+    .gte("report_date", input.start)
+    .lte("report_date", input.end);
+  if (input.device && input.device !== "all") query = query.eq("device", input.device);
+  if (input.visitorType && input.visitorType !== "all") query = query.eq("visitor_type", input.visitorType);
+  if (input.campaignId) query = query.eq("campaign_id", input.campaignId);
+  if (input.variantId) query = query.eq("variant_id", input.variantId);
+  if (input.country) query = query.eq("country", input.country);
+  if (input.utmSource) query = query.eq("utm_source", input.utmSource);
+  if (input.utmMedium) query = query.eq("utm_medium", input.utmMedium);
+  if (input.utmCampaign) query = query.eq("utm_campaign", input.utmCampaign);
+  if (input.pageType) query = query.eq("page_type", input.pageType);
+  const { data, error } = await query;
+  if (error) throw new Error(error.message);
+  const byVariant = new Map<
+    string,
+    {
+      variantId: string;
+      campaignId: string;
+      impressions: number;
+      gameStarts: number;
+      gameCompletes: number;
+      submits: number;
+      emails: number;
+      sms: number;
+    }
+  >();
+  for (const row of data ?? []) {
+    const variantId = String(row.variant_id);
+    const current = byVariant.get(variantId) ?? {
+      variantId,
+      campaignId: String(row.campaign_id),
+      impressions: 0,
+      gameStarts: 0,
+      gameCompletes: 0,
+      submits: 0,
+      emails: 0,
+      sms: 0,
+    };
+    current.impressions += Number(row.impressions || 0);
+    current.gameStarts += Number(row.game_starts || 0);
+    current.gameCompletes += Number(row.game_completes || 0);
+    current.submits += Number(row.submits || 0);
+    current.emails += Number(row.emails_captured || 0);
+    current.sms += Number(row.sms_captured || 0);
+    byVariant.set(variantId, current);
+  }
+  return [...byVariant.values()];
+}
+
 export async function loadVariantGameIds(
   shopId: string,
 ): Promise<Array<{ id: string; campaignId: string; name: string; primaryGameId: string | null }>> {
@@ -536,6 +657,11 @@ export async function loadAttributedOrderRows(input: {
   campaignId?: string;
   variantId?: string;
   gameId?: string;
+  country?: string;
+  pageType?: string;
+  utmSource?: string;
+  utmMedium?: string;
+  utmCampaign?: string;
   drivenOnly?: boolean;
   limit?: number;
 }): Promise<
@@ -552,12 +678,17 @@ export async function loadAttributedOrderRows(input: {
     gameId: string;
     codeUsed: string;
     attributionType: "code" | "signup_window";
+    country: string;
+    pageType: string;
+    utmSource: string;
+    utmMedium: string;
+    utmCampaign: string;
   }>
 > {
   let query = supabase
     .from("report_attributed_orders")
     .select(
-      "shopify_order_id, ordered_at, order_total, currency_code, subscriber_email, campaign_id, campaign_name, variant_id, variant_name, game_id, code_used, attribution_type",
+      "shopify_order_id, ordered_at, order_total, currency_code, subscriber_email, campaign_id, campaign_name, variant_id, variant_name, game_id, code_used, attribution_type, country_code, page_type, utm_source, utm_medium, utm_campaign",
     )
     .eq("shop_id", input.shopId)
     .gte("ordered_at", `${input.start}T00:00:00.000Z`)
@@ -567,6 +698,11 @@ export async function loadAttributedOrderRows(input: {
   if (input.campaignId) query = query.eq("campaign_id", input.campaignId);
   if (input.variantId) query = query.eq("variant_id", input.variantId);
   if (input.gameId) query = query.eq("game_id", input.gameId);
+  if (input.country) query = query.eq("country_code", input.country);
+  if (input.pageType) query = query.eq("page_type", input.pageType);
+  if (input.utmSource) query = query.eq("utm_source", input.utmSource);
+  if (input.utmMedium) query = query.eq("utm_medium", input.utmMedium);
+  if (input.utmCampaign) query = query.eq("utm_campaign", input.utmCampaign);
   if (input.drivenOnly) query = query.eq("attribution_type", "code");
   const { data, error } = await query;
   if (error) throw new Error(error.message);
@@ -583,6 +719,11 @@ export async function loadAttributedOrderRows(input: {
     gameId: String(row.game_id || ""),
     codeUsed: String(row.code_used || ""),
     attributionType: row.attribution_type === "code" ? "code" : "signup_window",
+    country: String(row.country_code || ""),
+    pageType: String(row.page_type || ""),
+    utmSource: String(row.utm_source || ""),
+    utmMedium: String(row.utm_medium || ""),
+    utmCampaign: String(row.utm_campaign || ""),
   }));
 }
 

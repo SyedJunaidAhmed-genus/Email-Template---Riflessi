@@ -93,6 +93,13 @@ export async function captureSubscriber(input: {
         input.extra && typeof input.extra.game === "string" && input.extra.game.trim()
           ? String(input.extra.game)
           : null,
+      device: typeof input.extra?.device === "string" ? String(input.extra.device) : null,
+      country_code: typeof input.extra?.countryCode === "string" ? String(input.extra.countryCode) : "",
+      page_type: typeof input.extra?.pageType === "string" ? String(input.extra.pageType) : "",
+      utm:
+        input.extra?.utm && typeof input.extra.utm === "object" && !Array.isArray(input.extra.utm)
+          ? input.extra.utm
+          : {},
       shopify_tag_status: input.shopifyTag ? "pending" : "skipped",
       consent_snapshot: input.consentEvent
         ? appendConsentSnapshot({}, input.consentEvent)

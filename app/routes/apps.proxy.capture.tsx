@@ -15,7 +15,7 @@ import {
   shopKey,
   visitorKey,
 } from "../lib/rate-limit";
-import { bumpGameFacts, bumpStepFacts, bumpAnswerFacts, loadVariantAnswerQuestions } from "../lib/analytics.server";
+import { bumpGameFacts, bumpSliceFacts, bumpStepFacts, bumpAnswerFacts, loadVariantAnswerQuestions } from "../lib/analytics.server";
 import { answerPairs, parseAnswerQuestions, stepIdForQuestion } from "../lib/answers";
 import { shopDate } from "../lib/dates";
 import {
@@ -27,7 +27,7 @@ import {
   requestCountry,
   smsConsentWithoutCheckbox,
 } from "../lib/proxy-contract";
-import { parseShopifyTagSettings } from "../lib/shopify-tags";
+import { sliceContextFromRequest } from "../lib/report-filters";
 import {
   buildConsentSnapshot,
   composeEmailConsentText,
@@ -96,6 +96,12 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   const countryGeo = requestCountry(request);
   const countryStorefront =
     typeof body.storefrontCountry === "string" ? body.storefrontCountry : "";
+  const slice = sliceContextFromRequest({
+    country: countryGeo || countryStorefront,
+    pageType: typeof body.pageType === "string" ? body.pageType : "",
+    search: typeof body.search === "string" ? body.search : "",
+    pageUrl: typeof body.pageUrl === "string" ? body.pageUrl : "",
+  });
   const smsText = composeSmsConsentText(legal);
   const emailText = composeEmailConsentText(legal);
   const emailBoxChecked = body.emailConsent !== false;
@@ -124,6 +130,14 @@ export const action = async ({ request }: ActionFunctionArgs) => {
         ...(Object.keys(answers).length ? { answers } : {}),
         ...(countryGeo ? { countryGeo } : {}),
         ...(countryStorefront ? { countryStorefront } : {}),
+        countryCode: slice.country,
+        pageType: slice.pageType,
+        device: parseTrackDevice(body.device),
+        utm: {
+          utm_source: slice.utmSource,
+          utm_medium: slice.utmMedium,
+          utm_campaign: slice.utmCampaign,
+        },
       },
       klaviyoConnected,
       shopifyTag: tagSettings.tagCustomers,
@@ -162,6 +176,22 @@ export const action = async ({ request }: ActionFunctionArgs) => {
         visitorType,
         submits: 1,
         emails: result.subscriber.email ? 1 : 0,
+      });
+      await bumpSliceFacts({
+        shopId: shop.id,
+        campaignId: campaign.id,
+        variantId: variantRow.id,
+        reportDate,
+        device,
+        visitorType,
+        country: slice.country,
+        utmSource: slice.utmSource,
+        utmMedium: slice.utmMedium,
+        utmCampaign: slice.utmCampaign,
+        pageType: slice.pageType,
+        submits: 1,
+        emails: result.subscriber.email ? 1 : 0,
+        sms: result.subscriber.phone ? 1 : 0,
       });
       const stepId = typeof body.stepId === "string" ? body.stepId.trim() : "";
       if (stepId) {

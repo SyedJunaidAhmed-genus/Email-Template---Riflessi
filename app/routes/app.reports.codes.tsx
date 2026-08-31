@@ -4,11 +4,13 @@ import { boundary } from "@shopify/shopify-app-react-router/server";
 import { requireShop } from "../lib/require-shop.server";
 import { resolveRange } from "../lib/dates";
 import { listRewards } from "../lib/rewards.server";
+import { listCampaigns } from "../lib/campaigns.server";
 import {
   loadCodeFacts,
   loadShopOrderTotals,
+  loadVariantGameIds,
 } from "../lib/analytics.server";
-import { DateRangeBar } from "../components/ui";
+import { ReportFilterBar } from "../components/report-filters";
 import { ReportNav } from "../components/report-nav";
 import { formatNumber, formatPercent } from "../lib/format";
 import {
@@ -19,6 +21,7 @@ import {
   REPORT_EXPORT_MAX,
   toCodePerformance,
 } from "../lib/attribution-report";
+import { parseReportFilters, reportFilterParams } from "../lib/report-filters";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { shop } = await requireShop(request);
@@ -29,11 +32,14 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     url.searchParams.get("start"),
     url.searchParams.get("end"),
   );
+  const filters = parseReportFilters(url.searchParams);
   const currency = shop.currency_code || "USD";
-  const [rewards, facts, store] = await Promise.all([
+  const [rewards, facts, store, campaigns, variants] = await Promise.all([
     listRewards(shop.id),
     loadCodeFacts({ shopId: shop.id, start: range.start, end: range.end }),
     loadShopOrderTotals(shop.id, range.start, range.end),
+    listCampaigns(shop.id),
+    loadVariantGameIds(shop.id),
   ]);
   const names = Object.fromEntries(rewards.map((row) => [row.id, row.name]));
   const rows = toCodePerformance(mergeCodeFacts(facts), names, baselineAov(store.orders, store.revenue));
@@ -48,6 +54,10 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   }
   return {
     range,
+    filters,
+    campaigns: campaigns.map((c) => ({ id: c.id, name: c.name })),
+    variants: variants.map((v) => ({ id: v.id, name: v.name, campaignId: v.campaignId })),
+    gameOptions: [...new Set(variants.map((v) => v.primaryGameId).filter((id): id is string => Boolean(id)))],
     currency,
     truncated: clipped.truncated,
     storeAov: baselineAov(store.orders, store.revenue),
@@ -65,7 +75,7 @@ function money(value: number, currency: string): string {
 
 export default function CodePerformanceReport() {
   const data = useLoaderData<typeof loader>();
-  const csv = new URLSearchParams({ range: data.range.preset, export: "csv" });
+  const csv = new URLSearchParams({ range: data.range.preset, export: "csv", ...reportFilterParams(data.filters) });
   if (data.range.preset === "custom") {
     csv.set("start", data.range.start);
     csv.set("end", data.range.end);
@@ -85,12 +95,16 @@ export default function CodePerformanceReport() {
             Showing the first {formatNumber(REPORT_EXPORT_MAX)} rows. Larger exports are not streamed from this page.
           </s-banner>
         ) : null}
-        <DateRangeBar
+        <ReportFilterBar
           preset={data.range.preset}
           start={data.range.start}
           end={data.range.end}
           compareStart={data.range.compareStart}
           compareEnd={data.range.compareEnd}
+          filters={data.filters}
+          campaigns={data.campaigns}
+          variants={data.variants}
+          games={data.gameOptions}
         />
         <s-link href={`?${csv.toString()}`}>Export CSV</s-link>
         {data.rows.length === 0 ? (

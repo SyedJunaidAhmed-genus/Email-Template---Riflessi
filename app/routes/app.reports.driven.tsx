@@ -1,11 +1,11 @@
 import type { HeadersFunction, LoaderFunctionArgs } from "react-router";
-import { Form, useLoaderData } from "react-router";
+import { useLoaderData } from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { requireShop } from "../lib/require-shop.server";
 import { resolveRange } from "../lib/dates";
 import { listCampaigns } from "../lib/campaigns.server";
 import { loadAttributedOrderRows, loadVariantGameIds } from "../lib/analytics.server";
-import { DateRangeBar } from "../components/ui";
+import { ReportFilterBar } from "../components/report-filters";
 import { ReportNav } from "../components/report-nav";
 import { formatNumber } from "../lib/format";
 import {
@@ -13,6 +13,7 @@ import {
   clipExport,
   REPORT_EXPORT_MAX,
 } from "../lib/attribution-report";
+import { parseReportFilters, reportFilterParams } from "../lib/report-filters";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { shop } = await requireShop(request);
@@ -23,9 +24,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     url.searchParams.get("start"),
     url.searchParams.get("end"),
   );
-  const campaignId = url.searchParams.get("campaign") || "";
-  const variantId = url.searchParams.get("variant") || "";
-  const gameId = url.searchParams.get("game") || "";
+  const filters = parseReportFilters(url.searchParams);
   const [campaigns, variants, loaded] = await Promise.all([
     listCampaigns(shop.id),
     loadVariantGameIds(shop.id),
@@ -33,9 +32,14 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
       shopId: shop.id,
       start: range.start,
       end: range.end,
-      campaignId: campaignId || undefined,
-      variantId: variantId || undefined,
-      gameId: gameId || undefined,
+      campaignId: filters.campaignId || undefined,
+      variantId: filters.variantId || undefined,
+      gameId: filters.gameId || undefined,
+      country: filters.country || undefined,
+      pageType: filters.pageType || undefined,
+      utmSource: filters.utmSource || undefined,
+      utmMedium: filters.utmMedium || undefined,
+      utmCampaign: filters.utmCampaign || undefined,
       drivenOnly: true,
       limit: REPORT_EXPORT_MAX + 1,
     }),
@@ -51,9 +55,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   }
   return {
     range,
-    campaignId,
-    variantId,
-    gameId,
+    filters,
     currency: shop.currency_code || "USD",
     truncated,
     campaigns: campaigns.map((c) => ({ id: c.id, name: c.name })),
@@ -73,18 +75,11 @@ function money(value: number, currency: string): string {
 
 export default function DrivenOrdersReport() {
   const data = useLoaderData<typeof loader>();
-  const hidden: Record<string, string> = {};
-  if (data.campaignId) hidden.campaign = data.campaignId;
-  if (data.variantId) hidden.variant = data.variantId;
-  if (data.gameId) hidden.game = data.gameId;
-  const csv = new URLSearchParams({ range: data.range.preset, export: "csv" });
+  const csv = new URLSearchParams({ range: data.range.preset, export: "csv", ...reportFilterParams(data.filters) });
   if (data.range.preset === "custom") {
     csv.set("start", data.range.start);
     csv.set("end", data.range.end);
   }
-  if (data.campaignId) csv.set("campaign", data.campaignId);
-  if (data.variantId) csv.set("variant", data.variantId);
-  if (data.gameId) csv.set("game", data.gameId);
 
   return (
     <s-page heading="Driven orders">
@@ -98,52 +93,17 @@ export default function DrivenOrdersReport() {
             Showing the first {formatNumber(REPORT_EXPORT_MAX)} rows. Larger exports are not streamed from this page.
           </s-banner>
         ) : null}
-        <DateRangeBar
+        <ReportFilterBar
           preset={data.range.preset}
           start={data.range.start}
           end={data.range.end}
           compareStart={data.range.compareStart}
           compareEnd={data.range.compareEnd}
-          hiddenFields={hidden}
+          filters={data.filters}
+          campaigns={data.campaigns}
+          variants={data.variants}
+          games={data.gameOptions}
         />
-        <Form method="get">
-          <input type="hidden" name="range" value={data.range.preset} />
-          {data.range.preset === "custom" ? (
-            <>
-              <input type="hidden" name="start" value={data.range.start} />
-              <input type="hidden" name="end" value={data.range.end} />
-            </>
-          ) : null}
-          <s-stack direction="inline" gap="base" alignItems="end">
-            <s-select name="campaign" label="Campaign" value={data.campaignId}>
-              <s-option value="">All campaigns</s-option>
-              {data.campaigns.map((campaign) => (
-                <s-option key={campaign.id} value={campaign.id}>
-                  {campaign.name}
-                </s-option>
-              ))}
-            </s-select>
-            <s-select name="variant" label="Variant" value={data.variantId}>
-              <s-option value="">All variants</s-option>
-              {data.variants.map((variant) => (
-                <s-option key={variant.id} value={variant.id}>
-                  {variant.name}
-                </s-option>
-              ))}
-            </s-select>
-            <s-select name="game" label="Game" value={data.gameId}>
-              <s-option value="">All games</s-option>
-              {data.gameOptions.map((id) => (
-                <s-option key={id} value={id}>
-                  {id}
-                </s-option>
-              ))}
-            </s-select>
-            <s-button type="submit" variant="primary">
-              Apply
-            </s-button>
-          </s-stack>
-        </Form>
         <s-link href={`?${csv.toString()}`}>Export CSV</s-link>
         {data.rows.length === 0 ? (
           <s-paragraph>No driven orders in this range.</s-paragraph>

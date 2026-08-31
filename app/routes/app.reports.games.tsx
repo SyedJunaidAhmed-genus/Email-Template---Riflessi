@@ -65,7 +65,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   const gameId = url.searchParams.get("game") || "";
   const currency = shop.currency_code || "USD";
 
-  const [campaigns, variants, tableFacts, mobileNew, desktopNew] = await Promise.all([
+  const [campaigns, variants, tableFacts, moneyFacts, mobileNew, desktopNew] = await Promise.all([
     listCampaigns(shop.id),
     loadVariantGameIds(shop.id),
     loadGameFacts({
@@ -74,6 +74,15 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
       end: range.end,
       device,
       visitorType,
+      campaignId: campaignId || undefined,
+      variantId: variantId || undefined,
+    }),
+    loadGameFacts({
+      shopId: shop.id,
+      start: range.start,
+      end: range.end,
+      device: "all",
+      visitorType: "all",
       campaignId: campaignId || undefined,
       variantId: variantId || undefined,
     }),
@@ -93,7 +102,18 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     }),
   ]);
 
-  const rows = toFacts(tableFacts, variants, gameId || null).map(toReportRow);
+  const moneyByGame = new Map(
+    toFacts(moneyFacts, variants, gameId || null).map((row) => [row.gameId, row]),
+  );
+  const rows = toFacts(tableFacts, variants, gameId || null).map((row) => {
+    const report = toReportRow(row);
+    const money = moneyByGame.get(row.gameId);
+    return {
+      ...report,
+      revenuePerImpression:
+        money && money.impressions ? money.attributedRevenue / money.impressions : null,
+    };
+  });
   const conclusion = gameReportConclusion({
     mobileNew: toFacts(mobileNew, variants, null),
     desktopNew: toFacts(desktopNew, variants, null),

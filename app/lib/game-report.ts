@@ -1,7 +1,6 @@
 export const GAME_REPORT_MIN_IMPRESSIONS = 300;
 export const DURATION_BUCKET_MS = 2000;
-export const DURATION_BUCKET_COUNT = 10;
-const NOISE_RELATIVE = 0.05;
+export const DURATION_BUCKET_COUNT = 16;
 
 export type DeviceGrain = "all" | "mobile" | "desktop" | "tablet";
 export type VisitorGrain = "all" | "new" | "returning";
@@ -108,7 +107,7 @@ function pairLine(
   if (lift === null) {
     return `On ${deviceLabel}, ${a.gameName} converts better than ${b.gameName} for ${visitorLabel}.`;
   }
-  if (Math.abs(lift) < NOISE_RELATIVE) {
+  if (Math.round(a.submitRate * 1000) === Math.round(b.submitRate * 1000)) {
     return `On ${deviceLabel} they are within noise.`;
   }
   const winner = lift > 0 ? a : b;

@@ -1067,6 +1067,7 @@ end;
 $$;
 -- Game report facts (SPEC 15.4). Grain is variant × day × device × visitor type.
 -- Reports join variants.primary_game_id. They never parse documents or scan events.
+-- Duration buckets are 2s wide through 32s so skill games (Sky Hopper 30s) are not capped.
 
 create table if not exists daily_game_facts (
   shop_id uuid not null references shops(id) on delete cascade,
@@ -1081,16 +1082,7 @@ create table if not exists daily_game_facts (
   submits integer not null default 0,
   emails_captured integer not null default 0,
   attributed_revenue numeric(14,2) not null default 0,
-  duration_b0 integer not null default 0,
-  duration_b1 integer not null default 0,
-  duration_b2 integer not null default 0,
-  duration_b3 integer not null default 0,
-  duration_b4 integer not null default 0,
-  duration_b5 integer not null default 0,
-  duration_b6 integer not null default 0,
-  duration_b7 integer not null default 0,
-  duration_b8 integer not null default 0,
-  duration_b9 integer not null default 0,
+  duration_counts integer[] not null default array_fill(0, ARRAY[16]),
   updated_at timestamptz not null default now(),
   primary key (shop_id, variant_id, report_date, device, visitor_type)
 );
@@ -1123,7 +1115,13 @@ declare
   v text;
   devices text[];
   visitors text[];
+  counts integer[];
 begin
+  counts := array_fill(0, ARRAY[16]);
+  if p_duration_bucket >= 0 and p_duration_bucket <= 15 then
+    counts[p_duration_bucket + 1] := 1;
+  end if;
+
   if p_device is distinct from 'all' then
     devices := array[p_device, 'all'];
   else
@@ -1140,26 +1138,12 @@ begin
       insert into daily_game_facts (
         shop_id, campaign_id, variant_id, report_date, device, visitor_type,
         impressions, game_starts, game_completes, submits, emails_captured,
-        attributed_revenue,
-        duration_b0, duration_b1, duration_b2, duration_b3, duration_b4,
-        duration_b5, duration_b6, duration_b7, duration_b8, duration_b9,
-        updated_at
+        attributed_revenue, duration_counts, updated_at
       )
       values (
         p_shop_id, p_campaign_id, p_variant_id, p_date, d, v,
         p_impressions, p_game_starts, p_game_completes, p_submits, p_emails,
-        p_revenue,
-        case when p_duration_bucket = 0 then 1 else 0 end,
-        case when p_duration_bucket = 1 then 1 else 0 end,
-        case when p_duration_bucket = 2 then 1 else 0 end,
-        case when p_duration_bucket = 3 then 1 else 0 end,
-        case when p_duration_bucket = 4 then 1 else 0 end,
-        case when p_duration_bucket = 5 then 1 else 0 end,
-        case when p_duration_bucket = 6 then 1 else 0 end,
-        case when p_duration_bucket = 7 then 1 else 0 end,
-        case when p_duration_bucket = 8 then 1 else 0 end,
-        case when p_duration_bucket = 9 then 1 else 0 end,
-        now()
+        p_revenue, counts, now()
       )
       on conflict (shop_id, variant_id, report_date, device, visitor_type)
       do update set
@@ -1169,16 +1153,24 @@ begin
         submits = daily_game_facts.submits + excluded.submits,
         emails_captured = daily_game_facts.emails_captured + excluded.emails_captured,
         attributed_revenue = daily_game_facts.attributed_revenue + excluded.attributed_revenue,
-        duration_b0 = daily_game_facts.duration_b0 + excluded.duration_b0,
-        duration_b1 = daily_game_facts.duration_b1 + excluded.duration_b1,
-        duration_b2 = daily_game_facts.duration_b2 + excluded.duration_b2,
-        duration_b3 = daily_game_facts.duration_b3 + excluded.duration_b3,
-        duration_b4 = daily_game_facts.duration_b4 + excluded.duration_b4,
-        duration_b5 = daily_game_facts.duration_b5 + excluded.duration_b5,
-        duration_b6 = daily_game_facts.duration_b6 + excluded.duration_b6,
-        duration_b7 = daily_game_facts.duration_b7 + excluded.duration_b7,
-        duration_b8 = daily_game_facts.duration_b8 + excluded.duration_b8,
-        duration_b9 = daily_game_facts.duration_b9 + excluded.duration_b9,
+        duration_counts = ARRAY[
+          coalesce(daily_game_facts.duration_counts[1], 0) + coalesce(excluded.duration_counts[1], 0),
+          coalesce(daily_game_facts.duration_counts[2], 0) + coalesce(excluded.duration_counts[2], 0),
+          coalesce(daily_game_facts.duration_counts[3], 0) + coalesce(excluded.duration_counts[3], 0),
+          coalesce(daily_game_facts.duration_counts[4], 0) + coalesce(excluded.duration_counts[4], 0),
+          coalesce(daily_game_facts.duration_counts[5], 0) + coalesce(excluded.duration_counts[5], 0),
+          coalesce(daily_game_facts.duration_counts[6], 0) + coalesce(excluded.duration_counts[6], 0),
+          coalesce(daily_game_facts.duration_counts[7], 0) + coalesce(excluded.duration_counts[7], 0),
+          coalesce(daily_game_facts.duration_counts[8], 0) + coalesce(excluded.duration_counts[8], 0),
+          coalesce(daily_game_facts.duration_counts[9], 0) + coalesce(excluded.duration_counts[9], 0),
+          coalesce(daily_game_facts.duration_counts[10], 0) + coalesce(excluded.duration_counts[10], 0),
+          coalesce(daily_game_facts.duration_counts[11], 0) + coalesce(excluded.duration_counts[11], 0),
+          coalesce(daily_game_facts.duration_counts[12], 0) + coalesce(excluded.duration_counts[12], 0),
+          coalesce(daily_game_facts.duration_counts[13], 0) + coalesce(excluded.duration_counts[13], 0),
+          coalesce(daily_game_facts.duration_counts[14], 0) + coalesce(excluded.duration_counts[14], 0),
+          coalesce(daily_game_facts.duration_counts[15], 0) + coalesce(excluded.duration_counts[15], 0),
+          coalesce(daily_game_facts.duration_counts[16], 0) + coalesce(excluded.duration_counts[16], 0)
+        ],
         updated_at = now();
     end loop;
   end loop;

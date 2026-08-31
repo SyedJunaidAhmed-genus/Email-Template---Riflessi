@@ -90,8 +90,10 @@ export function shopTimezoneFromPayload(data: {
 
 /** Capture-only fields must not appear on GET /campaigns. */
 export function storefrontCampaignConfig<T extends Record<string, unknown>>(config: T): Omit<T, "discountCode" | "successMessage"> {
-  const { discountCode: _code, successMessage: _msg, ...rest } = config;
-  return rest;
+  const rest = { ...config };
+  delete rest.discountCode;
+  delete rest.successMessage;
+  return rest as Omit<T, "discountCode" | "successMessage">;
 }
 
 export function parseTrackDevice(value: unknown): "all" | "mobile" | "desktop" | "tablet" {

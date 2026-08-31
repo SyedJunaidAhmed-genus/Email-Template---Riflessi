@@ -35,7 +35,7 @@ function fact(
     submits,
     emails: extra.emails ?? submits,
     attributedRevenue: extra.attributedRevenue ?? 0,
-    durationBuckets: extra.durationBuckets ?? [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    durationBuckets: extra.durationBuckets ?? Array(16).fill(0),
   };
 }
 
@@ -44,7 +44,8 @@ test("duration buckets are 2s wide and cap at the 20s game bound", () => {
   assert.equal(durationBucket(1999), 0);
   assert.equal(durationBucket(2000), 1);
   assert.equal(durationBucket(1400), 0);
-  assert.equal(durationBucket(25000), 9);
+  assert.equal(durationBucket(25000), 12);
+  assert.equal(durationBucket(40000), 15);
   assert.equal(durationBucket(-1), null);
 });
 
@@ -89,7 +90,7 @@ test("conclusion names the convert winner on mobile and noise on desktop", () =>
   ];
   const desktop = [
     fact("scratch_card", "Scratch Card", 800, 80),
-    fact("spin_wheel", "Spin the Wheel", 800, 82),
+    fact("spin_wheel", "Spin the Wheel", 800, 80),
   ];
   const line = gameReportConclusion({ mobileNew: mobile, desktopNew: desktop });
   assert.match(

@@ -65,5 +65,5 @@ test("015 stores daily_game_facts for device and visitor splits", () => {
   assert.match(sql, /daily_game_facts/);
   assert.match(sql, /visitor_type/);
   assert.match(sql, /bump_game_facts/);
-  assert.match(sql, /duration_b0/);
+  assert.match(sql, /duration_counts/);
 });

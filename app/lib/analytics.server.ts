@@ -349,7 +349,7 @@ export async function loadGameFacts(input: {
   let query = supabase
     .from("daily_game_facts")
     .select(
-      "variant_id, campaign_id, impressions, game_starts, game_completes, submits, emails_captured, attributed_revenue, duration_b0, duration_b1, duration_b2, duration_b3, duration_b4, duration_b5, duration_b6, duration_b7, duration_b8, duration_b9",
+      "variant_id, campaign_id, impressions, game_starts, game_completes, submits, emails_captured, attributed_revenue, duration_counts",
     )
     .eq("shop_id", input.shopId)
     .eq("device", input.device)
@@ -386,7 +386,7 @@ export async function loadGameFacts(input: {
       submits: 0,
       emails: 0,
       attributedRevenue: 0,
-      durationBuckets: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      durationBuckets: Array(16).fill(0),
     };
     current.impressions += Number(row.impressions || 0);
     current.gameStarts += Number(row.game_starts || 0);
@@ -394,18 +394,10 @@ export async function loadGameFacts(input: {
     current.submits += Number(row.submits || 0);
     current.emails += Number(row.emails_captured || 0);
     current.attributedRevenue += Number(row.attributed_revenue || 0);
-    const buckets = [
-      Number(row.duration_b0 || 0),
-      Number(row.duration_b1 || 0),
-      Number(row.duration_b2 || 0),
-      Number(row.duration_b3 || 0),
-      Number(row.duration_b4 || 0),
-      Number(row.duration_b5 || 0),
-      Number(row.duration_b6 || 0),
-      Number(row.duration_b7 || 0),
-      Number(row.duration_b8 || 0),
-      Number(row.duration_b9 || 0),
-    ];
+    const buckets = Array.isArray(row.duration_counts)
+      ? (row.duration_counts as number[]).map((n) => Number(n || 0))
+      : Array(16).fill(0);
+    while (current.durationBuckets.length < 16) current.durationBuckets.push(0);
     current.durationBuckets = current.durationBuckets.map((count, i) => count + (buckets[i] ?? 0));
     byVariant.set(variantId, current);
   }

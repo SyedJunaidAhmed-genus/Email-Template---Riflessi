@@ -1,4 +1,6 @@
 import supabase from "../db.server";
+import { addDays, shopDate } from "./dates";
+import type { HoldoutDay, HoldoutTotals } from "./dashboard";
 
 export async function bumpFacts(input: {
   shopId: string;
@@ -184,5 +186,121 @@ export async function loadCampaignFacts(
     totals[id] = current;
   }
   return totals;
+}
+
+const EMPTY_HOLDOUT: HoldoutTotals = {
+  holdoutSessions: 0,
+  exposedSessions: 0,
+  holdoutOrders: 0,
+  exposedOrders: 0,
+  holdoutRevenue: 0,
+  exposedRevenue: 0,
+};
+
+export async function loadHoldoutFacts(
+  shopId: string,
+  start: string,
+  end: string,
+): Promise<{ totals: HoldoutTotals; trend: HoldoutDay[] }> {
+  const { data, error } = await supabase
+    .from("daily_holdout_facts")
+    .select(
+      "report_date, holdout_sessions, exposed_sessions, holdout_orders, exposed_orders, holdout_revenue, exposed_revenue",
+    )
+    .eq("shop_id", shopId)
+    .gte("report_date", start)
+    .lte("report_date", end)
+    .order("report_date", { ascending: true });
+  if (error) throw new Error(error.message);
+
+  const byDate = new Map<string, HoldoutDay>();
+  for (const row of data ?? []) {
+    const date = String(row.report_date);
+    const current = byDate.get(date) ?? {
+      date,
+      holdoutSessions: 0,
+      exposedSessions: 0,
+      holdoutOrders: 0,
+      exposedOrders: 0,
+      holdoutRevenue: 0,
+      exposedRevenue: 0,
+    };
+    current.holdoutSessions += Number(row.holdout_sessions || 0);
+    current.exposedSessions += Number(row.exposed_sessions || 0);
+    current.holdoutOrders += Number(row.holdout_orders || 0);
+    current.exposedOrders += Number(row.exposed_orders || 0);
+    current.holdoutRevenue += Number(row.holdout_revenue || 0);
+    current.exposedRevenue += Number(row.exposed_revenue || 0);
+    byDate.set(date, current);
+  }
+
+  const trend = [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
+  const totals = trend.reduce<HoldoutTotals>(
+    (acc, day) => ({
+      holdoutSessions: acc.holdoutSessions + day.holdoutSessions,
+      exposedSessions: acc.exposedSessions + day.exposedSessions,
+      holdoutOrders: acc.holdoutOrders + day.holdoutOrders,
+      exposedOrders: acc.exposedOrders + day.exposedOrders,
+      holdoutRevenue: acc.holdoutRevenue + day.holdoutRevenue,
+      exposedRevenue: acc.exposedRevenue + day.exposedRevenue,
+    }),
+    { ...EMPTY_HOLDOUT },
+  );
+  return { totals, trend };
+}
+
+export async function loadCampaignCodesIssued(
+  shopId: string,
+  start: string,
+  end: string,
+): Promise<Record<string, number>> {
+  const { data, error } = await supabase
+    .from("daily_variant_facts")
+    .select("campaign_id, codes_issued")
+    .eq("shop_id", shopId)
+    .eq("device", "all")
+    .gte("report_date", start)
+    .lte("report_date", end);
+  if (error) throw new Error(error.message);
+
+  const totals: Record<string, number> = {};
+  for (const row of data ?? []) {
+    const id = String(row.campaign_id);
+    totals[id] = (totals[id] ?? 0) + Number(row.codes_issued || 0);
+  }
+  return totals;
+}
+
+export async function loadAttributedRevenue(
+  shopId: string,
+  start: string,
+  end: string,
+  timeZone: string,
+): Promise<{ total: number; byCampaign: Record<string, number>; trend: Array<{ date: string; amount: number }> }> {
+  const { data, error } = await supabase
+    .from("attributed_orders")
+    .select("campaign_id, order_total, ordered_at, attribution_type")
+    .eq("shop_id", shopId)
+    .in("attribution_type", ["code", "signup_window"])
+    .gte("ordered_at", `${addDays(start, -1)}T00:00:00Z`)
+    .lt("ordered_at", `${addDays(end, 2)}T00:00:00Z`);
+  if (error) throw new Error(error.message);
+
+  let total = 0;
+  const byCampaign: Record<string, number> = {};
+  const byDate = new Map<string, number>();
+  for (const row of data ?? []) {
+    const date = shopDate(row.ordered_at as string, timeZone);
+    if (!date || date < start || date > end) continue;
+    const amount = Number(row.order_total || 0);
+    total += amount;
+    const campaignId = row.campaign_id ? String(row.campaign_id) : "";
+    if (campaignId) byCampaign[campaignId] = (byCampaign[campaignId] ?? 0) + amount;
+    byDate.set(date, (byDate.get(date) ?? 0) + amount);
+  }
+  const trend = [...byDate.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([date, amount]) => ({ date, amount }));
+  return { total, byCampaign, trend };
 }
 

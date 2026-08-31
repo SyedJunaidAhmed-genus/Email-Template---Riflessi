@@ -8,47 +8,92 @@ export function DateRangeBar({
   preset,
   start,
   end,
+  compareStart,
+  compareEnd,
+  hiddenFields,
 }: {
   preset: string;
   start: string;
   end: string;
+  compareStart?: string;
+  compareEnd?: string;
+  hiddenFields?: Record<string, string>;
 }) {
   return (
     <Form method="get">
-      <s-stack direction="inline" gap="base" alignItems="end">
-        <s-select name="range" label="Date range" value={preset}>
-          {DATE_PRESETS.map((item) => (
-            <s-option key={item.id} value={item.id}>
-              {item.label}
-            </s-option>
-          ))}
-        </s-select>
-        {preset === "custom" ? (
-          <>
-            <s-date-field name="start" label="Start" value={start}></s-date-field>
-            <s-date-field name="end" label="End" value={end}></s-date-field>
-          </>
+      {hiddenFields
+        ? Object.entries(hiddenFields).map(([name, value]) => (
+            <input key={name} type="hidden" name={name} value={value} />
+          ))
+        : null}
+      <s-stack direction="block" gap="small">
+        <s-stack direction="inline" gap="base" alignItems="end">
+          <s-select name="range" label="Date range" value={preset}>
+            {DATE_PRESETS.map((item) => (
+              <s-option key={item.id} value={item.id}>
+                {item.label}
+              </s-option>
+            ))}
+          </s-select>
+          {preset === "custom" ? (
+            <>
+              <s-date-field name="start" label="Start" value={start}></s-date-field>
+              <s-date-field name="end" label="End" value={end}></s-date-field>
+            </>
+          ) : null}
+          <s-button type="submit" variant="primary">
+            Apply
+          </s-button>
+        </s-stack>
+        {compareStart && compareEnd ? (
+          <s-text color="subdued">
+            Compare to previous period {compareStart} – {compareEnd}
+          </s-text>
         ) : null}
-        <s-button type="submit" variant="primary">
-          Apply
-        </s-button>
       </s-stack>
     </Form>
+  );
+}
+
+export function Sparkline({ values }: { values: number[] }) {
+  if (values.length < 2) return null;
+  const max = Math.max(...values);
+  const min = Math.min(...values);
+  const span = max - min || 1;
+  const width = 88;
+  const height = 28;
+  const points = values
+    .map((value, index) => {
+      const x = (index / (values.length - 1)) * width;
+      const y = height - 2 - ((value - min) / span) * (height - 4);
+      return `${x.toFixed(2)},${y.toFixed(2)}`;
+    })
+    .join(" ");
+  return (
+    <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
+      <polyline fill="none" stroke="currentColor" strokeWidth="1.5" points={points} />
+    </svg>
   );
 }
 
 export function Metric({
   label,
   value,
+  delta,
+  sparkline,
 }: {
   label: string;
   value: string;
+  delta?: string;
+  sparkline?: number[];
 }) {
   return (
     <s-box padding="base" background="subdued" border="base" borderRadius="base">
       <s-stack direction="block" gap="small">
         <s-text color="subdued">{label}</s-text>
         <s-heading>{value}</s-heading>
+        {delta ? <s-text color="subdued">{delta}</s-text> : null}
+        {sparkline && sparkline.length > 1 ? <Sparkline values={sparkline} /> : null}
       </s-stack>
     </s-box>
   );

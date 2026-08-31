@@ -298,11 +298,34 @@ export async function pickAbWinner(input: {
 export async function stopAbTest(input: { shopId: string; campaignId: string }): Promise<void> {
   const test = await getOngoingAbTest(input.shopId, input.campaignId);
   if (!test) return;
+  const variants = (await listCampaignVariants(input.shopId, input.campaignId)).filter(
+    (row) => row.status === "active",
+  );
+  const control = variants.find((row) => row.isControl) ?? variants[0];
+  if (control) {
+    for (const variant of variants) {
+      const keep = variant.id === control.id;
+      await supabase
+        .from("variants")
+        .update({
+          traffic_weight: keep ? 100 : 0,
+          status: keep ? "active" : "archived",
+        })
+        .eq("id", variant.id)
+        .eq("shop_id", input.shopId);
+    }
+  }
   await supabase
     .from("ab_tests")
-    .update({ outcome: "stopped", ended_at: new Date().toISOString() })
+    .update({
+      outcome: "stopped",
+      ended_at: new Date().toISOString(),
+      winner_variant_id: control?.id ?? null,
+      variant_snapshot: variants.map((row) => ({ id: row.id, name: row.name })),
+    })
     .eq("id", test.id)
     .eq("shop_id", input.shopId);
+  bustCampaignsCache(input.shopId);
 }
 
 export function testStats(input: {

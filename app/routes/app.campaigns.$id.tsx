@@ -13,7 +13,7 @@ import {
   updateCampaign,
 } from "../lib/campaigns.server";
 import { editorUrl, mintEditorJwt } from "../lib/editor-token";
-import { getOrCreateDefaultVariant } from "../lib/variants.server";
+import { getOrCreateDefaultVariant, getVariant } from "../lib/variants.server";
 import {
   addTestVariant,
   getOngoingAbTest,
@@ -124,6 +124,10 @@ function configFromForm(form: FormData, current?: CampaignConfig): CampaignConfi
     },
     skeletonId: current?.skeletonId,
     skinId: current?.skinId,
+    holdoutPercent: (() => {
+      const raw = Number(form.get("holdoutPercent") ?? current?.holdoutPercent ?? DEFAULT_CAMPAIGN_CONFIG.holdoutPercent);
+      return Number.isFinite(raw) ? Math.min(50, Math.max(0, raw)) : DEFAULT_CAMPAIGN_CONFIG.holdoutPercent;
+    })(),
   };
 }
 
@@ -165,11 +169,17 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
   if (intent === "openEditor") {
     const campaign = await getCampaign(shop.id, campaignId);
     if (!campaign) throw new Response("Not found", { status: 404 });
-    const variant = await getOrCreateDefaultVariant({
-      shopId: shop.id,
-      campaignId: campaign.id,
-      name: campaign.name,
-    });
+    const requestedId = String(form.get("variantId") || "");
+    const variant = requestedId
+      ? await getVariant(shop.id, requestedId)
+      : await getOrCreateDefaultVariant({
+          shopId: shop.id,
+          campaignId: campaign.id,
+          name: campaign.name,
+        });
+    if (!variant || variant.campaign_id !== campaign.id) {
+      throw new Response("Not found", { status: 404 });
+    }
     const secret = process.env.EDITOR_TOKEN_SECRET || "";
     if (!secret) return { error: "Editor is not configured." };
     const userId = String(session.onlineAccessInfo?.associated_user?.id ?? session.id);
@@ -317,13 +327,22 @@ export default function CampaignEditor() {
                       <s-table-cell>{row.gameName}</s-table-cell>
                       <s-table-cell>{row.probabilityToWin}% probability to win</s-table-cell>
                       <s-table-cell>
-                        <Form method="post">
-                          <input type="hidden" name="intent" value="pickWinner" />
-                          <input type="hidden" name="variantId" value={row.id} />
-                          <s-button type="submit" {...(busy ? { loading: true } : {})}>
-                            Pick as winner
-                          </s-button>
-                        </Form>
+                        <s-stack direction="inline" gap="small">
+                          <Form method="post">
+                            <input type="hidden" name="intent" value="openEditor" />
+                            <input type="hidden" name="variantId" value={row.id} />
+                            <s-button type="submit" {...(busy ? { loading: true } : {})}>
+                              Edit
+                            </s-button>
+                          </Form>
+                          <Form method="post">
+                            <input type="hidden" name="intent" value="pickWinner" />
+                            <input type="hidden" name="variantId" value={row.id} />
+                            <s-button type="submit" {...(busy ? { loading: true } : {})}>
+                              Pick as winner
+                            </s-button>
+                          </Form>
+                        </s-stack>
                       </s-table-cell>
                     </s-table-row>
                   ))}
@@ -429,6 +448,21 @@ export default function CampaignEditor() {
                   ))}
                 </select>
               </label>
+            </s-stack>
+          </s-section>
+
+          <s-section heading="Holdout">
+            <s-stack direction="block" gap="base">
+              <s-text-field
+                name="holdoutPercent"
+                label="Holdout %"
+                value={String(config.holdoutPercent)}
+              />
+              {Number(config.holdoutPercent) > 10 ? (
+                <s-banner tone="warning">
+                  You are giving up popups for 1 in 10 visitors to measure this. 5% is usually enough.
+                </s-banner>
+              ) : null}
             </s-stack>
           </s-section>
 

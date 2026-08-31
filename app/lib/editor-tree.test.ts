@@ -53,6 +53,28 @@ test("in-place text edits the element's content prop", () => {
   assert.equal(findInDocument(doc, "email_copy")?.props.content, "Join the list");
 });
 
+test("in-place button edits write label, not content", () => {
+  const doc = starterPopupDocument("v1", "Classic");
+  const withButton: PopupDocument = {
+    ...doc,
+    steps: [
+      {
+        ...doc.steps[0],
+        content: {
+          id: "cta",
+          type: "button",
+          props: { label: "Sign up" },
+          style: {},
+        },
+      },
+    ],
+  };
+  assert.equal(isTextElement("button"), true);
+  const next = setElementContent(withButton, "cta", "Join now");
+  assert.equal(findInDocument(next, "cta")?.props.label, "Join now");
+  assert.equal(findInDocument(next, "cta")?.props.content, undefined);
+});
+
 test("moveAmongSiblings reorders inside the parent flex list", () => {
   const doc = rowDoc();
   assert.equal(findParentInDocument(doc, "c")?.index, 2);

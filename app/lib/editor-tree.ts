@@ -1,14 +1,7 @@
 import type { ElementNode, PopupDocument } from "@email-popup/schema";
 
-const TEXT_TYPES = new Set([
-  "heading1",
-  "heading2",
-  "text",
-  "inline_text",
-  "button",
-  "submit_button",
-  "plain_button",
-]);
+const CONTENT_TYPES = new Set(["heading1", "heading2", "text", "inline_text"]);
+const LABEL_TYPES = new Set(["button", "submit_button", "plain_button"]);
 
 export type LayerRow = {
   id: string;
@@ -18,12 +11,23 @@ export type LayerRow = {
   region: "shell" | "step";
 };
 
+export function textPropKey(type: string): "content" | "label" | null {
+  if (CONTENT_TYPES.has(type)) return "content";
+  if (LABEL_TYPES.has(type)) return "label";
+  return null;
+}
+
 export function isTextElement(type: string): boolean {
-  return TEXT_TYPES.has(type);
+  return textPropKey(type) !== null;
 }
 
 export function elementLabel(node: ElementNode): string {
-  return node.name || (typeof node.props.content === "string" && node.props.content) || node.type;
+  if (node.name) return node.name;
+  const key = textPropKey(node.type);
+  if (key && typeof node.props[key] === "string" && node.props[key]) return String(node.props[key]);
+  if (typeof node.props.content === "string" && node.props.content) return node.props.content;
+  if (typeof node.props.label === "string" && node.props.label) return node.props.label;
+  return node.type;
 }
 
 function collect(node: ElementNode, region: LayerRow["region"], depth: number, rows: LayerRow[]): void {
@@ -80,10 +84,11 @@ export function updateDocumentElement(
 }
 
 export function setElementContent(doc: PopupDocument, id: string, content: string): PopupDocument {
-  return updateDocumentElement(doc, id, (node) => ({
-    ...node,
-    props: { ...node.props, content },
-  }));
+  return updateDocumentElement(doc, id, (node) => {
+    const key = textPropKey(node.type);
+    if (!key) return node;
+    return { ...node, props: { ...node.props, [key]: content } };
+  });
 }
 
 export type ParentLoc = { parent: ElementNode; index: number };

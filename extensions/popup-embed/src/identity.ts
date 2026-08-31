@@ -201,3 +201,27 @@ export function campaignWasSeen(state: EpState, campaignId: string, days: number
   if (!ts) return false;
   return now - ts < days * 86400000;
 }
+
+/** Shop-local calendar day YYYY-MM-DD (SPEC 15.2 unique counting). */
+export function shopCalendarDay(ms: number, timeZone: string): string {
+  try {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date(ms));
+  } catch {
+    return new Date(ms).toISOString().slice(0, 10);
+  }
+}
+
+/** Unique fires once per campaign per shop-local day, only after an impression. */
+export function shouldCountUnique(
+  lastSeenAt: number | undefined,
+  now: number,
+  timeZone: string,
+): boolean {
+  if (!lastSeenAt) return true;
+  return shopCalendarDay(lastSeenAt, timeZone) < shopCalendarDay(now, timeZone);
+}

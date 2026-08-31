@@ -9,6 +9,8 @@ import {
   newVisitorId,
   patchCampaign,
   resetIdentityMemory,
+  shouldCountUnique,
+  shopCalendarDay,
   type IdentityHost,
 } from "./identity.ts";
 
@@ -103,4 +105,18 @@ test("patchCampaign persists campaign fields on __ep_state", () => {
 
 test("newVisitorId returns a string even without crypto.randomUUID", () => {
   assert.match(newVisitorId(), /^[0-9a-f-]{36}$/i);
+});
+
+test("unique counts once per shop-local day, not every page load", () => {
+  const tz = "America/New_York";
+  assert.equal(shouldCountUnique(undefined, Date.parse("2026-08-31T12:00:00.000Z"), tz), true);
+  const morning = Date.parse("2026-08-31T08:00:00.000Z");
+  const laterSameDay = Date.parse("2026-08-31T20:00:00.000Z");
+  assert.equal(shouldCountUnique(morning, laterSameDay, tz), false);
+  const nextDay = Date.parse("2026-09-01T08:00:00.000Z");
+  assert.equal(shouldCountUnique(morning, nextDay, tz), true);
+});
+
+test("invalid shop timezone falls back to UTC day", () => {
+  assert.equal(shopCalendarDay(Date.parse("2026-08-31T01:00:00.000Z"), "not/a/zone"), "2026-08-31");
 });

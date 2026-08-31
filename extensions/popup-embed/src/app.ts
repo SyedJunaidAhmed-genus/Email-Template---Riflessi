@@ -11,6 +11,7 @@ import {
   campaignWasSeen,
   loadVisitor,
   patchCampaign,
+  shouldCountUnique,
 } from "./identity.ts";
 import { campaignToDocument, type LegacyCampaign } from "./legacy-document.ts";
 import { assignVariant } from "./variant.ts";
@@ -218,7 +219,9 @@ function onPopupPainted(overlay: HTMLElement, campaignId: string, variantId: str
     sent = true;
     try {
       track(campaignId, "impression", { variantId });
-      if (shouldCountUnique(campaignId)) track(campaignId, "unique", { variantId });
+      if (shouldCountUnique(loadVisitor().campaigns[campaignId]?.lastSeenAt, Date.now(), shopTz)) {
+        track(campaignId, "unique", { variantId });
+      }
       const now = Date.now();
       patchCampaign(campaignId, { lastSeenAt: now }, { lastPopupAt: now });
     } catch {
@@ -245,16 +248,3 @@ function onPopupPainted(overlay: HTMLElement, campaignId: string, variantId: str
   });
 }
 
-function shopCalendarDay(ms: number): string {
-  try {
-    return new Intl.DateTimeFormat("en-CA", { timeZone: shopTz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(ms));
-  } catch {
-    return new Date(ms).toISOString().slice(0, 10);
-  }
-}
-
-function shouldCountUnique(campaignId: string): boolean {
-  const row = loadVisitor().campaigns[campaignId];
-  if (!row?.lastSeenAt) return true;
-  return shopCalendarDay(row.lastSeenAt) < shopCalendarDay(Date.now());
-}

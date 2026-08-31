@@ -11,6 +11,12 @@ import { AppEmbedSetupBanner } from "../components/ui";
 import { APP_NAME } from "../constants/branding";
 import { themeAppEmbedDeepLinkUrl } from "../lib/theme-urls";
 import { embeddedRedirect } from "../lib/embedded-app.server";
+import {
+  COMPLIANCE_CONFIRM_LABEL,
+  legalSettingsPatch,
+  parseLegalSettings,
+} from "../lib/compliance";
+import { SHOP_POLICIES_QUERY } from "../graphql/admin";
 
 type AppLayoutData = {
   apiKey?: string;
@@ -25,6 +31,7 @@ function staffActor(session: Session): string {
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { shop } = await requireShop(request);
+  const legal = parseLegalSettings(shop.settings);
   return {
     shopDomain: shop.shop_domain,
     shopName: shop.name,
@@ -32,11 +39,15 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     paused: shop.popups_paused_by_merchant,
     pausedAt: shop.popups_paused_at,
     timeZone: shop.iana_timezone,
+    legalName: legal.legalName,
+    termsUrl: legal.termsUrl,
+    privacyUrl: legal.privacyUrl,
+    complianceConfirmed: legal.complianceConfirmed,
   };
 };
 
 export const action = async ({ request }: ActionFunctionArgs) => {
-  const { shop, session } = await requireShop(request);
+  const { shop, session, admin } = await requireShop(request);
   const form = await request.formData();
   const intent = String(form.get("intent") || "");
   if (intent === "pause" || intent === "resume") {
@@ -44,6 +55,62 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       shopId: shop.id,
       paused: intent === "pause",
       by: staffActor(session),
+    });
+    throw embeddedRedirect(request, "/app/settings");
+  }
+  if (intent === "import_storefront") {
+    try {
+      const response = await admin.graphql(SHOP_POLICIES_QUERY);
+      const json = (await response.json()) as {
+        data?: {
+          shop?: {
+            name?: string;
+            shopPolicies?: Array<{ type?: string; url?: string }>;
+          };
+        };
+      };
+      const policies = json.data?.shop?.shopPolicies ?? [];
+      const terms =
+        policies.find((item) => String(item.type).toLowerCase().includes("terms"))?.url || "";
+      const privacy =
+        policies.find((item) => String(item.type).toLowerCase().includes("privacy"))?.url || "";
+      const current = parseLegalSettings(shop.settings);
+      await updateShopSettings(shop.id, {
+        ...shop.settings,
+        ...legalSettingsPatch({
+          ...current,
+          legalName: json.data?.shop?.name || current.legalName,
+          termsUrl: terms || current.termsUrl,
+          privacyUrl: privacy || current.privacyUrl,
+          complianceConfirmed: false,
+        }),
+      });
+    } catch {
+      /* keep existing fields */
+    }
+    throw embeddedRedirect(request, "/app/settings");
+  }
+  if (intent === "store") {
+    const current = parseLegalSettings(shop.settings);
+    await updateShopSettings(shop.id, {
+      ...shop.settings,
+      ...legalSettingsPatch({
+        legalName: String(form.get("legalName") || "").trim(),
+        termsUrl: String(form.get("termsUrl") || "").trim(),
+        privacyUrl: String(form.get("privacyUrl") || "").trim(),
+        complianceConfirmed: current.complianceConfirmed,
+      }),
+    });
+    throw embeddedRedirect(request, "/app/settings");
+  }
+  if (intent === "compliance") {
+    const current = parseLegalSettings(shop.settings);
+    await updateShopSettings(shop.id, {
+      ...shop.settings,
+      ...legalSettingsPatch({
+        ...current,
+        complianceConfirmed: form.get("complianceConfirmed") === "on",
+      }),
     });
     throw embeddedRedirect(request, "/app/settings");
   }
@@ -56,7 +123,8 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 };
 
 export default function SettingsPage() {
-  const { shopDomain, useShadowDom, paused, pausedAt, timeZone } = useLoaderData<typeof loader>();
+  const { shopDomain, shopName, useShadowDom, paused, pausedAt, timeZone, legalName, termsUrl, privacyUrl, complianceConfirmed } =
+    useLoaderData<typeof loader>();
   const layout = useRouteLoaderData("routes/app") as AppLayoutData | undefined;
   const navigation = useNavigation();
   const busy = navigation.state !== "idle";
@@ -115,7 +183,39 @@ export default function SettingsPage() {
 
         <AppEmbedSetupBanner />
         <s-section heading="Store">
-          <s-paragraph>{shopDomain}</s-paragraph>
+          <s-paragraph>{shopName || shopDomain}</s-paragraph>
+          <Form method="post">
+            <input type="hidden" name="intent" value="store" />
+            <s-stack direction="block" gap="base">
+              <s-text-field name="legalName" label="Legal name" value={legalName} />
+              <s-text-field name="termsUrl" label="Terms URL" value={termsUrl} />
+              <s-text-field name="privacyUrl" label="Privacy URL" value={privacyUrl} />
+              <s-button type="submit" variant="primary" {...(busy ? { loading: true } : {})}>
+                Save
+              </s-button>
+            </s-stack>
+          </Form>
+          <Form method="post">
+            <input type="hidden" name="intent" value="import_storefront" />
+            <s-button type="submit" variant="secondary" {...(busy ? { loading: true } : {})}>
+              Import from storefront
+            </s-button>
+          </Form>
+        </s-section>
+        <s-section heading="Compliance">
+          <Form method="post">
+            <input type="hidden" name="intent" value="compliance" />
+            <s-stack direction="block" gap="base">
+              <s-checkbox
+                name="complianceConfirmed"
+                label={COMPLIANCE_CONFIRM_LABEL}
+                checked={complianceConfirmed}
+              />
+              <s-button type="submit" variant="primary" {...(busy ? { loading: true } : {})}>
+                Save
+              </s-button>
+            </s-stack>
+          </Form>
         </s-section>
         <s-section heading="Theme app embed">
           <s-paragraph>

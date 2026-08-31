@@ -23,6 +23,13 @@ import {
   smsConsentWithoutCheckbox,
 } from "../lib/proxy-contract";
 import { parseShopifyTagSettings } from "../lib/shopify-tags";
+import {
+  appendConsentSnapshot,
+  buildConsentSnapshot,
+  composeEmailConsentText,
+  composeSmsConsentText,
+  parseLegalSettings,
+} from "../lib/compliance";
 
 export const action = async ({ request }: ActionFunctionArgs) => {
   const { shop, shopDomain } = await authenticateStorefrontProxy(request);
@@ -81,9 +88,19 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 
   const sms = readSmsConsent(body);
   const tagSettings = parseShopifyTagSettings(shop.settings);
+  const legal = parseLegalSettings(shop.settings);
   const countryGeo = requestCountry(request);
   const countryStorefront =
     typeof body.storefrontCountry === "string" ? body.storefrontCountry : "";
+  const smsText =
+    typeof body.smsConsentText === "string" && body.smsConsentText.trim()
+      ? body.smsConsentText.trim()
+      : composeSmsConsentText(legal);
+  const emailText =
+    typeof body.emailConsentText === "string" && body.emailConsentText.trim()
+      ? body.emailConsentText.trim()
+      : composeEmailConsentText(legal);
+  const emailBoxChecked = body.emailConsent !== false;
 
   try {
     const klaviyoConnected = await isKlaviyoConnected(shop.id);
@@ -96,7 +113,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       answers,
       email: typeof body.email === "string" ? body.email : null,
       phone: typeof body.phone === "string" ? body.phone : null,
-      emailConsent: body.emailConsent !== false,
+      emailConsent: emailBoxChecked,
       smsConsent: sms.claimed && sms.checkboxChecked,
       pageUrl: typeof body.pageUrl === "string" ? body.pageUrl : null,
       referrer: typeof body.referrer === "string" ? body.referrer : null,
@@ -112,6 +129,17 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       },
       klaviyoConnected,
       shopifyTag: tagSettings.tagCustomers,
+      consentSnapshot: appendConsentSnapshot(
+        {},
+        buildConsentSnapshot({
+          ip: ip || null,
+          userAgent: request.headers.get("user-agent"),
+          smsChecked: sms.claimed && sms.checkboxChecked,
+          smsText,
+          emailChecked: emailBoxChecked,
+          emailText,
+        }),
+      ),
     });
 
     if (result.created && tagSettings.tagCustomers) {

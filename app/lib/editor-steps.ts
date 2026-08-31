@@ -51,7 +51,16 @@ export function defaultStepContent(type: StepType, nextId: () => string): Elemen
     case "capture_email":
       return defaultElement("input_email", nextId());
     case "capture_phone":
-      return defaultElement("input_phone", nextId());
+      return {
+        ...defaultElement("container", nextId()),
+        children: [
+          defaultElement("input_phone", nextId()),
+          {
+            ...defaultElement("consent_block", nextId()),
+            props: { channel: "sms", requireExplicitCheckbox: true },
+          },
+        ],
+      };
     case "floating_button":
       return defaultElement("button", nextId());
     case "reward":

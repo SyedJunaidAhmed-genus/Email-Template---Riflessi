@@ -2,11 +2,13 @@ import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
 import { useFetcher, useLoaderData } from "react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { renderPopup } from "@email-popup/renderer";
-import { validatePopupDocument, type ElementNode, type ElementType, type PopupDocument } from "@email-popup/schema";
+import { documentCollectsPhone, validatePopupDocument, type ElementNode, type ElementType, type PopupDocument } from "@email-popup/schema";
 import { EditorProperties } from "../components/editor-properties";
 import { requireEditorSession } from "../lib/editor-auth.server";
 import { EditorTriggers } from "../components/editor-triggers";
 import { getCampaign, updateCampaign } from "../lib/campaigns.server";
+import { getShopById } from "../lib/shop.server";
+import { parseLegalSettings, smsPublishBlocked } from "../lib/compliance";
 import { campaignTriggers, parseTriggers } from "../lib/triggers";
 import { KLAVIYO_LIST_HELP } from "../lib/klaviyo-sync";
 import {
@@ -116,6 +118,13 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
     body.intent === "publish"
       ? publishVariantDocument
       : saveVariantRevision;
+  if (body.intent === "publish") {
+    const shop = await getShopById(session.shopId);
+    if (shop && documentCollectsPhone(document)) {
+      const blocked = smsPublishBlocked(parseLegalSettings(shop.settings));
+      if (blocked) return { error: blocked };
+    }
+  }
   const saved = await persist({
     shopId: session.shopId,
     variantId: variant.id,

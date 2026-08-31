@@ -34,6 +34,8 @@ const shop = w.__EMAIL_POPUP_SHOP__;
 const proxy = w.__EMAIL_POPUP_PROXY__ || "/apps/capture";
 let shopTz = w.__EMAIL_POPUP_TZ__ || "UTC";
 let useShadowDom = false;
+let smsConsentText = "";
+let emailConsentText = "";
 const visitor = loadVisitor();
 
 const batcher = createEventBatcher({
@@ -88,11 +90,14 @@ async function start(): Promise<void> {
       shopTimezone?: string;
       country?: string;
       useShadowDom?: boolean;
+      consent?: { smsText?: string; emailText?: string };
       campaigns?: Array<LegacyCampaign & { holdoutPercent?: number }>;
     };
     if (data.enabled !== true) return;
     if (data.shopTimezone || data.timezone) shopTz = data.shopTimezone || data.timezone || shopTz;
     useShadowDom = data.useShadowDom === true;
+    smsConsentText = String(data.consent?.smsText || "");
+    emailConsentText = String(data.consent?.emailText || "");
     const campaign = data.campaigns?.[0];
     if (!campaign) return;
     const page = readPageContext(w);
@@ -239,6 +244,8 @@ function showCampaign(campaign: LegacyCampaign, variantId: string): void {
   let rendered: ReturnType<typeof renderPopup> = null;
   rendered = renderPopup(doc, {
     useShadow: useShadowDom,
+    smsConsentText: smsConsentText || undefined,
+    emailConsentText: emailConsentText || undefined,
     onClose: () => {
       const now = Date.now();
       patchCampaign(campaign.id, { lastClosedAt: now }, { lastPopupAt: now, lastClosedAt: now });
@@ -276,7 +283,8 @@ function bindCapture(
         emailConsent: true,
         smsConsent: smsChecked,
         smsCheckboxChecked: smsChecked,
-        smsConsentText: smsBox?.parentElement?.textContent || "",
+        smsConsentText: smsBox?.parentElement?.textContent || smsConsentText,
+        emailConsentText,
         pageUrl: location.href,
         referrer: document.referrer || "",
         ...(Object.keys(answers).length ? { answers } : {}),

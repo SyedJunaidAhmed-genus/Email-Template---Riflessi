@@ -10,6 +10,10 @@ export type ShopSettings = {
   tag_customers: boolean;
   tag_driven_orders: boolean;
   tag_country: "dont_tag" | "geo_ip" | "storefront";
+  legal_name: string;
+  terms_url: string;
+  privacy_url: string;
+  compliance_confirmed: boolean;
 };
 
 export const DEFAULT_SETTINGS: ShopSettings = {
@@ -20,6 +24,10 @@ export const DEFAULT_SETTINGS: ShopSettings = {
   tag_customers: true,
   tag_driven_orders: true,
   tag_country: "dont_tag",
+  legal_name: "",
+  terms_url: "",
+  privacy_url: "",
+  compliance_confirmed: false,
 };
 
 export type ShopRecord = {
@@ -125,5 +133,6 @@ export type SubscriberRecord = {
   email_consent: boolean;
   sms_consent: boolean;
   klaviyo_status: string;
+  consent_snapshot?: unknown;
   created_at: string;
 };

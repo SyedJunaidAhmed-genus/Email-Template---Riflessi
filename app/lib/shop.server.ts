@@ -1,6 +1,8 @@
 import type { Session } from "@shopify/shopify-api";
 import supabase from "../db.server";
+import { bustCampaignsCache } from "./delivery";
 import { DEFAULT_SETTINGS, type ShopRecord, type ShopSettings } from "./types";
+import { parseLegalSettings, legalSettingsPatch } from "./compliance";
 import { parseShopifyTagSettings, shopifyTagSettingsPatch } from "./shopify-tags";
 
 export async function upsertShopFromSession(session: Session): Promise<ShopRecord> {
@@ -111,6 +113,7 @@ export async function deleteShopData(shopDomain: string) {
 export async function updateShopSettings(shopId: string, settings: ShopSettings): Promise<void> {
   const { error } = await supabase.from("shops").update({ settings }).eq("id", shopId);
   if (error) throw new Error(error.message);
+  bustCampaignsCache(shopId);
 }
 
 function normalizeShop(row: Record<string, unknown>): ShopRecord {
@@ -128,6 +131,7 @@ function normalizeShop(row: Record<string, unknown>): ShopRecord {
       ...DEFAULT_SETTINGS,
       ...((row.settings as ShopSettings) || {}),
       ...shopifyTagSettingsPatch(parseShopifyTagSettings(row.settings)),
+      ...legalSettingsPatch(parseLegalSettings(row.settings)),
     },
     popups_disabled: Boolean(row.popups_disabled),
     popups_paused_by_merchant: Boolean(row.popups_paused_by_merchant),

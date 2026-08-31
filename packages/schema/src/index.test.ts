@@ -154,3 +154,80 @@ test("defaults dismissOnEscape to true when omitted", () => {
     assert.equal(result.document.settings.dismissOnEscape, true);
   }
 });
+
+test("a phone step without an SMS consent_block is rejected", () => {
+  const result = validatePopupDocument(
+    validDocument({
+      steps: [
+        {
+          id: "s_phone",
+          type: "capture_phone",
+          name: "Phone",
+          content: {
+            id: "stack",
+            type: "container",
+            props: {},
+            style: {},
+            children: [
+              {
+                id: "phone",
+                type: "input_phone",
+                props: {
+                  placeholder: "Phone",
+                  required: true,
+                  defaultCountry: "US",
+                  errorEmpty: "Required",
+                  errorInvalid: "Invalid",
+                },
+                style: {},
+              },
+            ],
+          },
+        },
+      ],
+    }),
+  );
+  assert.equal(result.ok, false);
+  if (!result.ok) assert.match(result.errors.join(" "), /consent_block/);
+});
+
+test("a phone step with an SMS consent_block is valid", () => {
+  const result = validatePopupDocument(
+    validDocument({
+      steps: [
+        {
+          id: "s_phone",
+          type: "capture_phone",
+          name: "Phone",
+          content: {
+            id: "stack",
+            type: "container",
+            props: {},
+            style: {},
+            children: [
+              {
+                id: "phone",
+                type: "input_phone",
+                props: {
+                  placeholder: "Phone",
+                  required: true,
+                  defaultCountry: "US",
+                  errorEmpty: "Required",
+                  errorInvalid: "Invalid",
+                },
+                style: {},
+              },
+              {
+                id: "sms",
+                type: "consent_block",
+                props: { channel: "sms", requireExplicitCheckbox: true },
+                style: {},
+              },
+            ],
+          },
+        },
+      ],
+    }),
+  );
+  assert.equal(result.ok, true);
+});

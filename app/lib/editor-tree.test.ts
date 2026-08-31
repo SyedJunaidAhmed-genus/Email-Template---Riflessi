@@ -159,10 +159,11 @@ test("defaultElement inserts a valid node of each catalog type", () => {
   let n = 0;
   for (const group of INSERT_GROUPS) {
     for (const item of group.items) {
+      const expectedId = `${item.type}_${n + 1}`;
       const next = insertElement(doc, "row", item.type, () => `${item.type}_${++n}`);
       const parsed = validatePopupDocument(next);
       assert.equal(parsed.ok, true, parsed.ok ? "" : parsed.errors.join("; "));
-      assert.equal(findInDocument(next, `${item.type}_${n}`)?.type, item.type);
+      assert.equal(findInDocument(next, expectedId)?.type, item.type);
       doc = next;
     }
   }

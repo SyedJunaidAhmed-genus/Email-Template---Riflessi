@@ -21,6 +21,8 @@ export type RenderPopupOptions = {
   useShadow?: boolean;
   onClose?: () => void;
   onAction?: (action: Action) => void;
+  smsConsentText?: string;
+  emailConsentText?: string;
 };
 
 export type RenderedPopup = {
@@ -89,7 +91,11 @@ export function renderPopup(
   const mountStep = (initial: boolean) => {
     const step = doc.steps.find((item) => item.id === currentStepId) ?? doc.steps[0];
     if (!step) return;
-    const ctx: RenderCtx = { eagerImagesRemaining: initial ? 1 : 0 };
+    const ctx: RenderCtx = {
+      eagerImagesRemaining: initial ? 1 : 0,
+      smsConsentText: options.smsConsentText,
+      emailConsentText: options.emailConsentText,
+    };
     if (!shellEl) {
       shellEl = renderNode(page, doc, doc.shell, step, viewport, reducedMotion, handlers, ctx);
       if (doc.settings.closeButton.enabled) {
@@ -187,6 +193,8 @@ type NodeHandlers = {
 
 type RenderCtx = {
   eagerImagesRemaining: number;
+  smsConsentText?: string;
+  emailConsentText?: string;
 };
 
 function renderNode(
@@ -347,8 +355,9 @@ function applyTypeProps(
     const span = el.ownerDocument.createElement("span");
     span.textContent =
       props.channel === "email"
-        ? "I agree to receive email updates."
-        : "I agree to receive marketing text messages. Consent is not a condition of purchase.";
+        ? ctx.emailConsentText || "I agree to receive email updates."
+        : ctx.smsConsentText ||
+          "I agree to receive marketing text messages. Consent is not a condition of purchase.";
     el.append(box, span);
     return;
   }

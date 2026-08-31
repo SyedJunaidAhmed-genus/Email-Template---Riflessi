@@ -30,6 +30,7 @@ function toSubscriber(row: Record<string, unknown>): SubscriberRecord {
     email_consent: Boolean(row.email_consent),
     sms_consent: Boolean(row.sms_consent),
     klaviyo_status: String(row.klaviyo_status || "pending"),
+    consent_snapshot: row.consent_snapshot ?? { versions: [] },
     created_at: String(row.created_at),
   };
 }
@@ -50,6 +51,7 @@ export async function captureSubscriber(input: {
   variantId?: string | null;
   answers?: Record<string, unknown>;
   shopifyTag?: boolean;
+  consentSnapshot?: unknown;
   klaviyoConnected: boolean;
 }): Promise<{ subscriber: SubscriberRecord; created: boolean }> {
   const emailNormalized = normalizeEmail(input.email);
@@ -88,6 +90,7 @@ export async function captureSubscriber(input: {
       ...(input.variantId ? { variant_id: input.variantId } : {}),
       answers: input.answers && typeof input.answers === "object" ? input.answers : {},
       shopify_tag_status: input.shopifyTag ? "pending" : "skipped",
+      consent_snapshot: input.consentSnapshot ?? { versions: [] },
       email_consent: Boolean(emailNormalized) && input.emailConsent !== false,
       sms_consent: Boolean(phoneNormalized) && Boolean(input.smsConsent),
       klaviyo_status: input.klaviyoConnected ? "pending" : "skipped",
@@ -157,7 +160,7 @@ export async function listSubscribers(input: {
     .eq("shop_id", input.shopId);
   let listQuery = supabase
     .from("subscribers")
-    .select("id, shop_id, campaign_id, email, phone, email_consent, sms_consent, klaviyo_status, created_at")
+    .select("id, shop_id, campaign_id, email, phone, email_consent, sms_consent, klaviyo_status, consent_snapshot, created_at")
     .eq("shop_id", input.shopId)
     .order("created_at", { ascending: false })
     .range(offset, offset + limit - 1);

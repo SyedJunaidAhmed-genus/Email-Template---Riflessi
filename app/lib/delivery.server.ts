@@ -14,6 +14,7 @@ import type { CampaignRecord, ShopRecord } from "./types";
 import type { Targeting } from "./targeting";
 import { storefrontCampaignConfig } from "./proxy-contract";
 import { firstVariantForCampaign, listTrafficVariants } from "./variants.server";
+import { composeEmailConsentText, composeSmsConsentText, parseLegalSettings } from "./compliance";
 
 export type TrafficVariantPayload = {
   id: string;
@@ -42,6 +43,7 @@ export type CampaignsEligibility = {
     config: Omit<CampaignRecord["config"], "discountCode" | "successMessage">;
     variants: TrafficVariantPayload[];
   }>;
+  consent?: { smsText: string; emailText: string };
 };
 
 async function readKillSwitch(): Promise<{
@@ -103,6 +105,7 @@ export async function getCampaignsEligibility(
   });
 
   let campaigns: CampaignsEligibility["campaigns"] = [];
+  const legal = parseLegalSettings(shop.settings);
   if (gate.enabled && shop.billing_plan_name) {
     campaigns = await mapCampaigns(shop.id, await listPublishedCampaigns(shop.id));
   }
@@ -119,6 +122,10 @@ export async function getCampaignsEligibility(
       current: currentAppVersion(),
     }),
     campaigns,
+    consent: {
+      smsText: composeSmsConsentText(legal),
+      emailText: composeEmailConsentText(legal),
+    },
   };
   if (extras.country) payload.country = extras.country;
   campaignsPayloadCache.set(shop.id, { ...payload, country: undefined });

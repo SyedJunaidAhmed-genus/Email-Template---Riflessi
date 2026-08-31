@@ -57,7 +57,8 @@ export default function SubscribersPage() {
               <s-table-header>Email</s-table-header>
               <s-table-header>Phone</s-table-header>
               <s-table-header>Klaviyo</s-table-header>
-              <s-table-header>Captured</s-table-header>
+                  <s-table-header>Consent</s-table-header>
+                  <s-table-header>Captured</s-table-header>
             </s-table-header-row>
             <s-table-body>
               {rows.map((row) => (
@@ -65,6 +66,16 @@ export default function SubscribersPage() {
                   <s-table-cell>{row.email || "—"}</s-table-cell>
                   <s-table-cell>{row.phone || "—"}</s-table-cell>
                   <s-table-cell>{row.klaviyo_status}</s-table-cell>
+                  <s-table-cell>
+                    <details>
+                      <summary>
+                        {row.sms_consent ? "SMS" : ""}
+                        {row.sms_consent && row.email_consent ? " · " : ""}
+                        {row.email_consent ? "Email" : row.sms_consent ? "" : "—"}
+                      </summary>
+                      <pre>{JSON.stringify(row.consent_snapshot ?? {}, null, 2)}</pre>
+                    </details>
+                  </s-table-cell>
                   <s-table-cell>
                     {new Date(row.created_at).toLocaleString()}
                   </s-table-cell>

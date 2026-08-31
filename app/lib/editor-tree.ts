@@ -426,5 +426,10 @@ export function insertElement(
   type: ElementType,
   nextId: () => string,
 ): PopupDocument {
-  return insertChild(doc, parentId, defaultElement(type, nextId()));
+  const inserted = insertChild(doc, parentId, defaultElement(type, nextId()));
+  if (type !== "input_phone") return inserted;
+  return insertChild(inserted, parentId, {
+    ...defaultElement("consent_block", nextId()),
+    props: { channel: "sms", requireExplicitCheckbox: true },
+  });
 }

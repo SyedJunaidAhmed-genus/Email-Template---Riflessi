@@ -14,6 +14,8 @@ import {
 } from "../lib/campaigns.server";
 import { editorUrl, mintEditorJwt } from "../lib/editor-token";
 import { getOrCreateDefaultVariant } from "../lib/variants.server";
+import { documentCollectsPhone } from "@email-popup/schema";
+import { parseLegalSettings, smsPublishBlocked } from "../lib/compliance";
 import { DEFAULT_CAMPAIGN_CONFIG, type CampaignConfig } from "../lib/types";
 import { embeddedRedirect } from "../lib/embedded-app.server";
 import { CampaignTriggers, triggersFromForm } from "../components/campaign-triggers";
@@ -120,6 +122,23 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
   }
 
   if (intent === "publish" || intent === "pause") {
+    if (intent === "publish") {
+      const campaign = await getCampaign(shop.id, campaignId);
+      const variant = campaign
+        ? await getOrCreateDefaultVariant({
+            shopId: shop.id,
+            campaignId: campaign.id,
+            name: campaign.name,
+          })
+        : null;
+      const smsCapable =
+        Boolean(campaign?.config.collectSms) ||
+        Boolean(variant && documentCollectsPhone(variant.document));
+      if (smsCapable) {
+        const blocked = smsPublishBlocked(parseLegalSettings(shop.settings));
+        if (blocked) return { error: blocked };
+      }
+    }
     await updateCampaign(shop.id, campaignId, {
       status: intent === "publish" ? "published" : "paused",
     });

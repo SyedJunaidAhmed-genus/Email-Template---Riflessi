@@ -1005,12 +1005,35 @@ export const popupDocumentSchema = z
         path: ["shell"],
       });
     }
+    for (const [index, step] of doc.steps.entries()) {
+      if (nodeTreeHasType(step.content, "input_phone") && !nodeTreeHasSmsConsent(step.content)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "phone-capture steps require a consent_block with channel sms",
+          path: ["steps", index],
+        });
+      }
+    }
   });
 
 export function countPlaceholders(node: ElementNode): number {
   const self = node.type === "placeholder" ? 1 : 0;
   const kids = node.children ?? [];
   return self + kids.reduce((sum, child) => sum + countPlaceholders(child), 0);
+}
+
+export function nodeTreeHasType(node: ElementNode, type: ElementType): boolean {
+  if (node.type === type) return true;
+  return (node.children ?? []).some((child) => nodeTreeHasType(child, type));
+}
+
+export function nodeTreeHasSmsConsent(node: ElementNode): boolean {
+  if (node.type === "consent_block" && node.props.channel === "sms") return true;
+  return (node.children ?? []).some((child) => nodeTreeHasSmsConsent(child));
+}
+
+export function documentCollectsPhone(doc: PopupDocument): boolean {
+  return doc.steps.some((step) => nodeTreeHasType(step.content, "input_phone"));
 }
 
 export type ValidatePopupDocumentResult =

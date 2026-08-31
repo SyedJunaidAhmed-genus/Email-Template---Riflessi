@@ -6,8 +6,9 @@ import { validatePopupDocument, type PopupDocument } from "@email-popup/schema";
 import { requireEditorSession } from "../lib/editor-auth.server";
 import {
   getVariant,
-  latestDraftDocument,
   latestRevisionAt,
+  listVariantRevisions,
+  restoreVariantRevision,
   saveVariantRevision,
 } from "../lib/variants.server";
 
@@ -16,13 +17,14 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   const session = requireEditorSession(request, variantId);
   const variant = await getVariant(session.shopId, variantId);
   if (!variant) throw new Response("Not found", { status: 404 });
-  const draft = await latestDraftDocument(variant.id);
   const savedAt = await latestRevisionAt(variant.id);
+  const revisions = await listVariantRevisions(variant.id);
   return {
     variantId: variant.id,
     name: variant.name,
-    document: draft ?? variant.document,
+    document: variant.document,
     savedAt,
+    revisions,
     userId: session.userId,
   };
 };
@@ -32,7 +34,26 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
   const session = requireEditorSession(request, variantId);
   const variant = await getVariant(session.shopId, variantId);
   if (!variant) throw new Response("Not found", { status: 404 });
-  const body = (await request.json()) as { document?: unknown; name?: string };
+  const body = (await request.json()) as {
+    intent?: string;
+    document?: unknown;
+    name?: string;
+    revisionId?: string;
+  };
+  if (body.intent === "restore" && typeof body.revisionId === "string") {
+    const restored = await restoreVariantRevision({
+      shopId: session.shopId,
+      variantId: variant.id,
+      revisionId: body.revisionId,
+      createdBy: session.userId,
+    });
+    return {
+      ok: true,
+      savedAt: restored.createdAt,
+      document: restored.document,
+      revisions: await listVariantRevisions(variant.id),
+    };
+  }
   const parsed = validatePopupDocument(body.document);
   if (!parsed.ok) return { error: parsed.errors.join("; ") };
   const document = {
@@ -45,7 +66,11 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
     document,
     createdBy: session.userId,
   });
-  return { ok: true, savedAt: saved.createdAt };
+  return {
+    ok: true,
+    savedAt: saved.createdAt,
+    revisions: await listVariantRevisions(variant.id),
+  };
 };
 
 export default function EditorShell() {
@@ -61,6 +86,18 @@ export default function EditorShell() {
   const [history, setHistory] = useState<PopupDocument[]>([data.document]);
   const [historyIndex, setHistoryIndex] = useState(0);
   const skipAutosave = useRef(true);
+  const revisions =
+    (fetcher.data && "revisions" in fetcher.data && fetcher.data.revisions) || data.revisions;
+
+  useEffect(() => {
+    if (fetcher.data && "document" in fetcher.data && fetcher.data.document) {
+      skipAutosave.current = true;
+      setDoc(fetcher.data.document);
+      setName(fetcher.data.document.name);
+      setHistory([fetcher.data.document]);
+      setHistoryIndex(0);
+    }
+  }, [fetcher.data]);
 
   const savedLabel = useMemo(() => {
     if (fetcher.state !== "idle") return "Saving…";
@@ -172,6 +209,26 @@ export default function EditorShell() {
           ) : (
             <LayerList doc={doc} stepId={stepId} />
           )}
+          <h2 className="ep-editor__muted">Version history</h2>
+          <ul className="ep-editor__history">
+            {revisions.map((row) => (
+              <li key={row.id}>
+                <span>{formatSaved(row.created_at)}</span>
+                {row.label ? <span> · {row.label}</span> : null}
+                <button
+                  type="button"
+                  onClick={() =>
+                    fetcher.submit(
+                      JSON.stringify({ intent: "restore", revisionId: row.id }),
+                      { method: "post", encType: "application/json" },
+                    )
+                  }
+                >
+                  Restore
+                </button>
+              </li>
+            ))}
+          </ul>
         </aside>
         <main className="ep-editor__canvas">
           <DeviceFrame label="Mobile" width={390} height={844} document={doc} stepId={stepId} />
@@ -288,5 +345,7 @@ const EDITOR_CSS = `
 .ep-editor .is-on { border-color: var(--ep-select); }
 .ep-editor__canvas { background: var(--ep-canvas); display:flex; gap:24px; justify-content:center; align-items:flex-start; padding:24px; overflow:auto; }
 .ep-editor__device header { font-size:11px; color:var(--ep-muted); margin-bottom:8px; }
-.ep-editor__frame { position:relative; background:#fff; overflow:hidden; box-shadow: 0 8px 24px rgba(23,21,15,0.10); }
+.ep-editor__frame { position:relative; background:#fff; overflow:hidden; box-shadow: 0 8px 24px rgba(23,21,15,0.10); border:0; }
+.ep-editor__history { list-style: none; padding: 0; margin: 12px 0 0; }
+.ep-editor__history li { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; font-size: 12px; }
 `;

@@ -92,20 +92,6 @@ export async function getOrCreateDefaultVariant(input: {
   };
 }
 
-export async function latestDraftDocument(variantId: string): Promise<PopupDocument | null> {
-  const { data, error } = await supabase
-    .from("variant_revisions")
-    .select("document")
-    .eq("variant_id", variantId)
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  if (error) throw new Error(error.message);
-  if (!data) return null;
-  const checked = validatePopupDocument(data.document);
-  return checked.ok ? checked.document : null;
-}
-
 export async function saveVariantRevision(input: {
   shopId: string;
   variantId: string;
@@ -115,12 +101,18 @@ export async function saveVariantRevision(input: {
 }): Promise<{ createdAt: string }> {
   const checked = validatePopupDocument(input.document);
   if (!checked.ok) throw new Error(checked.errors.join("; "));
+  const { error: liveError } = await supabase
+    .from("variants")
+    .update({ document: checked.document, name: checked.document.name })
+    .eq("id", input.variantId)
+    .eq("shop_id", input.shopId);
+  if (liveError) throw new Error(liveError.message);
   const { data, error } = await supabase
     .from("variant_revisions")
     .insert({
       shop_id: input.shopId,
       variant_id: input.variantId,
-      document: input.document,
+      document: checked.document,
       label: input.label ?? null,
       created_by: input.createdBy,
     })
@@ -128,6 +120,53 @@ export async function saveVariantRevision(input: {
     .single();
   if (error) throw new Error(error.message);
   return { createdAt: String(data.created_at) };
+}
+
+export type RevisionRow = {
+  id: string;
+  created_at: string;
+  label: string | null;
+};
+
+export async function listVariantRevisions(variantId: string): Promise<RevisionRow[]> {
+  const { data, error } = await supabase
+    .from("variant_revisions")
+    .select("id, created_at, label")
+    .eq("variant_id", variantId)
+    .order("created_at", { ascending: false })
+    .limit(50);
+  if (error) throw new Error(error.message);
+  return (data ?? []).map((row) => ({
+    id: String(row.id),
+    created_at: String(row.created_at),
+    label: (row.label as string) ?? null,
+  }));
+}
+
+export async function restoreVariantRevision(input: {
+  shopId: string;
+  variantId: string;
+  revisionId: string;
+  createdBy: string;
+}): Promise<{ document: PopupDocument; createdAt: string }> {
+  const { data, error } = await supabase
+    .from("variant_revisions")
+    .select("document")
+    .eq("id", input.revisionId)
+    .eq("variant_id", input.variantId)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) throw new Error("Revision not found");
+  const checked = validatePopupDocument(data.document);
+  if (!checked.ok) throw new Error(checked.errors.join("; "));
+  const saved = await saveVariantRevision({
+    shopId: input.shopId,
+    variantId: input.variantId,
+    document: checked.document,
+    createdBy: input.createdBy,
+    label: "Restore",
+  });
+  return { document: checked.document, createdAt: saved.createdAt };
 }
 
 export async function latestRevisionAt(variantId: string): Promise<string | null> {

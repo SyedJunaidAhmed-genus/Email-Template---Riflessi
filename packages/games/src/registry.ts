@@ -7,6 +7,7 @@ import type { GameModule } from "./types.ts";
  */
 export const GAME_REGISTRY = {
   spin_wheel: () => import("./spin-wheel.ts"),
+  mystery_box: () => import("./mystery-box.ts"),
 } as const satisfies Partial<
   Record<GameId, () => Promise<{ default: GameModule; [k: string]: unknown }>>
 >;

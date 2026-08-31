@@ -4,10 +4,10 @@ import { test } from "node:test";
 import { editorGame, mergeGameConfig, setConfigKey, setConfigPath } from "./editor-config.ts";
 import { spinWheel } from "./spin-wheel.ts";
 
-test("editorGame returns the spin_wheel module from its id only", () => {
-  const game = editorGame("spin_wheel");
-  assert.equal(game?.id, "spin_wheel");
-  assert.equal(editorGame("mystery_box"), null);
+test("editorGame returns registered games from id only", () => {
+  assert.equal(editorGame("spin_wheel")?.id, "spin_wheel");
+  assert.equal(editorGame("mystery_box")?.id, "mystery_box");
+  assert.equal(editorGame("slot_machine"), null);
 });
 
 test("every spin_wheel schema key can be written without hard-coding the form", () => {

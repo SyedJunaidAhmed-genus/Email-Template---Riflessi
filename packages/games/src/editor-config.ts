@@ -1,9 +1,11 @@
 import type { GameModule } from "./types.ts";
+import { mysteryBox } from "./mystery-box.ts";
 import { spinWheel } from "./spin-wheel.ts";
 
 /** Merchant editor loads games eagerly. Storefront still uses GAME_REGISTRY lazy chunks. */
 export const EDITOR_GAMES: Record<string, GameModule> = {
   spin_wheel: spinWheel,
+  mystery_box: mysteryBox,
 };
 
 export function editorGame(id: string): GameModule | null {

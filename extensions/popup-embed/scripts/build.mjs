@@ -43,10 +43,17 @@ await build({
   outfile: join(assets, "ep-game-spin_wheel.js"),
 });
 
+await build({
+  ...shared,
+  entryPoints: [join(root, "src/games/mystery_box.ts")],
+  outfile: join(assets, "ep-game-mystery_box.js"),
+});
+
 const budgets = {
   "launcher.js": 8 * 1024,
   "app.js": 22 * 1024,
   "ep-game-spin_wheel.js": 18 * 1024,
+  "ep-game-mystery_box.js": 18 * 1024,
 };
 
 let failed = false;

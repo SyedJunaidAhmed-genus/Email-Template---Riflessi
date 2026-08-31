@@ -12,6 +12,7 @@ export { resolveOutcome } from "./resolve-outcome.ts";
 export { GAME_REGISTRY, loadRegisteredGame, type RegisteredGameId } from "./registry.ts";
 export { editorGame, EDITOR_GAMES, mergeGameConfig, setConfigKey, setConfigPath } from "./editor-config.ts";
 export { spinWheel, type SpinWheelConfig, type WheelSlice } from "./spin-wheel.ts";
+export { mysteryBox, type MysteryBoxConfig } from "./mystery-box.ts";
 export {
   addOutcome,
   moveOutcome,

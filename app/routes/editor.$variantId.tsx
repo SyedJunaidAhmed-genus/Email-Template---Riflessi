@@ -3,6 +3,7 @@ import { useFetcher, useLoaderData } from "react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { renderPopup } from "@email-popup/renderer";
 import { validatePopupDocument, type ElementNode, type PopupDocument } from "@email-popup/schema";
+import { EditorProperties } from "../components/editor-properties";
 import { requireEditorSession } from "../lib/editor-auth.server";
 import {
   defaultBox,
@@ -364,17 +365,25 @@ export default function EditorShell() {
               </button>
             ))}
           </div>
-          <p className="ep-editor__muted">
-            {rightTab === "properties"
-              ? selectedId
-                ? `${findInDocument(doc, selectedId)?.type || "element"} · ${elementLabel(findInDocument(doc, selectedId)!)}`
-                : "Select an element."
-              : rightTab === "triggers"
+          {rightTab === "properties" ? (
+            selectedId && findInDocument(doc, selectedId) ? (
+              <EditorProperties
+                doc={doc}
+                node={findInDocument(doc, selectedId)!}
+                onChange={pushDoc}
+              />
+            ) : (
+              <p className="ep-editor__muted">Select an element.</p>
+            )
+          ) : (
+            <p className="ep-editor__muted">
+              {rightTab === "triggers"
                 ? "When this popup shows."
                 : rightTab === "integration"
                   ? "Klaviyo and Shopify for this popup."
                   : "Theme app embed."}
-          </p>
+            </p>
+          )}
         </aside>
       </div>
       <footer className="ep-editor__insert" aria-label="Insert">
@@ -932,6 +941,12 @@ const EDITOR_CSS = `
 .ep-editor__frame { position:relative; background:#fff; overflow:hidden; border:0; display:block; }
 .ep-editor__history { list-style: none; padding: 0; margin: 12px 0 0; }
 .ep-editor__history li { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; font-size: 12px; }
+.ep-editor__props { display:flex; flex-direction:column; gap:8px; }
+.ep-editor__section-h { width:100%; text-align:left; }
+.ep-editor__section-b { display:flex; flex-direction:column; gap:6px; padding:8px 0; }
+.ep-editor__section-b label { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+.ep-editor__nine { display:grid; grid-template-columns:repeat(3,16px); gap:4px; }
+.ep-editor__nine button { width:16px; height:16px; padding:0; }
 .ep-editor__layer { position:relative; display:flex; gap:6px; align-items:center; padding:4px 6px; border:1px solid transparent; border-radius:6px; cursor:grab; }
 .ep-editor__layer-type { color:var(--ep-muted); font-size:10px; text-transform:uppercase; }
 .ep-editor__layer-actions { margin-left:auto; display:none; gap:4px; }

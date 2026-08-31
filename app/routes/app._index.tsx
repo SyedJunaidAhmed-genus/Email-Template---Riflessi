@@ -10,6 +10,7 @@ import {
   loadShopFacts,
 } from "../lib/analytics.server";
 import { listCampaigns } from "../lib/campaigns.server";
+import { embeddedRedirect } from "../lib/embedded-app.server";
 import { getKlaviyoAccount } from "../lib/klaviyo.server";
 import {
   formatMoney,
@@ -46,6 +47,10 @@ type AppLayoutData = {
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { shop } = await requireShop(request);
+  const campaigns = await listCampaigns(shop.id);
+  if (campaigns.length === 0) {
+    throw embeddedRedirect(request, "/app/setup");
+  }
   const url = new URL(request.url);
   const range = resolveRange(
     url.searchParams.get("range"),
@@ -59,7 +64,6 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   const [
     facts,
     previousFacts,
-    campaigns,
     klaviyo,
     holdout,
     previousHoldout,
@@ -69,7 +73,6 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   ] = await Promise.all([
     loadShopFacts(shop.id, range.start, range.end),
     loadShopFacts(shop.id, range.compareStart, range.compareEnd),
-    listCampaigns(shop.id),
     getKlaviyoAccount(shop.id),
     loadHoldoutFacts(shop.id, range.start, range.end),
     loadHoldoutFacts(shop.id, range.compareStart, range.compareEnd),

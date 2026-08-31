@@ -14,6 +14,8 @@ import {
   REPORT_EXPORT_MAX,
 } from "../lib/attribution-report";
 import { parseReportFilters, reportFilterParams } from "../lib/report-filters";
+import { finishCsvExport } from "../lib/report-export.server";
+import { REPORT_EXPORT_INLINE_MAX } from "../lib/report-export";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { shop } = await requireShop(request);
@@ -43,18 +45,20 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
       device: filters.device !== "all" ? filters.device : undefined,
       visitorType: filters.visitorType !== "all" ? filters.visitorType : undefined,
       drivenOnly: false,
-      limit: REPORT_EXPORT_MAX + 1,
+      limit: REPORT_EXPORT_INLINE_MAX + 1,
     }),
   ]);
+  const exported = await finishCsvExport({
+    request,
+    shopId: shop.id,
+    shopDomain: shop.shop_domain,
+    filename: `attributed-orders-${range.start}-${range.end}.csv`,
+    kind: "attributed",
+    rowCount: loaded.length,
+    csv: url.searchParams.get("export") === "csv" ? attributedOrderCsv(loaded) : "",
+  });
+  if (exported) return exported;
   const { rows, truncated } = clipExport(loaded);
-  if (url.searchParams.get("export") === "csv") {
-    return new Response(attributedOrderCsv(rows), {
-      headers: {
-        "Content-Type": "text/csv; charset=utf-8",
-        "Content-Disposition": `attachment; filename="attributed-orders-${range.start}-${range.end}.csv"`,
-      },
-    });
-  }
   return {
     range,
     filters,
@@ -63,6 +67,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     campaigns: campaigns.map((c) => ({ id: c.id, name: c.name })),
     variants: variants.map((v) => ({ id: v.id, name: v.name, campaignId: v.campaignId })),
     gameOptions: [...new Set(variants.map((v) => v.primaryGameId).filter((id): id is string => Boolean(id)))],
+    queued: url.searchParams.get("queued") === "1",
     rows,
   };
 };
@@ -91,8 +96,9 @@ export default function AttributedOrdersReport() {
           Orders from people who signed up through a popup, whether or not they used the code.
         </s-paragraph>
         {data.truncated ? (
-          <s-banner tone="warning" heading="Export capped">
-            Showing the first {formatNumber(REPORT_EXPORT_MAX)} rows. Larger exports are not streamed from this page.
+          <s-banner tone="info" heading="Large table">
+            Showing the first {formatNumber(REPORT_EXPORT_MAX)} rows. Export CSV emails a download link when the full
+            file is over 5,000 rows.
           </s-banner>
         ) : null}
         <ReportFilterBar
@@ -105,6 +111,7 @@ export default function AttributedOrdersReport() {
           campaigns={data.campaigns}
           variants={data.variants}
           games={data.gameOptions}
+          queued={data.queued}
         />
         <s-link href={`?${csv.toString()}`}>Export CSV</s-link>
         {data.rows.length === 0 ? (

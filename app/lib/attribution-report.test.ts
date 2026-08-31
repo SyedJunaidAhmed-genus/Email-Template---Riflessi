@@ -82,13 +82,15 @@ test("code performance uses issued/redeemed and store baseline AOV", () => {
   assert.match(codePerformanceCsv(rows), /Store baseline AOV/);
 });
 
-test("CSV lists the SPEC 15.6 attributed-order columns and caps exports at 5,000", () => {
+test("CSV lists the SPEC 15.6 attributed-order columns; files over 5,000 rows are queued", () => {
   const csv = attributedOrderCsv(sample);
   assert.match(csv, /Order,Date,Subscriber email,Campaign,Variant,Game,Code used,Order total/);
   assert.match(csv, /a@x.com/);
   const clipped = clipExport(Array.from({ length: REPORT_EXPORT_MAX + 10 }, (_, i) => i));
   assert.equal(clipped.rows.length, REPORT_EXPORT_MAX);
   assert.equal(clipped.truncated, true);
+  const routes = readFileSync(new URL("../routes/app.reports.attributed.tsx", import.meta.url), "utf8");
+  assert.match(routes, /finishCsvExport/);
 });
 
 test("attribution report routes do not scan subscribers or attributed_orders", () => {

@@ -31,7 +31,8 @@ import {
   listAllSubscribersForExport,
   runShopHousekeeping,
 } from "../lib/shop-settings.server";
-import { SHOP_POLICIES_QUERY } from "../graphql/admin";
+import { finishCsvExport } from "../lib/report-export.server";
+import { REPORT_EXPORT_INLINE_MAX } from "../lib/report-export";
 
 type AppLayoutData = {
   apiKey?: string;
@@ -50,13 +51,17 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   const extra = parseShopExtraSettings(shop.settings);
   const url = new URL(request.url);
   if (url.searchParams.get("export") === "subscribers") {
-    const rows = await listAllSubscribersForExport(shop.id);
-    return new Response(subscribersCsv(rows), {
-      headers: {
-        "Content-Type": "text/csv; charset=utf-8",
-        "Content-Disposition": 'attachment; filename="subscribers.csv"',
-      },
+    const rows = await listAllSubscribersForExport(shop.id, REPORT_EXPORT_INLINE_MAX + 1);
+    const exported = await finishCsvExport({
+      request,
+      shopId: shop.id,
+      shopDomain: shop.shop_domain,
+      filename: "subscribers.csv",
+      kind: "settings-subscribers",
+      rowCount: rows.length,
+      csv: subscribersCsv(rows),
     });
+    if (exported) return exported;
   }
   return {
     shopDomain: shop.shop_domain,
@@ -70,6 +75,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     privacyUrl: legal.privacyUrl,
     complianceConfirmed: legal.complianceConfirmed,
     extra,
+    queued: url.searchParams.get("queued") === "1",
   };
 };
 
@@ -228,6 +234,7 @@ export default function SettingsPage() {
     privacyUrl,
     complianceConfirmed,
     extra,
+    queued,
   } =
     useLoaderData<typeof loader>();
   const layout = useRouteLoaderData("routes/app") as AppLayoutData | undefined;
@@ -390,6 +397,11 @@ export default function SettingsPage() {
             </s-stack>
           </Form>
           <s-link href="?export=subscribers">Export all subscribers</s-link>
+          {queued ? (
+            <s-banner tone="info" heading="Export started">
+              This export is over 5,000 rows. A download link will be emailed to the shop email on file.
+            </s-banner>
+          ) : null}
           <Form method="post">
             <input type="hidden" name="intent" value="delete_all" />
             <s-stack direction="block" gap="base">

@@ -42,6 +42,7 @@ import {
   sparklineRates,
 } from "../lib/dashboard";
 import { needsSliceFacts, parseReportFilters, reportFilterParams, sliceQuery } from "../lib/report-filters";
+import { finishCsvExport } from "../lib/report-export.server";
 
 type AppLayoutData = {
   themeAppEmbedEnabled?: boolean;
@@ -127,12 +128,16 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   }
 
   if (url.searchParams.get("export") === "csv") {
-    return new Response(campaignRowsToCsv(campaignRows, currency), {
-      headers: {
-        "Content-Type": "text/csv; charset=utf-8",
-        "Content-Disposition": `attachment; filename="campaigns-${range.start}-${range.end}.csv"`,
-      },
+    const exported = await finishCsvExport({
+      request,
+      shopId: shop.id,
+      shopDomain: shop.shop_domain,
+      filename: `campaigns-${range.start}-${range.end}.csv`,
+      kind: "campaigns",
+      rowCount: campaignRows.length,
+      csv: campaignRowsToCsv(campaignRows, currency),
     });
+    if (exported) return exported;
   }
 
   const gameByVariant = new Map(variants.map((row) => [row.id, row.primaryGameId]));
@@ -195,13 +200,14 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     incremental,
     days,
     campaignRows,
+    queued: url.searchParams.get("queued") === "1",
   };
 };
 
 export default function Dashboard() {
   const data = useLoaderData<typeof loader>();
   const layout = useRouteLoaderData("routes/app") as AppLayoutData | undefined;
-  const { range, tiles, incremental, days, campaignRows, sort, currency, shop, klaviyoConnected, filters, campaigns, variants, gameOptions } =
+  const { range, tiles, incremental, days, campaignRows, sort, currency, shop, klaviyoConnected, filters, campaigns, variants, gameOptions, queued } =
     data;
 
   const query: Record<string, string> = {
@@ -246,6 +252,7 @@ export default function Dashboard() {
           variants={variants}
           games={gameOptions}
           hiddenFields={{ sort: sort.key, dir: sort.dir }}
+          queued={queued}
         />
 
         <s-grid gridTemplateColumns="repeat(4, 1fr)" gap="base">

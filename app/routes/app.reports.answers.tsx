@@ -21,6 +21,7 @@ import {
   sliceQuery,
   variantsMatchingFilters,
 } from "../lib/report-filters";
+import { finishCsvExport } from "../lib/report-export.server";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { shop } = await requireShop(request);
@@ -55,12 +56,16 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   }));
   const rows = buildAnswerShares(questions, factRows);
   if (url.searchParams.get("export") === "csv") {
-    return new Response(answersCsv(rows), {
-      headers: {
-        "Content-Type": "text/csv; charset=utf-8",
-        "Content-Disposition": `attachment; filename="answers-${range.start}-${range.end}.csv"`,
-      },
+    const exported = await finishCsvExport({
+      request,
+      shopId: shop.id,
+      shopDomain: shop.shop_domain,
+      filename: `answers-${range.start}-${range.end}.csv`,
+      kind: "answers",
+      rowCount: rows.length,
+      csv: answersCsv(rows),
     });
+    if (exported) return exported;
   }
   return {
     range,
@@ -68,6 +73,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     campaigns: campaigns.map((c) => ({ id: c.id, name: c.name })),
     variants: variants.map((v) => ({ id: v.id, campaignId: v.campaignId, name: v.name })),
     games: [...new Set(variants.map((v) => v.primaryGameId).filter((id): id is string => Boolean(id)))],
+    queued: url.searchParams.get("queued") === "1",
     rows,
   };
 };
@@ -95,6 +101,7 @@ export default function AnswersReport() {
           campaigns={data.campaigns}
           variants={data.variants}
           games={data.games}
+          queued={data.queued}
         />
         <s-link href={`?${csv.toString()}`}>Export CSV</s-link>
         {data.rows.length === 0 ? (

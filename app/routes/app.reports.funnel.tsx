@@ -16,6 +16,7 @@ import {
   type FunnelHop,
 } from "../lib/funnel";
 import { needsSliceFacts, parseReportFilters, reportFilterParams, sliceQuery } from "../lib/report-filters";
+import { finishCsvExport } from "../lib/report-export.server";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { shop } = await requireShop(request);
@@ -78,12 +79,16 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   const drop = largestDrop(hops);
 
   if (url.searchParams.get("export") === "csv") {
-    return new Response(funnelCsv(hops), {
-      headers: {
-        "Content-Type": "text/csv; charset=utf-8",
-        "Content-Disposition": `attachment; filename="funnel-${range.start}-${range.end}.csv"`,
-      },
+    const exported = await finishCsvExport({
+      request,
+      shopId: shop.id,
+      shopDomain: shop.shop_domain,
+      filename: `funnel-${range.start}-${range.end}.csv`,
+      kind: "funnel",
+      rowCount: hops.length,
+      csv: funnelCsv(hops),
     });
+    if (exported) return exported;
   }
 
   return {
@@ -92,6 +97,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     campaigns: campaigns.map((c) => ({ id: c.id, name: c.name })),
     variants: visibleVariants.map((v) => ({ id: v.id, name: v.name, campaignId: v.campaignId })),
     hops,
+    queued: url.searchParams.get("queued") === "1",
     drop: drop
       ? { key: drop.key, label: drop.label, dropOff: drop.dropOff }
       : null,
@@ -141,6 +147,7 @@ export default function FunnelReport() {
           campaigns={data.campaigns}
           variants={data.variants}
           games={[]}
+          queued={data.queued}
         />
         <s-link href={`?${csv.toString()}`}>Export CSV</s-link>
         {data.hops.length === 0 ? (

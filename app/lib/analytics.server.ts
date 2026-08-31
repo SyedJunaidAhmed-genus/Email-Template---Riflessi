@@ -666,6 +666,7 @@ export async function loadAttributedOrderRows(input: {
   visitorType?: string;
   drivenOnly?: boolean;
   limit?: number;
+  offset?: number;
 }): Promise<
   Array<{
     shopifyOrderId: string;
@@ -687,6 +688,8 @@ export async function loadAttributedOrderRows(input: {
     utmCampaign: string;
   }>
 > {
+  const limit = input.limit ?? 5000;
+  const offset = input.offset ?? 0;
   let query = supabase
     .from("report_attributed_orders")
     .select(
@@ -695,8 +698,7 @@ export async function loadAttributedOrderRows(input: {
     .eq("shop_id", input.shopId)
     .gte("ordered_at", `${input.start}T00:00:00.000Z`)
     .lte("ordered_at", `${input.end}T23:59:59.999Z`)
-    .order("ordered_at", { ascending: false })
-    .limit(input.limit ?? 5000);
+    .order("ordered_at", { ascending: false });
   if (input.campaignId) query = query.eq("campaign_id", input.campaignId);
   if (input.variantId) query = query.eq("variant_id", input.variantId);
   if (input.gameId) query = query.eq("game_id", input.gameId);
@@ -708,6 +710,7 @@ export async function loadAttributedOrderRows(input: {
   if (input.device && input.device !== "all") query = query.eq("device", input.device);
   if (input.visitorType && input.visitorType !== "all") query = query.eq("visitor_type", input.visitorType);
   if (input.drivenOnly) query = query.eq("attribution_type", "code");
+  query = query.range(offset, offset + limit - 1);
   const { data, error } = await query;
   if (error) throw new Error(error.message);
   return (data ?? []).map((row) => ({

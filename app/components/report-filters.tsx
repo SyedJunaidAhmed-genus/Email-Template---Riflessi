@@ -1,6 +1,7 @@
 import { Form } from "react-router";
 import { DATE_PRESETS } from "../lib/dates";
 import type { ReportFilters } from "../lib/report-filters";
+import { exportQueuedCopy } from "../lib/report-export";
 
 export type FilterOption = { id: string; name: string; campaignId?: string };
 
@@ -15,6 +16,8 @@ export function ReportFilterBar({
   variants,
   games,
   hiddenFields,
+  queued,
+  shopEmail,
 }: {
   preset: string;
   start: string;
@@ -26,6 +29,8 @@ export function ReportFilterBar({
   variants: FilterOption[];
   games: string[];
   hiddenFields?: Record<string, string>;
+  queued?: boolean;
+  shopEmail?: string | null;
 }) {
   const visibleVariants = filters.campaignId
     ? variants.filter((row) => row.campaignId === filters.campaignId)
@@ -102,6 +107,11 @@ export function ReportFilterBar({
             Apply
           </s-button>
         </s-stack>
+        {queued ? (
+          <s-banner tone="info" heading="Export started">
+            {exportQueuedCopy(shopEmail)}
+          </s-banner>
+        ) : null}
         {filters.compare && compareStart && compareEnd ? (
           <s-text color="subdued">
             Compare to previous period {compareStart} – {compareEnd}

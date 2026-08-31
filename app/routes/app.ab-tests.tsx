@@ -3,6 +3,7 @@ import { useLoaderData } from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { requireShop } from "../lib/require-shop.server";
 import { listAbHistory } from "../lib/ab-tests.server";
+import { finishCsvExport } from "../lib/report-export.server";
 
 function csvEscape(value: string): string {
   if (/[",\n]/.test(value)) return `"${value.replace(/"/g, '""')}"`;
@@ -40,18 +41,22 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   const rows = await listAbHistory(shop.id);
   const url = new URL(request.url);
   if (url.searchParams.get("export") === "csv") {
-    return new Response(historyCsv(rows), {
-      headers: {
-        "Content-Type": "text/csv; charset=utf-8",
-        "Content-Disposition": 'attachment; filename="ab-tests.csv"',
-      },
+    const exported = await finishCsvExport({
+      request,
+      shopId: shop.id,
+      shopDomain: shop.shop_domain,
+      filename: "ab-tests.csv",
+      kind: "ab-tests",
+      rowCount: rows.length,
+      csv: historyCsv(rows),
     });
+    if (exported) return exported;
   }
-  return { rows };
+  return { rows, queued: url.searchParams.get("queued") === "1" };
 };
 
 export default function AbTestsHistory() {
-  const { rows } = useLoaderData<typeof loader>();
+  const { rows, queued } = useLoaderData<typeof loader>();
 
   return (
     <s-page heading="Tests">
@@ -61,6 +66,11 @@ export default function AbTestsHistory() {
           winner, inconclusive, stopped), and winner.
         </s-paragraph>
         <s-link href="?export=csv">Export CSV</s-link>
+        {queued ? (
+          <s-banner tone="info" heading="Export started">
+            This export is over 5,000 rows. A download link will be emailed to the shop email on file.
+          </s-banner>
+        ) : null}
         {rows.length === 0 ? (
           <s-paragraph>No tests yet. Add a second variant on a campaign to start one.</s-paragraph>
         ) : (

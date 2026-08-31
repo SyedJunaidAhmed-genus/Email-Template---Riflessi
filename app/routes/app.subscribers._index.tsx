@@ -5,6 +5,7 @@ import { requireShop } from "../lib/require-shop.server";
 import { listSubscriberFilterOptions, listSubscribers } from "../lib/subscribers.server";
 import { listCampaigns } from "../lib/campaigns.server";
 import { clipExport } from "../lib/attribution-report";
+import { finishCsvExport } from "../lib/report-export.server";
 import { editorGame } from "@email-popup/games";
 import { subscribersListCsv } from "../lib/subscribers";
 
@@ -37,12 +38,16 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   ]);
   const clipped = clipExport(rows);
   if (exportCsv) {
-    return new Response(subscribersListCsv(clipped.rows), {
-      headers: {
-        "Content-Type": "text/csv; charset=utf-8",
-        "Content-Disposition": 'attachment; filename="subscribers.csv"',
-      },
+    const exported = await finishCsvExport({
+      request,
+      shopId: shop.id,
+      shopDomain: shop.shop_domain,
+      filename: "subscribers.csv",
+      kind: "subscribers",
+      rowCount: total,
+      csv: subscribersListCsv(clipped.rows),
     });
+    if (exported) return exported;
   }
   return {
     rows: clipped.rows,
@@ -58,6 +63,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     campaigns,
     variants: filters.variants,
     games: filters.games,
+    queued: url.searchParams.get("queued") === "1",
     currency: shop.currency_code || "USD",
   };
 };
@@ -88,6 +94,11 @@ export default function SubscribersPage() {
         <s-paragraph color="subdued">
           {data.total} captured. Open a row’s consent snapshot when a complaint arrives.
         </s-paragraph>
+        {data.queued ? (
+          <s-banner tone="info" heading="Export started">
+            This export is over 5,000 rows. A download link will be emailed to the shop email on file.
+          </s-banner>
+        ) : null}
         <Form method="get">
           <s-stack direction="block" gap="base">
             <s-stack direction="inline" gap="base" alignItems="end">

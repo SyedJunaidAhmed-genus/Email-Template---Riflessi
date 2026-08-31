@@ -10,6 +10,7 @@ import { ReportNav } from "../components/report-nav";
 import { formatNumber } from "../lib/format";
 import { clipExport, ltvCsv, ltvPerSubscriber, mergeLtvFacts, REPORT_EXPORT_MAX } from "../lib/attribution-report";
 import { parseReportFilters, reportFilterParams, sliceQuery } from "../lib/report-filters";
+import { finishCsvExport } from "../lib/report-export.server";
 import { editorGame } from "@email-popup/games";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
@@ -40,20 +41,25 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     gameName: editorGame(row.gameId)?.meta.name || row.gameId || "—",
     ltv: ltvPerSubscriber(row),
   }));
-  const clipped = clipExport(rows);
   if (url.searchParams.get("export") === "csv") {
-    return new Response(ltvCsv(clipped.rows), {
-      headers: {
-        "Content-Type": "text/csv; charset=utf-8",
-        "Content-Disposition": `attachment; filename="ltv-${range.start}-${range.end}.csv"`,
-      },
+    const exported = await finishCsvExport({
+      request,
+      shopId: shop.id,
+      shopDomain: shop.shop_domain,
+      filename: `ltv-${range.start}-${range.end}.csv`,
+      kind: "ltv",
+      rowCount: rows.length,
+      csv: ltvCsv(rows),
     });
+    if (exported) return exported;
   }
+  const clipped = clipExport(rows);
   return {
     range,
     filters,
     currency: shop.currency_code || "USD",
     truncated: clipped.truncated,
+    queued: url.searchParams.get("queued") === "1",
     campaigns: campaigns.map((c) => ({ id: c.id, name: c.name })),
     variants: variants.map((v) => ({ id: v.id, name: v.name, campaignId: v.campaignId })),
     gameOptions: [...new Set(variants.map((v) => v.primaryGameId).filter((id): id is string => Boolean(id)))],
@@ -86,7 +92,8 @@ export default function LtvReport() {
         </s-paragraph>
         {data.truncated ? (
           <s-banner tone="warning" heading="Export capped">
-            Showing the first {formatNumber(REPORT_EXPORT_MAX)} rows. Larger exports are not streamed from this page.
+            Showing the first {formatNumber(REPORT_EXPORT_MAX)} rows. Export CSV emails a download link when the full
+            file is over 5,000 rows.
           </s-banner>
         ) : null}
         <ReportFilterBar
@@ -99,6 +106,7 @@ export default function LtvReport() {
           campaigns={data.campaigns}
           variants={data.variants}
           games={data.gameOptions}
+          queued={data.queued}
         />
         <s-link href={`?${csv.toString()}`}>Export CSV</s-link>
         {data.rows.length === 0 ? (

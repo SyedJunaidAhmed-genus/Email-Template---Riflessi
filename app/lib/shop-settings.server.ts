@@ -5,13 +5,17 @@ import { deleteShopifyDiscountCode } from "./shopify-discounts.server";
 const CLEANUP_BATCH = 50;
 export const CODE_CLEANUP_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
-export async function listAllSubscribersForExport(shopId: string, limit = 10_000) {
+export async function listAllSubscribersForExport(
+  shopId: string,
+  limit = 10_000,
+  offset = 0,
+) {
   const { data, error } = await supabase
     .from("subscribers")
     .select("email, phone, created_at")
     .eq("shop_id", shopId)
     .order("created_at", { ascending: false })
-    .limit(limit);
+    .range(offset, offset + limit - 1);
   if (error) throw new Error(error.message);
   return (data ?? []).map((row) => ({
     email: row.email ? String(row.email) : null,

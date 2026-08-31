@@ -17,6 +17,7 @@ import {
 } from "../lib/game-report";
 import { editorGame } from "@email-popup/games";
 import { needsSliceFacts, parseReportFilters, reportFilterParams, sliceQuery } from "../lib/report-filters";
+import { finishCsvExport } from "../lib/report-export.server";
 
 function gameName(id: string): string {
   return editorGame(id)?.meta.name || id;
@@ -124,12 +125,16 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   });
 
   if (url.searchParams.get("export") === "csv") {
-    return new Response(gameReportCsv(rows), {
-      headers: {
-        "Content-Type": "text/csv; charset=utf-8",
-        "Content-Disposition": `attachment; filename="games-${range.start}-${range.end}.csv"`,
-      },
+    const exported = await finishCsvExport({
+      request,
+      shopId: shop.id,
+      shopDomain: shop.shop_domain,
+      filename: `games-${range.start}-${range.end}.csv`,
+      kind: "games",
+      rowCount: rows.length,
+      csv: gameReportCsv(rows),
     });
+    if (exported) return exported;
   }
 
   const gameOptions = [
@@ -144,6 +149,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     variants: variants.map((v) => ({ id: v.id, name: v.name, campaignId: v.campaignId })),
     gameOptions,
     conclusion,
+    queued: url.searchParams.get("queued") === "1",
     rows,
   };
 };
@@ -194,6 +200,7 @@ export default function GamePerformanceReport() {
           campaigns={data.campaigns}
           variants={data.variants}
           games={data.gameOptions}
+          queued={data.queued}
         />
         <s-link href={`?${csv.toString()}`}>Export CSV</s-link>
         {data.rows.length === 0 ? (

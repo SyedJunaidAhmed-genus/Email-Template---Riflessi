@@ -22,6 +22,7 @@ import {
   toCodePerformance,
 } from "../lib/attribution-report";
 import { parseReportFilters, reportFilterParams, hasCodeSliceFilters, sliceQuery, variantsMatchingFilters } from "../lib/report-filters";
+import { finishCsvExport } from "../lib/report-export.server";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { shop } = await requireShop(request);
@@ -51,15 +52,19 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   });
   const names = Object.fromEntries(rewards.map((row) => [row.id, row.name]));
   const rows = toCodePerformance(mergeCodeFacts(facts), names, baselineAov(store.orders, store.revenue));
-  const clipped = clipExport(rows);
   if (url.searchParams.get("export") === "csv") {
-    return new Response(codePerformanceCsv(clipped.rows), {
-      headers: {
-        "Content-Type": "text/csv; charset=utf-8",
-        "Content-Disposition": `attachment; filename="codes-${range.start}-${range.end}.csv"`,
-      },
+    const exported = await finishCsvExport({
+      request,
+      shopId: shop.id,
+      shopDomain: shop.shop_domain,
+      filename: `codes-${range.start}-${range.end}.csv`,
+      kind: "codes",
+      rowCount: rows.length,
+      csv: codePerformanceCsv(rows),
     });
+    if (exported) return exported;
   }
+  const clipped = clipExport(rows);
   return {
     range,
     filters,
@@ -68,6 +73,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     gameOptions: [...new Set(variants.map((v) => v.primaryGameId).filter((id): id is string => Boolean(id)))],
     currency,
     truncated: clipped.truncated,
+    queued: url.searchParams.get("queued") === "1",
     storeAov: baselineAov(store.orders, store.revenue),
     rows: clipped.rows,
   };
@@ -100,7 +106,8 @@ export default function CodePerformanceReport() {
         </s-paragraph>
         {data.truncated ? (
           <s-banner tone="warning" heading="Export capped">
-            Showing the first {formatNumber(REPORT_EXPORT_MAX)} rows. Larger exports are not streamed from this page.
+            Showing the first {formatNumber(REPORT_EXPORT_MAX)} rows. Export CSV emails a download link when the full
+            file is over 5,000 rows.
           </s-banner>
         ) : null}
         <ReportFilterBar
@@ -113,6 +120,7 @@ export default function CodePerformanceReport() {
           campaigns={data.campaigns}
           variants={data.variants}
           games={data.gameOptions}
+          queued={data.queued}
         />
         <s-link href={`?${csv.toString()}`}>Export CSV</s-link>
         {data.rows.length === 0 ? (

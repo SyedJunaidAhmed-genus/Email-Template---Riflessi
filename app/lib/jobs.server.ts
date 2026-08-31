@@ -114,6 +114,9 @@ async function runJob(job: JobRow) {
         settingsRaw: shop?.settings,
         runAfter: new Date(Date.now() + CODE_CLEANUP_INTERVAL_MS),
       });
+    } else if (job.type === "report_export") {
+      const { runReportExportJob } = await import("./report-export.server");
+      await runReportExportJob(job);
     } else if (job.type === "delay_optimize") {
       const { refreshAutoDelay, ensureDelayOptimizeJob } = await import("./auto-delay.server");
       await refreshAutoDelay(job.shop_id);

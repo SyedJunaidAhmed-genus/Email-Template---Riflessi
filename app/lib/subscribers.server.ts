@@ -220,7 +220,7 @@ export async function listSubscribers(input: {
   limit?: number;
   offset?: number;
 }): Promise<{ rows: SubscriberListRow[]; total: number }> {
-  const limit = Math.min(input.limit ?? 50, 5000);
+  const limit = Math.min(input.limit ?? 50, 10_000);
   const offset = input.offset ?? 0;
 
   let countQuery = supabase

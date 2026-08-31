@@ -142,3 +142,9 @@ test("025 stores sliced answer, code, and LTV facts for SPEC 15.8 filters", () =
   assert.match(sql, /visitor_type/);
   assert.match(sql, /report_ltv_facts/);
 });
+
+test("026 stores report export files for emailed CSV links", () => {
+  const sql = readFileSync(new URL("./migrations/026_report_exports.sql", import.meta.url), "utf8");
+  assert.match(sql, /report_exports/);
+  assert.match(sql, /csv_text/);
+});

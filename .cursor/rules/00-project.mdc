@@ -20,3 +20,9 @@ RULES:
 4. Do not invent visual design. Section 10 is complete and every colour in it is
    contrast-verified. Do not add one that isn't there.
 5. npm run typecheck and npm run lint must pass before any task is done.
+6. Spec guardian is standing. On every product change, launch a spec-guardian
+   subagent immediately (do not wait to be asked) and keep it running while
+   you implement. It diffs the work against SPEC.md: the numbered Section 22
+   task plus every cited subsection. OFF-SPEC or invented behaviour is a
+   blocker. Do not mark a task done until the guardian has reviewed the
+   current diff.

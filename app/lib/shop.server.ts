@@ -4,6 +4,7 @@ import { bustCampaignsCache } from "./delivery";
 import { DEFAULT_SETTINGS, type ShopRecord, type ShopSettings } from "./types";
 import { parseLegalSettings, legalSettingsPatch } from "./compliance";
 import { parseShopifyTagSettings, shopifyTagSettingsPatch } from "./shopify-tags";
+import { parseShopExtraSettings, shopExtraSettingsPatch } from "./shop-settings";
 
 export async function upsertShopFromSession(session: Session): Promise<ShopRecord> {
   const { data: existing } = await supabase
@@ -116,6 +117,11 @@ export async function updateShopSettings(shopId: string, settings: ShopSettings)
   bustCampaignsCache(shopId);
 }
 
+export async function updateShopTimezone(shopId: string, ianaTimezone: string): Promise<void> {
+  const { error } = await supabase.from("shops").update({ iana_timezone: ianaTimezone }).eq("id", shopId);
+  if (error) throw new Error(error.message);
+}
+
 function normalizeShop(row: Record<string, unknown>): ShopRecord {
   return {
     id: String(row.id),
@@ -132,6 +138,7 @@ function normalizeShop(row: Record<string, unknown>): ShopRecord {
       ...((row.settings as ShopSettings) || {}),
       ...shopifyTagSettingsPatch(parseShopifyTagSettings(row.settings)),
       ...legalSettingsPatch(parseLegalSettings(row.settings)),
+      ...shopExtraSettingsPatch(parseShopExtraSettings(row.settings)),
     },
     popups_disabled: Boolean(row.popups_disabled),
     popups_paused_by_merchant: Boolean(row.popups_paused_by_merchant),

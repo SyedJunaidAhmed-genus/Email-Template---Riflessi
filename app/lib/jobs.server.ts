@@ -94,6 +94,10 @@ async function runJob(job: JobRow) {
           subscriberId,
         });
       }
+    } else if (job.type === "code_cleanup") {
+      const { data: shop } = await supabase.from("shops").select("settings").eq("id", job.shop_id).maybeSingle();
+      const { runShopHousekeeping } = await import("./shop-settings.server");
+      await runShopHousekeeping(job.shop_id, shop?.settings);
     }
 
     await supabase

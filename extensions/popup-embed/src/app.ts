@@ -37,6 +37,7 @@ const shop = w.__EMAIL_POPUP_SHOP__;
 const proxy = w.__EMAIL_POPUP_PROXY__ || "/apps/capture";
 let shopTz = w.__EMAIL_POPUP_TZ__ || "UTC";
 let useShadowDom = false;
+let signupHook = "";
 let smsConsentText = "";
 let emailConsentText = "";
 const visitor = loadVisitor();
@@ -100,12 +101,14 @@ async function start(): Promise<void> {
       shopTimezone?: string;
       country?: string;
       useShadowDom?: boolean;
+      signupHook?: string;
       consent?: { smsText?: string; emailText?: string };
       campaigns?: Array<LegacyCampaign & { holdoutPercent?: number }>;
     };
     if (data.enabled !== true) return;
     if (data.shopTimezone || data.timezone) shopTz = data.shopTimezone || data.timezone || shopTz;
     useShadowDom = data.useShadowDom === true;
+    signupHook = String(data.signupHook || "");
     smsConsentText = String(data.consent?.smsText || "");
     emailConsentText = String(data.consent?.emailText || "");
     const campaign = data.campaigns?.[0];
@@ -402,6 +405,44 @@ function showCampaign(campaign: LegacyCampaign, variantId: string): void {
     });
 }
 
+function runSignupHook(input: {
+  email: string;
+  phone: string;
+  name: string;
+  answers: Record<string, string>;
+  campaign: string;
+  variant: string;
+  game: string;
+  code: string;
+}): void {
+  if (!signupHook) return;
+  try {
+    const fn = new Function(
+      "email",
+      "phone",
+      "name",
+      "answers",
+      "campaign",
+      "variant",
+      "game",
+      "code",
+      signupHook,
+    );
+    fn(
+      input.email,
+      input.phone,
+      input.name,
+      input.answers,
+      input.campaign,
+      input.variant,
+      input.game,
+      input.code,
+    );
+  } catch {
+    /* fail silent */
+  }
+}
+
 function bindCapture(
   root: HTMLElement,
   campaign: LegacyCampaign,
@@ -419,6 +460,9 @@ function bindCapture(
     const emailChecked = emailBox ? emailBox.checked : true;
     const answers = collectPopupAnswers(root);
     const gameId = collectGameId(root);
+    const email = (form.querySelector('input[type="email"]') as HTMLInputElement | null)?.value || "";
+    const phone = (form.querySelector('input[type="tel"]') as HTMLInputElement | null)?.value || "";
+    const name = (form.querySelector('input[name="name"], input[autocomplete="name"]') as HTMLInputElement | null)?.value || "";
     fetch(proxy + "/capture?shop=" + encodeURIComponent(shop!), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -427,8 +471,8 @@ function bindCapture(
         campaignId: campaign.id,
         variantId,
         stepId: getStepId(),
-        email: (form.querySelector('input[type="email"]') as HTMLInputElement | null)?.value,
-        phone: (form.querySelector('input[type="tel"]') as HTMLInputElement | null)?.value,
+        email,
+        phone,
         emailConsent: emailChecked,
         smsConsent: smsChecked,
         smsCheckboxChecked: smsChecked,
@@ -467,6 +511,16 @@ function bindCapture(
         const pending = json.pendingCode || json.reward?.pendingCode;
         const code = json.discountCode || json.reward?.code;
         const applyUrl = json.reward?.applyUrl || "";
+        runSignupHook({
+          email,
+          phone,
+          name,
+          answers,
+          campaign: campaign.id,
+          variant: variantId,
+          game: gameId || "",
+          code: code || "",
+        });
         if (pending) ok.textContent = json.successMessage || "Your code is on its way by email";
         else ok.textContent = (json.successMessage || "You are in.") + (code ? " Code: " + code : "");
         wrap.appendChild(ok);

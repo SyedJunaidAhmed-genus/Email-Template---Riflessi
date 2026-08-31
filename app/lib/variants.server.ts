@@ -1,6 +1,7 @@
 import supabase from "../db.server";
 import { bustCampaignsCache } from "./delivery";
 import { starterPopupDocument } from "./editor-document";
+import { applyDefaultLogo, parseShopExtraSettings } from "./shop-settings";
 import { isSkeletonId, skeletonDocument } from "./skeletons";
 import { isSkinId, skinnedDocument } from "./skins";
 import { editorWorkingDocument } from "./editor-persist";
@@ -92,6 +93,8 @@ export async function getOrCreateDefaultVariant(input: {
   } else if (isSkeletonId(skeletonId)) {
     document = skeletonDocument(skeletonId, id, input.name);
   }
+  const { data: shopRow } = await supabase.from("shops").select("settings").eq("id", input.shopId).maybeSingle();
+  document = applyDefaultLogo(document, parseShopExtraSettings(shopRow?.settings).defaultLogoUrl);
   const { data, error: insertError } = await supabase
     .from("variants")
     .insert({

@@ -15,6 +15,7 @@ import type { Targeting } from "./targeting";
 import { storefrontCampaignConfig } from "./proxy-contract";
 import { firstVariantForCampaign, listTrafficVariants } from "./variants.server";
 import { composeEmailConsentText, composeSmsConsentText, parseLegalSettings } from "./compliance";
+import { parseShopExtraSettings } from "./shop-settings";
 
 export type TrafficVariantPayload = {
   id: string;
@@ -44,6 +45,7 @@ export type CampaignsEligibility = {
     variants: TrafficVariantPayload[];
   }>;
   consent?: { smsText: string; emailText: string };
+  signupHook?: string;
 };
 
 async function readKillSwitch(): Promise<{
@@ -110,6 +112,7 @@ export async function getCampaignsEligibility(
     campaigns = await mapCampaigns(shop.id, await listPublishedCampaigns(shop.id));
   }
 
+  const extra = parseShopExtraSettings(shop.settings);
   const payload: CampaignsEligibility = {
     enabled: gate.enabled,
     timezone: shop.iana_timezone,
@@ -126,6 +129,7 @@ export async function getCampaignsEligibility(
       smsText: composeSmsConsentText(legal),
       emailText: composeEmailConsentText(legal),
     },
+    signupHook: extra.signupHook || undefined,
   };
   if (extras.country) payload.country = extras.country;
   campaignsPayloadCache.set(shop.id, { ...payload, country: undefined });

@@ -1,0 +1,105 @@
+import type { PopupDocument } from "@email-popup/schema";
+
+export const SIGNUP_HOOK_SCOPE =
+  "email, phone, name, answers, campaign, variant, game, code";
+
+export const DELETE_ALL_CONFIRM_HINT = "Type your shop domain to confirm.";
+
+export const HOUSEKEEPING_LABEL = "Delete expired unredeemed discount codes";
+
+export type ShopExtraSettings = {
+  defaultLogoUrl: string;
+  subscriberRetentionDays: number | null;
+  deleteExpiredCodes: boolean;
+  customEventNames: string;
+  signupHook: string;
+};
+
+export const DEFAULT_SHOP_EXTRA_SETTINGS: ShopExtraSettings = {
+  defaultLogoUrl: "",
+  subscriberRetentionDays: null,
+  deleteExpiredCodes: true,
+  customEventNames: "",
+  signupHook: "",
+};
+
+export function parseShopExtraSettings(raw: unknown): ShopExtraSettings {
+  const value = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const daysRaw = value.subscriber_retention_days ?? value.subscriberRetentionDays;
+  const days = daysRaw === "" || daysRaw == null ? null : Number(daysRaw);
+  const deleteExpired =
+    value.delete_expired_codes === undefined && value.deleteExpiredCodes === undefined
+      ? DEFAULT_SHOP_EXTRA_SETTINGS.deleteExpiredCodes
+      : Boolean(value.delete_expired_codes ?? value.deleteExpiredCodes);
+  return {
+    defaultLogoUrl: String(value.default_logo_url ?? value.defaultLogoUrl ?? "").trim(),
+    subscriberRetentionDays:
+      days == null || !Number.isFinite(days) || days <= 0 ? null : Math.min(3650, Math.floor(days)),
+    deleteExpiredCodes: deleteExpired,
+    customEventNames: String(value.custom_event_names ?? value.customEventNames ?? "").trim(),
+    signupHook: String(value.signup_hook ?? value.signupHook ?? ""),
+  };
+}
+
+export function shopExtraSettingsPatch(settings: ShopExtraSettings): Record<string, unknown> {
+  return {
+    default_logo_url: settings.defaultLogoUrl,
+    subscriber_retention_days: settings.subscriberRetentionDays,
+    delete_expired_codes: settings.deleteExpiredCodes,
+    custom_event_names: settings.customEventNames,
+    signup_hook: settings.signupHook,
+  };
+}
+
+export function parseIanaTimezone(value: unknown, fallback = "UTC"): string {
+  const zone = String(value || "").trim();
+  if (!zone) return fallback;
+  try {
+    Intl.DateTimeFormat("en-US", { timeZone: zone }).format(new Date());
+    return zone;
+  } catch {
+    return fallback;
+  }
+}
+
+export function applyDefaultLogo(doc: PopupDocument, url: string): PopupDocument {
+  const assetId = url.trim();
+  if (!assetId) return doc;
+  const kids = doc.shell.children ?? [];
+  if (kids.some((node) => node.name === "Logo" || (node.type === "image" && String(node.props.alt || "") === "Logo"))) {
+    return doc;
+  }
+  const logo = {
+    id: "shell_logo",
+    type: "image" as const,
+    name: "Logo",
+    props: { assetId, alt: "Logo" },
+    style: {},
+  };
+  const at = kids.findIndex((node) => node.type === "placeholder");
+  const children = kids.slice();
+  children.splice(at < 0 ? 0 : at, 0, logo);
+  return { ...doc, shell: { ...doc.shell, children } };
+}
+
+export function subscribersCsv(
+  rows: Array<{ email: string | null; phone: string | null; created_at: string }>,
+): string {
+  const header = "email,phone,captured";
+  const lines = rows.map((row) =>
+    [csvEscape(row.email || ""), csvEscape(row.phone || ""), csvEscape(row.created_at)].join(","),
+  );
+  return [header, ...lines].join("\n");
+}
+
+function csvEscape(value: string): string {
+  if (/[",\n]/.test(value)) return `"${value.replace(/"/g, '""')}"`;
+  return value;
+}
+
+export function customEventNameList(raw: string): string[] {
+  return raw
+    .split(/[,\s]+/)
+    .map((name) => name.replace(/^ep:/, "").trim())
+    .filter(Boolean);
+}

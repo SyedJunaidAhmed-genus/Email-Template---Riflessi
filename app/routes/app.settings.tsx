@@ -3,7 +3,7 @@ import { Form, useLoaderData, useNavigation, useRouteLoaderData } from "react-ro
 import type { Session } from "@shopify/shopify-api";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { requireShop } from "../lib/require-shop.server";
-import { updateShopSettings } from "../lib/shop.server";
+import { updateShopSettings, updateShopTimezone } from "../lib/shop.server";
 import { bustCampaignsCache } from "../lib/delivery";
 import { setShopMerchantPause } from "../lib/delivery.server";
 import { formatPausedOn } from "../lib/dates";
@@ -16,6 +16,20 @@ import {
   legalSettingsPatch,
   parseLegalSettings,
 } from "../lib/compliance";
+import {
+  DELETE_ALL_CONFIRM_HINT,
+  HOUSEKEEPING_LABEL,
+  parseIanaTimezone,
+  parseShopExtraSettings,
+  shopExtraSettingsPatch,
+  SIGNUP_HOOK_SCOPE,
+  subscribersCsv,
+} from "../lib/shop-settings";
+import {
+  deleteAllSubscribers,
+  listAllSubscribersForExport,
+  runShopHousekeeping,
+} from "../lib/shop-settings.server";
 import { SHOP_POLICIES_QUERY } from "../graphql/admin";
 
 type AppLayoutData = {
@@ -32,6 +46,17 @@ function staffActor(session: Session): string {
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { shop } = await requireShop(request);
   const legal = parseLegalSettings(shop.settings);
+  const extra = parseShopExtraSettings(shop.settings);
+  const url = new URL(request.url);
+  if (url.searchParams.get("export") === "subscribers") {
+    const rows = await listAllSubscribersForExport(shop.id);
+    return new Response(subscribersCsv(rows), {
+      headers: {
+        "Content-Type": "text/csv; charset=utf-8",
+        "Content-Disposition": 'attachment; filename="subscribers.csv"',
+      },
+    });
+  }
   return {
     shopDomain: shop.shop_domain,
     shopName: shop.name,
@@ -43,6 +68,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     termsUrl: legal.termsUrl,
     privacyUrl: legal.privacyUrl,
     complianceConfirmed: legal.complianceConfirmed,
+    extra,
   };
 };
 
@@ -118,12 +144,79 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     const useShadowDom = form.get("useShadowDom") === "on";
     await updateShopSettings(shop.id, { ...shop.settings, use_shadow_dom: useShadowDom });
     bustCampaignsCache(shop.id);
+    throw embeddedRedirect(request, "/app/settings");
+  }
+  if (intent === "logo") {
+    const extra = parseShopExtraSettings(shop.settings);
+    await updateShopSettings(shop.id, {
+      ...shop.settings,
+      ...shopExtraSettingsPatch({ ...extra, defaultLogoUrl: String(form.get("defaultLogoUrl") || "").trim() }),
+    });
+    throw embeddedRedirect(request, "/app/settings");
+  }
+  if (intent === "data") {
+    const extra = parseShopExtraSettings(shop.settings);
+    const daysRaw = String(form.get("subscriberRetentionDays") || "").trim();
+    await updateShopSettings(shop.id, {
+      ...shop.settings,
+      ...shopExtraSettingsPatch({
+        ...extra,
+        subscriberRetentionDays: daysRaw ? Number(daysRaw) : null,
+      }),
+    });
+    throw embeddedRedirect(request, "/app/settings");
+  }
+  if (intent === "delete_all") {
+    const typed = String(form.get("confirmDomain") || "").trim();
+    if (typed !== shop.shop_domain) {
+      throw embeddedRedirect(request, "/app/settings");
+    }
+    await deleteAllSubscribers(shop.id);
+    throw embeddedRedirect(request, "/app/settings");
+  }
+  if (intent === "housekeeping") {
+    const extra = parseShopExtraSettings(shop.settings);
+    const next = {
+      ...extra,
+      deleteExpiredCodes: form.get("deleteExpiredCodes") === "on",
+    };
+    await updateShopSettings(shop.id, { ...shop.settings, ...shopExtraSettingsPatch(next) });
+    if (next.deleteExpiredCodes) await runShopHousekeeping(shop.id, { ...shop.settings, ...shopExtraSettingsPatch(next) });
+    throw embeddedRedirect(request, "/app/settings");
+  }
+  if (intent === "timezone") {
+    await updateShopTimezone(shop.id, parseIanaTimezone(form.get("timeZone"), shop.iana_timezone));
+    throw embeddedRedirect(request, "/app/settings");
+  }
+  if (intent === "developer") {
+    const extra = parseShopExtraSettings(shop.settings);
+    await updateShopSettings(shop.id, {
+      ...shop.settings,
+      ...shopExtraSettingsPatch({
+        ...extra,
+        customEventNames: String(form.get("customEventNames") || ""),
+        signupHook: String(form.get("signupHook") || ""),
+      }),
+    });
+    throw embeddedRedirect(request, "/app/settings");
   }
   throw embeddedRedirect(request, "/app/settings");
 };
 
 export default function SettingsPage() {
-  const { shopDomain, shopName, useShadowDom, paused, pausedAt, timeZone, legalName, termsUrl, privacyUrl, complianceConfirmed } =
+  const {
+    shopDomain,
+    shopName,
+    useShadowDom,
+    paused,
+    pausedAt,
+    timeZone,
+    legalName,
+    termsUrl,
+    privacyUrl,
+    complianceConfirmed,
+    extra,
+  } =
     useLoaderData<typeof loader>();
   const layout = useRouteLoaderData("routes/app") as AppLayoutData | undefined;
   const navigation = useNavigation();
@@ -242,6 +335,106 @@ export default function SettingsPage() {
               />
               <s-paragraph color="subdued">
                 If your theme is applying unintended styles to your popups, enabling this may help. Note that autofill may not work with shadow DOM, which could result in a decreased opt-in rate and/or list quality.
+              </s-paragraph>
+              <s-button type="submit" variant="primary" {...(busy ? { loading: true } : {})}>
+                Save
+              </s-button>
+            </s-stack>
+          </Form>
+        </s-section>
+        <s-section heading="Default logo">
+          <Form method="post">
+            <input type="hidden" name="intent" value="logo" />
+            <s-stack direction="block" gap="base">
+              <s-text-field
+                name="defaultLogoUrl"
+                label="Logo URL"
+                value={extra.defaultLogoUrl}
+              />
+              <s-paragraph color="subdued">
+                New campaigns use this logo in the popup shell. Existing campaigns are unchanged.
+              </s-paragraph>
+              <s-button type="submit" variant="primary" {...(busy ? { loading: true } : {})}>
+                Save
+              </s-button>
+            </s-stack>
+          </Form>
+        </s-section>
+        <s-section heading="Data">
+          <Form method="post">
+            <input type="hidden" name="intent" value="data" />
+            <s-stack direction="block" gap="base">
+              <s-text-field
+                name="subscriberRetentionDays"
+                label="Subscriber retention (days)"
+                value={extra.subscriberRetentionDays == null ? "" : String(extra.subscriberRetentionDays)}
+              />
+              <s-paragraph color="subdued">
+                Leave blank to keep subscribers until you delete them.
+              </s-paragraph>
+              <s-button type="submit" variant="primary" {...(busy ? { loading: true } : {})}>
+                Save
+              </s-button>
+            </s-stack>
+          </Form>
+          <s-link href="?export=subscribers">Export all subscribers</s-link>
+          <Form method="post">
+            <input type="hidden" name="intent" value="delete_all" />
+            <s-stack direction="block" gap="base">
+              <s-heading>Delete all subscriber data</s-heading>
+              <s-paragraph color="subdued">{DELETE_ALL_CONFIRM_HINT}</s-paragraph>
+              <s-text-field name="confirmDomain" label="Shop domain" value="" />
+              <s-button type="submit" tone="critical" {...(busy ? { loading: true } : {})}>
+                Delete all subscriber data
+              </s-button>
+            </s-stack>
+          </Form>
+        </s-section>
+        <s-section heading="Housekeeping">
+          <Form method="post">
+            <input type="hidden" name="intent" value="housekeeping" />
+            <s-stack direction="block" gap="base">
+              <s-checkbox
+                name="deleteExpiredCodes"
+                label={HOUSEKEEPING_LABEL}
+                checked={extra.deleteExpiredCodes}
+              />
+              <s-button type="submit" variant="primary" {...(busy ? { loading: true } : {})}>
+                Save
+              </s-button>
+            </s-stack>
+          </Form>
+        </s-section>
+        <s-section heading="Timezone">
+          <Form method="post">
+            <input type="hidden" name="intent" value="timezone" />
+            <s-stack direction="block" gap="base">
+              <s-text-field name="timeZone" label="Dashboard timezone" value={timeZone} />
+              <s-paragraph color="subdued">IANA name, for example America/New_York.</s-paragraph>
+              <s-button type="submit" variant="primary" {...(busy ? { loading: true } : {})}>
+                Save
+              </s-button>
+            </s-stack>
+          </Form>
+        </s-section>
+        <s-section heading="Developer">
+          <Form method="post">
+            <input type="hidden" name="intent" value="developer" />
+            <s-stack direction="block" gap="base">
+              <s-text-field
+                name="customEventNames"
+                label="Custom event names"
+                value={extra.customEventNames}
+              />
+              <s-paragraph color="subdued">
+                {`Comma-separated names. Custom event triggers listen for ep:<name>.`}
+              </s-paragraph>
+              <label>
+                Execute code on signup
+                <textarea name="signupHook" rows={6} defaultValue={extra.signupHook} style={{ width: "100%" }} />
+              </label>
+              <s-paragraph color="subdued">
+                Scope: {SIGNUP_HOOK_SCOPE}.
               </s-paragraph>
               <s-button type="submit" variant="primary" {...(busy ? { loading: true } : {})}>
                 Save

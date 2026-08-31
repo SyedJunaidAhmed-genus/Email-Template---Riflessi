@@ -14,6 +14,11 @@ export type ShopSettings = {
   terms_url: string;
   privacy_url: string;
   compliance_confirmed: boolean;
+  default_logo_url: string;
+  subscriber_retention_days: number | null;
+  delete_expired_codes: boolean;
+  custom_event_names: string;
+  signup_hook: string;
 };
 
 export const DEFAULT_SETTINGS: ShopSettings = {
@@ -28,6 +33,11 @@ export const DEFAULT_SETTINGS: ShopSettings = {
   terms_url: "",
   privacy_url: "",
   compliance_confirmed: false,
+  default_logo_url: "",
+  subscriber_retention_days: null,
+  delete_expired_codes: true,
+  custom_event_names: "",
+  signup_hook: "",
 };
 
 export type ShopRecord = {
@@ -48,7 +58,13 @@ export type ShopRecord = {
   pinned_app_version: string | null;
 };
 
-export type SyncJobType = "bootstrap" | "klaviyo_flush" | "sync_shop" | "reward_pool" | "shopify_tag";
+export type SyncJobType =
+  | "bootstrap"
+  | "klaviyo_flush"
+  | "sync_shop"
+  | "reward_pool"
+  | "shopify_tag"
+  | "code_cleanup";
 
 export type CampaignStatus = "draft" | "published" | "paused";
 

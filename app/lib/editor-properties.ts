@@ -162,6 +162,21 @@ export function patchStyleRef(doc: PopupDocument, id: string, styleRef: string):
   }));
 }
 
+export function documentAssetIds(doc: PopupDocument): string[] {
+  const ids = new Set<string>();
+  const take = (node: ElementNode) => {
+    if (typeof node.props.assetId === "string" && node.props.assetId) ids.add(node.props.assetId);
+    const bg = node.style.background;
+    if (bg?.kind === "image" && bg.assetId) ids.add(bg.assetId);
+    const mobileBg = node.style.responsive?.mobile?.background;
+    if (mobileBg?.kind === "image" && mobileBg.assetId) ids.add(mobileBg.assetId);
+    for (const child of node.children ?? []) take(child);
+  };
+  take(doc.shell);
+  for (const step of doc.steps) take(step.content);
+  return [...ids];
+}
+
 export function patchVisibility(
   doc: PopupDocument,
   id: string,

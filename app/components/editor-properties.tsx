@@ -3,6 +3,7 @@ import type { ElementNode, Len, PopupDocument, StyleBlock } from "@email-popup/s
 import {
   activeStyle,
   contentPropKeys,
+  documentAssetIds,
   patchProps,
   patchStyle,
   patchStyleRef,
@@ -349,6 +350,7 @@ export function EditorProperties({
                 <BackgroundFields
                   value={style.background}
                   colors={colors}
+                  library={documentAssetIds(doc)}
                   onChange={(background) => set({ background })}
                 />
               ) : null}
@@ -489,6 +491,16 @@ function ContentFields({
               />
               {key}
             </label>
+          );
+        }
+        if (key === "assetId") {
+          return (
+            <AssetPicker
+              key={key}
+              assetId={String(value || "")}
+              library={documentAssetIds(doc)}
+              onChange={(assetId) => onChange(patchProps(doc, node.id, key, assetId))}
+            />
           );
         }
         if (key === "field") {
@@ -642,10 +654,12 @@ function BoxFields({
 function BackgroundFields({
   value,
   colors,
+  library,
   onChange,
 }: {
   value: StyleBlock["background"];
   colors: string[];
+  library: string[];
   onChange: (value: NonNullable<StyleBlock["background"]>) => void;
 }) {
   const kind = value?.kind || "none";
@@ -726,10 +740,11 @@ function BackgroundFields({
       ) : null}
       {kind === "image" && value?.kind === "image" ? (
         <>
-          <label>
-            Asset
-            <input value={value.assetId} onChange={(event) => onChange({ ...value, assetId: event.target.value })} />
-          </label>
+          <AssetPicker
+            assetId={value.assetId}
+            library={library}
+            onChange={(assetId) => onChange({ ...value, assetId })}
+          />
           <Select
             label="Fit"
             value={value.fit}
@@ -752,5 +767,51 @@ function BackgroundFields({
         </>
       ) : null}
     </>
+  );
+}
+
+function AssetPicker({
+  assetId,
+  library,
+  onChange,
+}: {
+  assetId: string;
+  library: string[];
+  onChange: (assetId: string) => void;
+}) {
+  return (
+    <div>
+      <label>
+        Upload
+        <input
+          type="file"
+          accept="image/*"
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = () => onChange(String(reader.result || ""));
+            reader.readAsDataURL(file);
+          }}
+        />
+      </label>
+      <details>
+        <summary>Library</summary>
+        {library.length === 0 ? (
+          <p className="ep-editor__muted">No images in this popup yet.</p>
+        ) : (
+          library.map((item) => (
+            <button
+              key={item.slice(0, 80)}
+              type="button"
+              className={item === assetId ? "is-on" : undefined}
+              onClick={() => onChange(item)}
+            >
+              {item.startsWith("data:") ? "Uploaded image" : item}
+            </button>
+          ))
+        )}
+      </details>
+    </div>
   );
 }

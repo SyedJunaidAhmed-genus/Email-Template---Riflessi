@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { starterPopupDocument } from "./editor-document.ts";
 import {
   countCssRules,
+  documentAssetIds,
   patchProps,
   patchStyle,
   sectionCounts,
@@ -50,4 +51,15 @@ test("content props patch the selected element only", () => {
   const next = patchProps(doc, "email_copy", "expressionsEnabled", true);
   assert.equal(findInDocument(next, "email_copy")?.props.expressionsEnabled, true);
   assert.equal(findInDocument(doc, "email_copy")?.props.expressionsEnabled, false);
+});
+
+test("documentAssetIds lists image sources already in the popup", () => {
+  const doc = starterPopupDocument("v1", "Classic");
+  const withImage = patchStyle(
+    doc,
+    "email_copy",
+    { background: { kind: "image", assetId: "https://cdn.example/hero.png", fit: "cover", posX: 50, posY: 50 } },
+    "all",
+  );
+  assert.deepEqual(documentAssetIds(withImage), ["https://cdn.example/hero.png"]);
 });

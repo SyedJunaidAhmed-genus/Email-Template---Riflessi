@@ -58,7 +58,7 @@ test("profile properties include campaign, reward code, and quiz answers", () =>
   assert.equal(props.ep_game, "spin_wheel");
   assert.equal(props.ep_reward_code, "WELCOME-AAAA");
   assert.equal(props.ep_answer_skin_type, "dry");
-  assert.equal("ep_answer_" in props, false);
+  assert.equal(props.ep_answer_, undefined);
 });
 
 test("signup event keeps nulls when game or reward is absent", () => {

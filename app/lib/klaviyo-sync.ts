@@ -44,6 +44,7 @@ export function klaviyoProfileProperties(input: {
   for (const [key, value] of Object.entries(answers)) {
     if (value == null || value === "") continue;
     const slug = String(key).replace(/[^A-Za-z0-9_]/g, "_");
+    if (!slug) continue;
     properties[`ep_answer_${slug}`] = String(value);
   }
   return properties;

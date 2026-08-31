@@ -4,6 +4,14 @@ import { getCampaign } from "../lib/campaigns.server";
 import { captureSubscriber } from "../lib/subscribers.server";
 import { isKlaviyoConnected } from "../lib/klaviyo.server";
 import { processPendingJobs } from "../lib/jobs.server";
+import {
+  CAPTURE_SHOP,
+  CAPTURE_VISITOR,
+  clientIp,
+  proxyRateLimiter,
+  shopKey,
+  visitorKey,
+} from "../lib/rate-limit";
 
 export const action = async ({ request }: ActionFunctionArgs) => {
   const { shop, shopDomain } = await authenticateStorefrontProxy(request);
@@ -16,6 +24,24 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     body = (await request.json()) as Record<string, unknown>;
   } catch {
     return Response.json({ error: "Invalid JSON" }, { status: 400, headers: jsonHeaders });
+  }
+
+  const vid = typeof body.vid === "string" ? body.vid : undefined;
+  const ip = clientIp(request);
+  const allowed = proxyRateLimiter.allowAll([
+    {
+      key: shopKey(shop.id, "capture"),
+      max: CAPTURE_SHOP.max,
+      windowMs: CAPTURE_SHOP.windowMs,
+    },
+    {
+      key: visitorKey(shop.id, "capture", vid, ip),
+      max: CAPTURE_VISITOR.max,
+      windowMs: CAPTURE_VISITOR.windowMs,
+    },
+  ]);
+  if (!allowed) {
+    return Response.json({ error: "Try again" }, { status: 429, headers: jsonHeaders });
   }
 
   const campaignId = String(body.campaignId || "");

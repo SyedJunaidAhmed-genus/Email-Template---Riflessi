@@ -19,7 +19,7 @@
     "typecheck": "react-router typegen && tsc --noEmit",
     "test:schema": "node --experimental-strip-types --no-warnings=ExperimentalWarning --test packages/schema/src/index.test.ts",
     "test:renderer": "node --experimental-strip-types --no-warnings=ExperimentalWarning --test packages/renderer/src/index.test.ts",
-    "test:delivery": "node --experimental-strip-types --no-warnings=ExperimentalWarning --test app/lib/delivery.test.ts extensions/popup-embed/src/eligibility.test.ts extensions/popup-embed/src/identity.test.ts extensions/popup-embed/src/events.test.ts extensions/popup-embed/src/holdout.test.ts extensions/popup-embed/src/variant.test.ts"
+    "test:delivery": "node --experimental-strip-types --no-warnings=ExperimentalWarning --test app/lib/delivery.test.ts app/lib/rate-limit.test.ts extensions/popup-embed/src/eligibility.test.ts extensions/popup-embed/src/identity.test.ts extensions/popup-embed/src/events.test.ts extensions/popup-embed/src/holdout.test.ts extensions/popup-embed/src/variant.test.ts"
   },
   "type": "module",
   "engines": {

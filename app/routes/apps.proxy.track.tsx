@@ -3,6 +3,12 @@ import { authenticateStorefrontProxy, jsonHeaders } from "../lib/proxy.server";
 import { getCampaign } from "../lib/campaigns.server";
 import { bumpFacts, bumpHoldoutFacts } from "../lib/analytics.server";
 import { shopDate } from "../lib/dates";
+import {
+  TRACK_VISITOR,
+  clientIp,
+  proxyRateLimiter,
+  visitorKey,
+} from "../lib/rate-limit";
 
 type TrackItem = {
   campaignId?: unknown;
@@ -20,6 +26,16 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     try {
       body = (await request.json()) as Record<string, unknown>;
     } catch {
+      return Response.json({ ok: true }, { headers: jsonHeaders });
+    }
+
+    const vid = typeof body.vid === "string" ? body.vid : undefined;
+    const trackAllowed = proxyRateLimiter.allow(
+      visitorKey(shop.id, "track", vid, clientIp(request)),
+      TRACK_VISITOR.max,
+      TRACK_VISITOR.windowMs,
+    );
+    if (!trackAllowed) {
       return Response.json({ ok: true }, { headers: jsonHeaders });
     }
 

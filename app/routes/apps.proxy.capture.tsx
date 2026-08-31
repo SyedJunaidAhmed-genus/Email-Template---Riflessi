@@ -133,6 +133,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
         countryCode: slice.country,
         pageType: slice.pageType,
         device: parseTrackDevice(body.device),
+        visitorType: parseTrackVisitorType(body.visitorType),
         utm: {
           utm_source: slice.utmSource,
           utm_medium: slice.utmMedium,
@@ -215,6 +216,13 @@ export const action = async ({ request }: ActionFunctionArgs) => {
           reportDate,
           questionKey: pair.questionKey,
           submits: 1,
+          device,
+          visitorType,
+          country: slice.country,
+          utmSource: slice.utmSource,
+          utmMedium: slice.utmMedium,
+          utmCampaign: slice.utmCampaign,
+          pageType: slice.pageType,
         });
       }
     }
@@ -248,6 +256,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
             shopDomain,
             currency: shop.currency_code || "USD",
             campaignId: campaign.id,
+            variantId: variantRow?.id ?? null,
             subscriberId: result.subscriber.id,
             reward,
             admin,

@@ -133,3 +133,12 @@ test("024 stores slice facts for country UTM and page type filters", () => {
   assert.match(sql, /page_type/);
   assert.match(sql, /country_code/);
 });
+
+test("025 stores sliced answer, code, and LTV facts for SPEC 15.8 filters", () => {
+  const sql = readFileSync(new URL("./migrations/025_report_filter_facts.sql", import.meta.url), "utf8");
+  assert.match(sql, /daily_answer_slice_facts/);
+  assert.match(sql, /bump_answer_slice_facts/);
+  assert.match(sql, /daily_code_slice_facts/);
+  assert.match(sql, /visitor_type/);
+  assert.match(sql, /report_ltv_facts/);
+});

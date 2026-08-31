@@ -662,6 +662,8 @@ export async function loadAttributedOrderRows(input: {
   utmSource?: string;
   utmMedium?: string;
   utmCampaign?: string;
+  device?: string;
+  visitorType?: string;
   drivenOnly?: boolean;
   limit?: number;
 }): Promise<
@@ -703,6 +705,8 @@ export async function loadAttributedOrderRows(input: {
   if (input.utmSource) query = query.eq("utm_source", input.utmSource);
   if (input.utmMedium) query = query.eq("utm_medium", input.utmMedium);
   if (input.utmCampaign) query = query.eq("utm_campaign", input.utmCampaign);
+  if (input.device && input.device !== "all") query = query.eq("device", input.device);
+  if (input.visitorType && input.visitorType !== "all") query = query.eq("visitor_type", input.visitorType);
   if (input.drivenOnly) query = query.eq("attribution_type", "code");
   const { data, error } = await query;
   if (error) throw new Error(error.message);
@@ -727,12 +731,33 @@ export async function loadAttributedOrderRows(input: {
   }));
 }
 
+type ReportSliceInput = {
+  device?: string;
+  visitorType?: string;
+  campaignId?: string;
+  variantId?: string;
+  variantIds?: string[];
+  country?: string;
+  utmSource?: string;
+  utmMedium?: string;
+  utmCampaign?: string;
+  pageType?: string;
+};
+
 export async function loadLtvFacts(input: {
   shopId: string;
   start: string;
   end: string;
   campaignId?: string;
+  variantId?: string;
   gameId?: string;
+  device?: string;
+  visitorType?: string;
+  country?: string;
+  pageType?: string;
+  utmSource?: string;
+  utmMedium?: string;
+  utmCampaign?: string;
 }): Promise<
   Array<{
     captureMonth: string;
@@ -746,13 +771,21 @@ export async function loadLtvFacts(input: {
 > {
   let query = supabase
     .from("report_ltv_facts")
-    .select("capture_month, campaign_id, campaign_name, game_id, subscribers, orders, revenue")
+    .select("capture_month, campaign_id, campaign_name, variant_id, game_id, subscribers, orders, revenue")
     .eq("shop_id", input.shopId)
     .gte("capture_month", `${input.start.slice(0, 7)}-01`)
     .lte("capture_month", input.end)
     .order("capture_month", { ascending: false });
   if (input.campaignId) query = query.eq("campaign_id", input.campaignId);
+  if (input.variantId) query = query.eq("variant_id", input.variantId);
   if (input.gameId) query = query.eq("game_id", input.gameId);
+  if (input.device && input.device !== "all") query = query.eq("device", input.device);
+  if (input.visitorType && input.visitorType !== "all") query = query.eq("visitor_type", input.visitorType);
+  if (input.country) query = query.eq("country_code", input.country);
+  if (input.pageType) query = query.eq("page_type", input.pageType);
+  if (input.utmSource) query = query.eq("utm_source", input.utmSource);
+  if (input.utmMedium) query = query.eq("utm_medium", input.utmMedium);
+  if (input.utmCampaign) query = query.eq("utm_campaign", input.utmCampaign);
   const { data, error } = await query;
   if (error) throw new Error(error.message);
   return (data ?? []).map((row) => ({
@@ -766,17 +799,41 @@ export async function loadLtvFacts(input: {
   }));
 }
 
-export async function loadCodeFacts(input: {
-  shopId: string;
-  start: string;
-  end: string;
-}): Promise<Array<{ rewardId: string; issued: number; redeemed: number; revenue: number }>> {
-  const { data, error } = await supabase
-    .from("daily_code_facts")
-    .select("reward_id, issued, redeemed, revenue")
-    .eq("shop_id", input.shopId)
-    .gte("report_date", input.start)
-    .lte("report_date", input.end);
+export async function loadCodeFacts(
+  input: {
+    shopId: string;
+    start: string;
+    end: string;
+    sliced?: boolean;
+  } & ReportSliceInput,
+): Promise<Array<{ rewardId: string; issued: number; redeemed: number; revenue: number }>> {
+  if (input.sliced && input.variantIds && input.variantIds.length === 0) return [];
+  let query = input.sliced
+    ? supabase
+        .from("daily_code_slice_facts")
+        .select("reward_id, issued, redeemed, revenue")
+        .eq("shop_id", input.shopId)
+        .gte("report_date", input.start)
+        .lte("report_date", input.end)
+    : supabase
+        .from("daily_code_facts")
+        .select("reward_id, issued, redeemed, revenue")
+        .eq("shop_id", input.shopId)
+        .gte("report_date", input.start)
+        .lte("report_date", input.end);
+  if (input.sliced) {
+    if (input.device && input.device !== "all") query = query.eq("device", input.device);
+    if (input.visitorType && input.visitorType !== "all") query = query.eq("visitor_type", input.visitorType);
+    if (input.campaignId) query = query.eq("campaign_id", input.campaignId);
+    if (input.variantId) query = query.eq("variant_id", input.variantId);
+    else if (input.variantIds?.length) query = query.in("variant_id", input.variantIds);
+    if (input.country) query = query.eq("country", input.country);
+    if (input.utmSource) query = query.eq("utm_source", input.utmSource);
+    if (input.utmMedium) query = query.eq("utm_medium", input.utmMedium);
+    if (input.utmCampaign) query = query.eq("utm_campaign", input.utmCampaign);
+    if (input.pageType) query = query.eq("page_type", input.pageType);
+  }
+  const { data, error } = await query;
   if (error) throw new Error(error.message);
   return (data ?? []).map((row) => ({
     rewardId: String(row.reward_id),
@@ -817,6 +874,13 @@ export async function bumpAnswerFacts(input: {
   count?: number;
   submits?: number;
   revenue?: number;
+  device?: string;
+  visitorType?: string;
+  country?: string;
+  utmSource?: string;
+  utmMedium?: string;
+  utmCampaign?: string;
+  pageType?: string;
 }): Promise<void> {
   const { error } = await supabase.rpc("bump_answer_facts", {
     p_shop_id: input.shopId,
@@ -830,6 +894,25 @@ export async function bumpAnswerFacts(input: {
     p_revenue: input.revenue ?? 0,
   });
   if (error) console.error("bump_answer_facts", error);
+  const { error: sliceError } = await supabase.rpc("bump_answer_slice_facts", {
+    p_shop_id: input.shopId,
+    p_variant_id: input.variantId,
+    p_step_id: input.stepId,
+    p_answer_key: input.answerKey,
+    p_date: input.reportDate,
+    p_question_key: input.questionKey ?? "",
+    p_device: input.device ?? "all",
+    p_visitor_type: input.visitorType ?? "all",
+    p_country: input.country ?? "",
+    p_utm_source: input.utmSource ?? "",
+    p_utm_medium: input.utmMedium ?? "",
+    p_utm_campaign: input.utmCampaign ?? "",
+    p_page_type: input.pageType ?? "",
+    p_count: input.count ?? 0,
+    p_submits: input.submits ?? 0,
+    p_revenue: input.revenue ?? 0,
+  });
+  if (sliceError) console.error("bump_answer_slice_facts", sliceError);
 }
 
 export async function loadVariantAnswerQuestions(
@@ -848,26 +931,37 @@ export async function loadVariantAnswerQuestions(
 
 export async function loadVariantQuestions(
   shopId: string,
-): Promise<Array<{ id: string; campaignId: string; name: string; answerQuestions: unknown }>> {
+): Promise<
+  Array<{
+    id: string;
+    campaignId: string;
+    name: string;
+    primaryGameId: string | null;
+    answerQuestions: unknown;
+  }>
+> {
   const { data, error } = await supabase
     .from("variants")
-    .select("id, campaign_id, name, answer_questions")
+    .select("id, campaign_id, name, primary_game_id, answer_questions")
     .eq("shop_id", shopId);
   if (error) throw new Error(error.message);
   return (data ?? []).map((row) => ({
     id: String(row.id),
     campaignId: String(row.campaign_id),
     name: String(row.name || ""),
+    primaryGameId: row.primary_game_id ? String(row.primary_game_id) : null,
     answerQuestions: row.answer_questions,
   }));
 }
 
-export async function loadAnswerFacts(input: {
-  shopId: string;
-  start: string;
-  end: string;
-  variantId?: string;
-}): Promise<
+export async function loadAnswerFacts(
+  input: {
+    shopId: string;
+    start: string;
+    end: string;
+    sliced?: boolean;
+  } & ReportSliceInput,
+): Promise<
   Array<{
     variantId: string;
     stepId: string;
@@ -878,23 +972,64 @@ export async function loadAnswerFacts(input: {
     attributedRevenue: number;
   }>
 > {
-  let query = supabase
-    .from("answer_facts")
-    .select("variant_id, step_id, question_key, answer_key, count, submits, attributed_revenue")
-    .eq("shop_id", input.shopId)
-    .gte("report_date", input.start)
-    .lte("report_date", input.end);
+  if (input.variantIds && input.variantIds.length === 0) return [];
+  const columns = "variant_id, step_id, question_key, answer_key, count, submits, attributed_revenue";
+  let query = input.sliced
+    ? supabase
+        .from("daily_answer_slice_facts")
+        .select(columns)
+        .eq("shop_id", input.shopId)
+        .gte("report_date", input.start)
+        .lte("report_date", input.end)
+    : supabase
+        .from("answer_facts")
+        .select(columns)
+        .eq("shop_id", input.shopId)
+        .gte("report_date", input.start)
+        .lte("report_date", input.end);
   if (input.variantId) query = query.eq("variant_id", input.variantId);
+  else if (input.variantIds?.length) query = query.in("variant_id", input.variantIds);
+  if (input.sliced) {
+    if (input.device && input.device !== "all") query = query.eq("device", input.device);
+    if (input.visitorType && input.visitorType !== "all") query = query.eq("visitor_type", input.visitorType);
+    if (input.country) query = query.eq("country", input.country);
+    if (input.utmSource) query = query.eq("utm_source", input.utmSource);
+    if (input.utmMedium) query = query.eq("utm_medium", input.utmMedium);
+    if (input.utmCampaign) query = query.eq("utm_campaign", input.utmCampaign);
+    if (input.pageType) query = query.eq("page_type", input.pageType);
+  }
   const { data, error } = await query;
   if (error) throw new Error(error.message);
-  return (data ?? []).map((row) => ({
-    variantId: String(row.variant_id),
-    stepId: String(row.step_id),
-    questionKey: String(row.question_key || row.step_id),
-    answerKey: String(row.answer_key),
-    count: Number(row.count || 0),
-    submits: Number(row.submits || 0),
-    attributedRevenue: Number(row.attributed_revenue || 0),
-  }));
+  const byAnswer = new Map<
+    string,
+    {
+      variantId: string;
+      stepId: string;
+      questionKey: string;
+      answerKey: string;
+      count: number;
+      submits: number;
+      attributedRevenue: number;
+    }
+  >();
+  for (const row of data ?? []) {
+    const questionKey = String(row.question_key || row.step_id);
+    const answerKey = String(row.answer_key);
+    const key = `${questionKey}:${answerKey}`;
+    const current = byAnswer.get(key) ?? {
+      variantId: String(row.variant_id),
+      stepId: String(row.step_id),
+      questionKey,
+      answerKey,
+      count: 0,
+      submits: 0,
+      attributedRevenue: 0,
+    };
+    current.count += Number(row.count || 0);
+    current.submits += Number(row.submits || 0);
+    current.attributedRevenue += Number(row.attributed_revenue || 0);
+    byAnswer.set(key, current);
+  }
+  return [...byAnswer.values()];
 }
 

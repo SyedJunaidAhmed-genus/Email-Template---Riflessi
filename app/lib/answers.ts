@@ -65,6 +65,29 @@ function walkQuestions(node: ElementNode | undefined, stepId: string, out: Answe
   for (const child of node.children ?? []) walkQuestions(child, stepId, out);
 }
 
+export function mergeAnswerQuestions(lists: unknown[]): AnswerQuestionMeta[] {
+  const byKey = new Map<string, AnswerQuestionMeta>();
+  for (const raw of lists) {
+    for (const question of parseAnswerQuestions(raw)) {
+      const existing = byKey.get(question.questionKey);
+      if (!existing) {
+        byKey.set(question.questionKey, {
+          ...question,
+          options: [...question.options],
+        });
+        continue;
+      }
+      const seen = new Set(existing.options.map((option) => option.value));
+      for (const option of question.options) {
+        if (seen.has(option.value)) continue;
+        existing.options.push(option);
+        seen.add(option.value);
+      }
+    }
+  }
+  return [...byKey.values()];
+}
+
 export function parseAnswerQuestions(raw: unknown): AnswerQuestionMeta[] {
   if (!Array.isArray(raw)) return [];
   const questions: AnswerQuestionMeta[] = [];

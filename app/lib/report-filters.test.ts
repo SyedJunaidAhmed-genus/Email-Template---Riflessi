@@ -3,11 +3,14 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
+  hasCodeSliceFilters,
+  hasDimensionFilters,
   matchesReportSlice,
   needsSliceFacts,
   parseReportFilters,
   reportFilterParams,
   utmFromSearch,
+  variantsMatchingFilters,
 } from "./report-filters.ts";
 
 test("utmFromSearch reads source medium and campaign", () => {
@@ -35,6 +38,29 @@ test("parseReportFilters covers SPEC 15.8 and defaults compare on", () => {
   assert.equal(filters.compare, true);
   assert.equal(needsSliceFacts(filters), true);
   assert.equal(parseReportFilters(new URLSearchParams("compare=0")).compare, false);
+});
+
+test("code and answer reports need sliced facts when a 15.8 dimension is set", () => {
+  const empty = parseReportFilters(new URLSearchParams());
+  assert.equal(hasDimensionFilters(empty), false);
+  assert.equal(hasCodeSliceFilters(empty), false);
+  const device = parseReportFilters(new URLSearchParams("device=mobile"));
+  assert.equal(hasDimensionFilters(device), true);
+  assert.equal(hasCodeSliceFilters(device), true);
+  const campaign = parseReportFilters(new URLSearchParams("campaign=c1"));
+  assert.equal(hasDimensionFilters(campaign), false);
+  assert.equal(hasCodeSliceFilters(campaign), true);
+  const rows = [
+    { id: "v1", campaignId: "c1", primaryGameId: "spin_wheel" },
+    { id: "v2", campaignId: "c1", primaryGameId: "plinko" },
+    { id: "v3", campaignId: "c2", primaryGameId: "spin_wheel" },
+  ];
+  assert.deepEqual(
+    variantsMatchingFilters(rows, parseReportFilters(new URLSearchParams("campaign=c1&game=spin_wheel"))).map(
+      (row) => row.id,
+    ),
+    ["v1"],
+  );
 });
 
 test("matchesReportSlice keeps rows that match every set filter", () => {
@@ -78,6 +104,15 @@ test("dashboard and every report expose the SPEC 15.8 filter set", () => {
     const src = readFileSync(new URL(file, import.meta.url), "utf8");
     assert.match(src, /ReportFilterBar|parseReportFilters/, file);
   }
+  const answers = readFileSync(new URL("../routes/app.reports.answers.tsx", import.meta.url), "utf8");
+  assert.match(answers, /hasDimensionFilters/);
+  assert.match(answers, /mergeAnswerQuestions/);
+  assert.doesNotMatch(answers, /visible\[0\]/);
+  const codes = readFileSync(new URL("../routes/app.reports.codes.tsx", import.meta.url), "utf8");
+  assert.match(codes, /hasCodeSliceFilters/);
+  const ltv = readFileSync(new URL("../routes/app.reports.ltv.tsx", import.meta.url), "utf8");
+  assert.match(ltv, /sliceQuery/);
+  assert.match(ltv, /mergeLtvFacts/);
   const bar = readFileSync(new URL("../components/report-filters.tsx", import.meta.url), "utf8");
   for (const label of [
     "Date range",

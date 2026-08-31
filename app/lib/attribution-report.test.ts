@@ -10,6 +10,7 @@ import {
   drivenOrders,
   ltvPerSubscriber,
   mergeCodeFacts,
+  mergeLtvFacts,
   REPORT_EXPORT_MAX,
   toCodePerformance,
   type AttributedOrderRow,
@@ -56,6 +57,13 @@ test("driven orders are the code-attributed subset", () => {
 test("LTV is revenue per captured subscriber in the bucket", () => {
   assert.equal(ltvPerSubscriber({ revenue: 240, subscribers: 3 }), 80);
   assert.equal(ltvPerSubscriber({ revenue: 10, subscribers: 0 }), 0);
+  const merged = mergeLtvFacts([
+    { captureMonth: "2026-08", campaignId: "c1", campaignName: "Welcome", gameId: "spin_wheel", subscribers: 2, orders: 2, revenue: 80 },
+    { captureMonth: "2026-08", campaignId: "c1", campaignName: "Welcome", gameId: "spin_wheel", subscribers: 1, orders: 1, revenue: 40 },
+  ]);
+  assert.equal(merged.length, 1);
+  assert.equal(merged[0]?.subscribers, 3);
+  assert.equal(merged[0]?.revenue, 120);
 });
 
 test("code performance uses issued/redeemed and store baseline AOV", () => {
@@ -93,6 +101,8 @@ test("attribution report routes do not scan subscribers or attributed_orders", (
   assert.match(loaders, /report_attributed_orders/);
   assert.match(loaders, /report_ltv_facts/);
   assert.match(loaders, /daily_code_facts/);
+  assert.match(loaders, /daily_code_slice_facts/);
+  assert.match(loaders, /daily_answer_slice_facts/);
   assert.match(loaders, /daily_shop_order_facts/);
   assert.doesNotMatch(loaders, /from\("attributed_orders"\)/);
   assert.doesNotMatch(loaders, /from\("subscribers"\)/);

@@ -198,6 +198,13 @@ export const action = async ({ request }: ActionFunctionArgs) => {
               reportDate,
               questionKey,
               count: 1,
+              device,
+              visitorType,
+              country: slice.country,
+              utmSource: slice.utmSource,
+              utmMedium: slice.utmMedium,
+              utmCampaign: slice.utmCampaign,
+              pageType: slice.pageType,
             });
           }
         }

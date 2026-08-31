@@ -11,10 +11,16 @@ import { formatNumber, formatPercent } from "../lib/format";
 import {
   answersCsv,
   buildAnswerShares,
-  parseAnswerQuestions,
+  mergeAnswerQuestions,
   type AnswerFactCounts,
 } from "../lib/answers";
-import { parseReportFilters, reportFilterParams } from "../lib/report-filters";
+import {
+  hasDimensionFilters,
+  parseReportFilters,
+  reportFilterParams,
+  sliceQuery,
+  variantsMatchingFilters,
+} from "../lib/report-filters";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { shop } = await requireShop(request);
@@ -26,31 +32,27 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     url.searchParams.get("end"),
   );
   const filters = parseReportFilters(url.searchParams);
-  const campaignId = filters.campaignId;
-  const variantId = filters.variantId;
-  const [campaigns, variants, facts] = await Promise.all([
+  const [campaigns, variants] = await Promise.all([
     listCampaigns(shop.id),
     loadVariantQuestions(shop.id),
-    loadAnswerFacts({
-      shopId: shop.id,
-      start: range.start,
-      end: range.end,
-      variantId: variantId || undefined,
-    }),
   ]);
-  const visible = variants.filter((row) => !campaignId || row.campaignId === campaignId);
-  const selectedId = variantId || visible[0]?.id || "";
-  const selected = visible.find((row) => row.id === selectedId);
-  const questions = parseAnswerQuestions(selected?.answerQuestions);
-  const factRows: AnswerFactCounts[] = facts
-    .filter((row) => !selectedId || row.variantId === selectedId)
-    .map((row) => ({
-      questionKey: row.questionKey,
-      answerKey: row.answerKey,
-      count: row.count,
-      submits: row.submits,
-      attributedRevenue: row.attributedRevenue,
-    }));
+  const matching = variantsMatchingFilters(variants, filters);
+  const facts = await loadAnswerFacts({
+    shopId: shop.id,
+    start: range.start,
+    end: range.end,
+    sliced: hasDimensionFilters(filters),
+    ...sliceQuery(filters),
+    variantIds: filters.campaignId || filters.gameId || filters.variantId ? matching.map((row) => row.id) : undefined,
+  });
+  const questions = mergeAnswerQuestions(matching.map((row) => row.answerQuestions));
+  const factRows: AnswerFactCounts[] = facts.map((row) => ({
+    questionKey: row.questionKey,
+    answerKey: row.answerKey,
+    count: row.count,
+    submits: row.submits,
+    attributedRevenue: row.attributedRevenue,
+  }));
   const rows = buildAnswerShares(questions, factRows);
   if (url.searchParams.get("export") === "csv") {
     return new Response(answersCsv(rows), {
@@ -62,10 +64,10 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   }
   return {
     range,
-    filters: { ...filters, variantId: selectedId, campaignId },
+    filters,
     campaigns: campaigns.map((c) => ({ id: c.id, name: c.name })),
-    variants: visible.map((v) => ({ id: v.id, campaignId: v.campaignId, name: v.name })),
-    games: [],
+    variants: variants.map((v) => ({ id: v.id, campaignId: v.campaignId, name: v.name })),
+    games: [...new Set(variants.map((v) => v.primaryGameId).filter((id): id is string => Boolean(id)))],
     rows,
   };
 };

@@ -94,6 +94,10 @@ export async function captureSubscriber(input: {
           ? String(input.extra.game)
           : null,
       device: typeof input.extra?.device === "string" ? String(input.extra.device) : null,
+      visitor_type:
+        input.extra?.visitorType === "new" || input.extra?.visitorType === "returning"
+          ? String(input.extra.visitorType)
+          : "",
       country_code: typeof input.extra?.countryCode === "string" ? String(input.extra.countryCode) : "",
       page_type: typeof input.extra?.pageType === "string" ? String(input.extra.pageType) : "",
       utm:

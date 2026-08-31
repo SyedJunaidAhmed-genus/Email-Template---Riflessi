@@ -21,7 +21,7 @@ import {
   REPORT_EXPORT_MAX,
   toCodePerformance,
 } from "../lib/attribution-report";
-import { parseReportFilters, reportFilterParams } from "../lib/report-filters";
+import { parseReportFilters, reportFilterParams, hasCodeSliceFilters, sliceQuery, variantsMatchingFilters } from "../lib/report-filters";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { shop } = await requireShop(request);
@@ -34,13 +34,21 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   );
   const filters = parseReportFilters(url.searchParams);
   const currency = shop.currency_code || "USD";
-  const [rewards, facts, store, campaigns, variants] = await Promise.all([
+  const [rewards, store, campaigns, variants] = await Promise.all([
     listRewards(shop.id),
-    loadCodeFacts({ shopId: shop.id, start: range.start, end: range.end }),
     loadShopOrderTotals(shop.id, range.start, range.end),
     listCampaigns(shop.id),
     loadVariantGameIds(shop.id),
   ]);
+  const matching = variantsMatchingFilters(variants, filters);
+  const facts = await loadCodeFacts({
+    shopId: shop.id,
+    start: range.start,
+    end: range.end,
+    sliced: hasCodeSliceFilters(filters),
+    ...sliceQuery(filters),
+    variantIds: filters.gameId ? matching.map((row) => row.id) : undefined,
+  });
   const names = Object.fromEntries(rewards.map((row) => [row.id, row.name]));
   const rows = toCodePerformance(mergeCodeFacts(facts), names, baselineAov(store.orders, store.revenue));
   const clipped = clipExport(rows);

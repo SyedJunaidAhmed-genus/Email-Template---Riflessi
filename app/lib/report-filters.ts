@@ -136,6 +136,30 @@ export function needsSliceFacts(filters: ReportFilters): boolean {
   );
 }
 
+export function hasDimensionFilters(filters: ReportFilters): boolean {
+  return (
+    needsSliceFacts(filters) || filters.device !== "all" || filters.visitorType !== "all"
+  );
+}
+
+export function hasCodeSliceFilters(filters: ReportFilters): boolean {
+  return (
+    hasDimensionFilters(filters) ||
+    Boolean(filters.campaignId || filters.variantId || filters.gameId)
+  );
+}
+
+export function variantsMatchingFilters<
+  T extends { id: string; campaignId: string; primaryGameId?: string | null },
+>(variants: T[], filters: ReportFilters): T[] {
+  return variants.filter((row) => {
+    if (filters.campaignId && row.campaignId !== filters.campaignId) return false;
+    if (filters.variantId && row.id !== filters.variantId) return false;
+    if (filters.gameId && row.primaryGameId !== filters.gameId) return false;
+    return true;
+  });
+}
+
 export function reportFilterParams(
   filters: ReportFilters,
   extra: Record<string, string> = {},

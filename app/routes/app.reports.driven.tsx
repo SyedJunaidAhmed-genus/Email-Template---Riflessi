@@ -40,6 +40,8 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
       utmSource: filters.utmSource || undefined,
       utmMedium: filters.utmMedium || undefined,
       utmCampaign: filters.utmCampaign || undefined,
+      device: filters.device !== "all" ? filters.device : undefined,
+      visitorType: filters.visitorType !== "all" ? filters.visitorType : undefined,
       drivenOnly: true,
       limit: REPORT_EXPORT_MAX + 1,
     }),

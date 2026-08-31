@@ -66,7 +66,7 @@ async function findRecentSubscriber(shopId: string, email: string | null) {
   const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
   const { data } = await supabase
     .from("subscribers")
-    .select("id, campaign_id, variant_id, created_at, answers")
+    .select("id, campaign_id, variant_id, created_at, answers, device, visitor_type, country_code, page_type, utm")
     .eq("shop_id", shopId)
     .eq("email_normalized", normalized)
     .gte("created_at", since)
@@ -80,6 +80,13 @@ async function findRecentSubscriber(shopId: string, email: string | null) {
     variantId: (data.variant_id as string) ?? null,
     createdAt: String(data.created_at),
     answers: data.answers && typeof data.answers === "object" ? (data.answers as Record<string, unknown>) : {},
+    device: String(data.device || "all"),
+    visitorType: String(data.visitor_type || "all"),
+    country: String(data.country_code || ""),
+    pageType: String(data.page_type || ""),
+    utmSource: String((data.utm as { utm_source?: string } | null)?.utm_source || ""),
+    utmMedium: String((data.utm as { utm_medium?: string } | null)?.utm_medium || ""),
+    utmCampaign: String((data.utm as { utm_campaign?: string } | null)?.utm_campaign || ""),
   };
 }
 
@@ -200,6 +207,13 @@ export async function attributeShopifyOrder(input: {
           knownAnswers: subscriber?.answers,
           reportDate,
           revenue: money.total,
+          device: subscriber?.device,
+          visitorType: subscriber?.visitorType,
+          country: subscriber?.country,
+          pageType: subscriber?.pageType,
+          utmSource: subscriber?.utmSource,
+          utmMedium: subscriber?.utmMedium,
+          utmCampaign: subscriber?.utmCampaign,
         });
       }
     }
@@ -239,6 +253,13 @@ async function bumpAnswerRevenue(input: {
   knownAnswers?: Record<string, unknown>;
   reportDate: string;
   revenue: number;
+  device?: string;
+  visitorType?: string;
+  country?: string;
+  pageType?: string;
+  utmSource?: string;
+  utmMedium?: string;
+  utmCampaign?: string;
 }): Promise<void> {
   let answers = input.knownAnswers ?? {};
   if (!Object.keys(answers).length && input.subscriberId) {
@@ -263,6 +284,13 @@ async function bumpAnswerRevenue(input: {
       reportDate: input.reportDate,
       questionKey: pair.questionKey,
       revenue: input.revenue,
+      device: input.device,
+      visitorType: input.visitorType,
+      country: input.country,
+      pageType: input.pageType,
+      utmSource: input.utmSource,
+      utmMedium: input.utmMedium,
+      utmCampaign: input.utmCampaign,
     });
   }
 }

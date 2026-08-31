@@ -8,6 +8,7 @@ import {
   answersCsv,
   buildAnswerPerformance,
   buildAnswerShares,
+  mergeAnswerQuestions,
   questionsFromDocument,
 } from "./answers.ts";
 
@@ -59,7 +60,35 @@ test("answer reports read answer_facts and do not scan subscribers", () => {
   for (const name of ["answers", "answer-performance"]) {
     const route = readFileSync(new URL(`../routes/app.reports.${name}.tsx`, import.meta.url), "utf8");
     assert.match(route, /answer_facts|loadAnswerFacts/);
+    assert.match(route, /hasDimensionFilters/);
+    assert.doesNotMatch(route, /visible\[0\]/);
     assert.doesNotMatch(route, /from\("subscribers"\)/);
     assert.doesNotMatch(route, /from\("attributed_orders"\)/);
   }
+});
+
+test("mergeAnswerQuestions unions options across variants for All variants", () => {
+  const merged = mergeAnswerQuestions([
+    [
+      {
+        stepId: "s1",
+        questionKey: "goal",
+        questionText: "Goal",
+        options: [{ value: "gift", label: "A gift" }],
+      },
+    ],
+    [
+      {
+        stepId: "s1",
+        questionKey: "goal",
+        questionText: "Goal",
+        options: [{ value: "self", label: "Something for me" }],
+      },
+    ],
+  ]);
+  assert.equal(merged.length, 1);
+  assert.deepEqual(
+    merged[0]?.options.map((row) => row.value),
+    ["gift", "self"],
+  );
 });

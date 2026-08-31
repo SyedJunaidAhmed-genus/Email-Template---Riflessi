@@ -8,8 +8,8 @@ import { loadLtvFacts, loadVariantGameIds } from "../lib/analytics.server";
 import { ReportFilterBar } from "../components/report-filters";
 import { ReportNav } from "../components/report-nav";
 import { formatNumber } from "../lib/format";
-import { clipExport, ltvCsv, ltvPerSubscriber, REPORT_EXPORT_MAX } from "../lib/attribution-report";
-import { parseReportFilters, reportFilterParams } from "../lib/report-filters";
+import { clipExport, ltvCsv, ltvPerSubscriber, mergeLtvFacts, REPORT_EXPORT_MAX } from "../lib/attribution-report";
+import { parseReportFilters, reportFilterParams, sliceQuery } from "../lib/report-filters";
 import { editorGame } from "@email-popup/games";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
@@ -30,10 +30,12 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
       start: range.start,
       end: range.end,
       campaignId: filters.campaignId || undefined,
+      variantId: filters.variantId || undefined,
       gameId: filters.gameId || undefined,
+      ...sliceQuery(filters),
     }),
   ]);
-  const rows = facts.map((row) => ({
+  const rows = mergeLtvFacts(facts).map((row) => ({
     ...row,
     gameName: editorGame(row.gameId)?.meta.name || row.gameId || "—",
     ltv: ltvPerSubscriber(row),

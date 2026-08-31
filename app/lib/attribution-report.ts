@@ -57,6 +57,28 @@ export function ltvPerSubscriber(row: Pick<LtvFactRow, "revenue" | "subscribers"
   return row.revenue / row.subscribers;
 }
 
+export function mergeLtvFacts(rows: LtvFactRow[]): LtvFactRow[] {
+  const byBucket = new Map<string, LtvFactRow>();
+  for (const row of rows) {
+    const key = `${row.captureMonth}:${row.campaignId}:${row.gameId}`;
+    const current = byBucket.get(key) ?? {
+      captureMonth: row.captureMonth,
+      campaignId: row.campaignId,
+      campaignName: row.campaignName,
+      gameId: row.gameId,
+      subscribers: 0,
+      orders: 0,
+      revenue: 0,
+    };
+    if (!current.campaignName) current.campaignName = row.campaignName;
+    current.subscribers += row.subscribers;
+    current.orders += row.orders;
+    current.revenue += row.revenue;
+    byBucket.set(key, current);
+  }
+  return [...byBucket.values()];
+}
+
 export function mergeCodeFacts(rows: CodeFactTotals[]): CodeFactTotals[] {
   const byReward = new Map<string, CodeFactTotals>();
   for (const row of rows) {

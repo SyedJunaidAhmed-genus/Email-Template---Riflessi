@@ -164,6 +164,7 @@ async function recordIssued(input: {
   rewardId: string;
   subscriberId: string;
   campaignId: string;
+  variantId?: string | null;
   code: string;
   shopifyDiscountId?: string | null;
   expiresAt?: string | null;
@@ -173,7 +174,7 @@ async function recordIssued(input: {
     reward_id: input.rewardId,
     subscriber_id: input.subscriberId,
     campaign_id: input.campaignId,
-    variant_id: null,
+    variant_id: input.variantId ?? null,
     code: input.code,
     shopify_discount_id: input.shopifyDiscountId ?? null,
     expires_at: input.expiresAt ?? null,
@@ -187,6 +188,7 @@ export async function issueCodeForCapture(input: {
   shopDomain: string;
   currency: string;
   campaignId: string;
+  variantId?: string | null;
   subscriberId: string;
   reward: RewardRecord;
   admin: AdminGraphql | null;
@@ -206,6 +208,9 @@ export async function issueCodeForCapture(input: {
       if (error || !data) return null;
       const row = Array.isArray(data) ? data[0] : data;
       if (!row?.code) return null;
+      if (input.variantId && row.id) {
+        await supabase.from("issued_codes").update({ variant_id: input.variantId }).eq("id", row.id);
+      }
       const { refreshAttributionReports } = await import("./analytics.server");
       await refreshAttributionReports(input.shopId);
       return { code: String(row.code) };
@@ -228,6 +233,7 @@ export async function issueCodeForCapture(input: {
         rewardId: input.reward.id,
         subscriberId: input.subscriberId,
         campaignId: input.campaignId,
+        variantId: input.variantId,
         code: minted.code,
         shopifyDiscountId: minted.shopifyDiscountId,
         expiresAt,
@@ -242,6 +248,7 @@ export async function issueCodeForCapture(input: {
       rewardId: input.reward.id,
       subscriberId: input.subscriberId,
       campaignId: input.campaignId,
+      variantId: input.variantId,
       code: result.code,
       shopifyDiscountId: input.reward.shopifyPriceRuleId,
     });

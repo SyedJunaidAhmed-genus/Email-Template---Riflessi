@@ -94,6 +94,7 @@ test("renders a document into a dialog with shell + step content", () => {
   assert.match(html, /data-ep-close="true"/);
   assert.match(html, /all: revert/);
   assert.match(html, /:host \*:where/);
+  assert.match(html, /#ep-root-var_1 \*:where/);
   assert.match(html, /--ep-color-text:#111111/);
   assert.match(html, /data-ep-type="placeholder"/);
   assert.match(result.root.getAttribute("style") ?? "", /--ep-color-text:#111111/);
@@ -299,4 +300,13 @@ test("close button calls onClose", () => {
   const close = result.root.querySelector("[data-ep-close]") as HTMLButtonElement;
   close.click();
   assert.equal(closed, 1);
+});
+
+test("shadow DOM is off by default and does not create a shadow host", () => {
+  const document = page();
+  const result = renderPopup(emailDocument(), { document });
+  assert.ok(result);
+  assert.equal(document.querySelector("[data-ep-shadow-host]"), null);
+  assert.equal(document.body.contains(result.root), true);
+  result.destroy();
 });

@@ -107,6 +107,11 @@ export async function deleteShopData(shopDomain: string) {
   await supabase.from("shopify_sessions").delete().eq("shop", shopDomain);
 }
 
+export async function updateShopSettings(shopId: string, settings: ShopSettings): Promise<void> {
+  const { error } = await supabase.from("shops").update({ settings }).eq("id", shopId);
+  if (error) throw new Error(error.message);
+}
+
 function normalizeShop(row: Record<string, unknown>): ShopRecord {
   return {
     id: String(row.id),

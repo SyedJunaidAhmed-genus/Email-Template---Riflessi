@@ -17,6 +17,8 @@ export type RenderPopupOptions = {
   stepId?: string;
   viewport?: Viewport;
   reducedMotion?: boolean;
+  /** SPEC 6.9: default off. Autofill is worse inside shadow roots. */
+  useShadow?: boolean;
   onClose?: () => void;
   onAction?: (action: Action) => void;
 };
@@ -142,7 +144,18 @@ export function renderPopup(
     page.body.style.overflow = "hidden";
   }
 
-  page.body.appendChild(root);
+  let shadowHost: HTMLElement | null = null;
+  const canShadow = typeof page.createElement("div").attachShadow === "function";
+  const useShadow = options.useShadow === true && canShadow;
+  if (useShadow) {
+    shadowHost = page.createElement("div");
+    shadowHost.setAttribute("data-ep-shadow-host", "1");
+    page.body.appendChild(shadowHost);
+    const shadow = shadowHost.attachShadow({ mode: "open" });
+    shadow.appendChild(root);
+  } else {
+    page.body.appendChild(root);
+  }
   mountStep(true);
   const firstFocus = trapTargets(root)[0];
   firstFocus?.focus?.();
@@ -153,6 +166,7 @@ export function renderPopup(
     for (const fn of cleanups) fn();
     if (bodyOverflow != null) page.body.style.overflow = bodyOverflow;
     root.remove();
+    shadowHost?.remove();
     options.onClose?.();
   }
 

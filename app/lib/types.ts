@@ -2,12 +2,14 @@ export type ShopSettings = {
   double_opt_in: boolean;
   show_on_mobile: boolean;
   show_on_desktop: boolean;
+  use_shadow_dom: boolean;
 };
 
 export const DEFAULT_SETTINGS: ShopSettings = {
   double_opt_in: false,
   show_on_mobile: true,
   show_on_desktop: true,
+  use_shadow_dom: false,
 };
 
 export type ShopRecord = {

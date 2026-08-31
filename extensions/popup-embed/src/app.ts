@@ -19,6 +19,7 @@ const w = window as Window & WindowGlobals;
 const shop = w.__EMAIL_POPUP_SHOP__;
 const proxy = w.__EMAIL_POPUP_PROXY__ || "/apps/capture";
 let shopTz = w.__EMAIL_POPUP_TZ__ || "UTC";
+let useShadowDom = false;
 const visitor = loadVisitor();
 
 const batcher = createEventBatcher({
@@ -71,10 +72,12 @@ async function start(): Promise<void> {
       enabled?: boolean;
       timezone?: string;
       shopTimezone?: string;
+      useShadowDom?: boolean;
       campaigns?: Array<LegacyCampaign & { holdoutPercent?: number }>;
     };
     if (data.enabled !== true) return;
     if (data.shopTimezone || data.timezone) shopTz = data.shopTimezone || data.timezone || shopTz;
+    useShadowDom = data.useShadowDom === true;
     const campaign = data.campaigns?.[0];
     if (!campaign) return;
     const state = loadVisitor();
@@ -142,6 +145,7 @@ function showCampaign(campaign: LegacyCampaign, variantId: string): void {
   const doc = campaignToDocument(campaign);
   if (!doc) return;
   const rendered = renderPopup(doc, {
+    useShadow: useShadowDom,
     onClose: () => {
       const now = Date.now();
       patchCampaign(campaign.id, { lastClosedAt: now }, { lastPopupAt: now });

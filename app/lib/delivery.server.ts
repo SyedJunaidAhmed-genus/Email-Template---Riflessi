@@ -25,6 +25,7 @@ export type CampaignsEligibility = {
   appVersion: string;
   country?: string;
   currency: string;
+  useShadowDom: boolean;
   campaigns: Array<{
     id: string;
     name: string;
@@ -94,6 +95,7 @@ export async function getCampaignsEligibility(
     timezone: shop.iana_timezone,
     shopTimezone: shop.iana_timezone,
     currency: shop.currency_code || "USD",
+    useShadowDom: shop.settings.use_shadow_dom === true,
     appVersion: resolveAppVersion({
       shopPin: shop.pinned_app_version,
       globalPin: pinnedAppVersion,

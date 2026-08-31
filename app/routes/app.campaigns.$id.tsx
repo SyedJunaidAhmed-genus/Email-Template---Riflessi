@@ -19,6 +19,7 @@ import { embeddedRedirect } from "../lib/embedded-app.server";
 import { CampaignTriggers, triggersFromForm } from "../components/campaign-triggers";
 import { CampaignTargeting, targetingFromForm } from "../components/campaign-targeting";
 import { parseFrequency } from "../lib/frequency";
+import { AppEmbedSetupBanner } from "../components/ui";
 
 export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   const { shop } = await requireShop(request);
@@ -190,7 +191,7 @@ export default function CampaignEditor() {
             </s-stack>
           </s-section>
 
-          <CampaignTriggers initial={campaignTriggers(campaign)} />
+          <CampaignTriggers initial={campaign.triggers} />
           <CampaignTargeting initial={campaign.targeting} />
 
           <s-section heading="Frequency">

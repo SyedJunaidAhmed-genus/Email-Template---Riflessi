@@ -19,6 +19,7 @@ export type LegacyCampaign = {
   holdoutPercent?: number;
   frequency?: { reshowAfterCloseDays?: number };
   triggers?: unknown;
+  targeting?: unknown;
   variants?: Array<{ id?: string; weight?: number; traffic_weight?: number }>;
   config?: LegacyConfig;
 };

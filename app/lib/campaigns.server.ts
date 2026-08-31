@@ -9,6 +9,7 @@ import {
   type TemplateRecord,
 } from "./types";
 import { campaignTriggers } from "./triggers";
+import { parseTargeting } from "./targeting";
 
 function mergeConfig(raw: unknown): CampaignConfig {
   const value = (raw && typeof raw === "object" ? raw : {}) as Partial<CampaignConfig>;
@@ -40,6 +41,7 @@ function toCampaign(row: Record<string, unknown>): CampaignRecord {
       triggers: row.triggers,
       config: mergeConfig(row.config),
     }),
+    targeting: parseTargeting(row.targeting),
   };
 }
 
@@ -125,6 +127,7 @@ export async function createCampaign(input: {
       status: "draft",
       config,
       triggers: campaignTriggers({ config }),
+      targeting: parseTargeting({}),
     })
     .select("*")
     .single();

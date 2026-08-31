@@ -17,6 +17,7 @@ import { getOrCreateDefaultVariant } from "../lib/variants.server";
 import { DEFAULT_CAMPAIGN_CONFIG, type CampaignConfig } from "../lib/types";
 import { embeddedRedirect } from "../lib/embedded-app.server";
 import { CampaignTriggers, triggersFromForm } from "../components/campaign-triggers";
+import { CampaignTargeting, targetingFromForm } from "../components/campaign-targeting";
 import { campaignTriggers } from "../lib/triggers";
 
 export const loader = async ({ request, params }: LoaderFunctionArgs) => {
@@ -95,6 +96,7 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
     name: String(form.get("name") || "Campaign"),
     config: configFromForm(form),
     triggers: triggersFromForm(form),
+    targeting: targetingFromForm(form),
   });
 
   return { success: "Saved." };
@@ -184,6 +186,7 @@ export default function CampaignEditor() {
           </s-section>
 
           <CampaignTriggers initial={campaignTriggers(campaign)} />
+          <CampaignTargeting initial={campaign.targeting} />
 
           <s-section heading="Frequency">
             <s-text-field

@@ -17,6 +17,7 @@ export type LegacyCampaign = {
   name?: string;
   document?: PopupDocument;
   holdoutPercent?: number;
+  variants?: Array<{ id?: string; weight?: number; traffic_weight?: number }>;
   config?: LegacyConfig;
 };
 

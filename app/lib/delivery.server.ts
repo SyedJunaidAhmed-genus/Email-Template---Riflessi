@@ -12,6 +12,11 @@ import {
 } from "./delivery";
 import type { CampaignRecord, ShopRecord } from "./types";
 
+export type TrafficVariantPayload = {
+  id: string;
+  weight: number;
+};
+
 export type CampaignsEligibility = {
   enabled: boolean;
   timezone: string;
@@ -21,6 +26,7 @@ export type CampaignsEligibility = {
     name: string;
     holdoutPercent: number;
     config: CampaignRecord["config"];
+    variants: TrafficVariantPayload[];
   }>;
 };
 

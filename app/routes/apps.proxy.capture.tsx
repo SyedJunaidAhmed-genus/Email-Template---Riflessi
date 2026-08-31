@@ -38,7 +38,14 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       pageUrl: typeof body.pageUrl === "string" ? body.pageUrl : null,
       referrer: typeof body.referrer === "string" ? body.referrer : null,
       userAgent: request.headers.get("user-agent"),
-      extra: typeof body.extra === "object" && body.extra ? (body.extra as Record<string, unknown>) : {},
+      extra: {
+        ...(typeof body.extra === "object" && body.extra
+          ? (body.extra as Record<string, unknown>)
+          : {}),
+        ...(typeof body.variantId === "string" && body.variantId
+          ? { variantId: body.variantId }
+          : {}),
+      },
       klaviyoConnected,
     });
 

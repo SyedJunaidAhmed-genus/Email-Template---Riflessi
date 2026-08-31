@@ -13,6 +13,8 @@ export { GAME_REGISTRY, loadRegisteredGame, type RegisteredGameId } from "./regi
 export { editorGame, EDITOR_GAMES, mergeGameConfig, setConfigKey, setConfigPath } from "./editor-config.ts";
 export { spinWheel, type SpinWheelConfig, type WheelSlice } from "./spin-wheel.ts";
 export { mysteryBox, type MysteryBoxConfig } from "./mystery-box.ts";
+export { pickACard, type PickACardConfig } from "./pick-a-card.ts";
+export { mountCardReveal, type CardRevealOptions } from "./card-reveal.ts";
 export {
   addOutcome,
   moveOutcome,

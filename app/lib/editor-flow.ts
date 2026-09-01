@@ -59,37 +59,64 @@ export function flowFitScale(input: {
   return Math.max(0.2, Math.min(sx, sy, 1));
 }
 
-/** Grab-pan: pointer moves right, the board follows (scroll decreases). */
-export function panScrollByGrab(
-  scroll: { left: number; top: number },
+/** Board follows the pointer (Figma-style camera, not a clamped scrollbar). */
+export function moveCamera(
+  pan: { x: number; y: number },
   movementX: number,
   movementY: number,
-): { left: number; top: number } {
-  return {
-    left: Math.max(0, scroll.left - movementX),
-    top: Math.max(0, scroll.top - movementY),
-  };
+): { x: number; y: number } {
+  return { x: pan.x + movementX, y: pan.y + movementY };
 }
 
-/** Wheel/trackpad: native mapping, including Shift+wheel as horizontal. */
-export function panScrollByWheel(
-  scroll: { left: number; top: number },
+/** Wheel/trackpad pans the camera in any direction. Shift+wheel is horizontal. */
+export function wheelCamera(
+  pan: { x: number; y: number },
   deltaX: number,
   deltaY: number,
   shiftKey: boolean,
-): { left: number; top: number } {
+): { x: number; y: number } {
   const x = shiftKey && !deltaX ? deltaY : deltaX;
   const y = shiftKey && !deltaX ? 0 : deltaY;
+  return { x: pan.x - x, y: pan.y - y };
+}
+
+export function cameraTransform(pan: { x: number; y: number }): string {
+  return `translate(${pan.x}px, ${pan.y}px)`;
+}
+
+/** Map a parent-pointer into an iframe whose CSS size may be scaled. */
+export function iframeLocalPoint(
+  clientX: number,
+  clientY: number,
+  iframeRect: { left: number; top: number; width: number; height: number },
+  layoutWidth: number,
+  layoutHeight: number,
+): { x: number; y: number } {
+  const sx = iframeRect.width / Math.max(1, layoutWidth);
+  const sy = iframeRect.height / Math.max(1, layoutHeight);
   return {
-    left: Math.max(0, scroll.left + x),
-    top: Math.max(0, scroll.top + y),
+    x: (clientX - iframeRect.left) / sx,
+    y: (clientY - iframeRect.top) / sy,
   };
 }
 
-export function applyPanToElement(
-  el: { scrollLeft: number; scrollTop: number },
-  next: { left: number; top: number },
-): void {
-  el.scrollLeft = next.left;
-  el.scrollTop = next.top;
+export function canvasPointerIntent(input: {
+  button: number;
+  spaceDown: boolean;
+  iframeElementId: string | null;
+  hostInteractive: boolean;
+}): "pan" | "interact" {
+  if (input.button === 1 || input.spaceDown) return "pan";
+  if (input.button !== 0) return "interact";
+  if (input.hostInteractive || input.iframeElementId) return "interact";
+  return "pan";
+}
+
+export function hostIsInteractive(el: Element | null): boolean {
+  if (!el || el === el.ownerDocument?.documentElement) return false;
+  return Boolean(
+    el.closest(
+      "button, a, input, select, textarea, label, [contenteditable=true], .ep-ui-btn, .ep-editor__flow-label, .ep-editor__device header, .ep-editor__tabs",
+    ),
+  );
 }

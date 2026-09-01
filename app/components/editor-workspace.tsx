@@ -1,5 +1,11 @@
 import { useFetcher } from "react-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import { type ElementNode, type ElementType, type PopupDocument } from "@email-popup/schema";
 import {
   Button,
@@ -65,7 +71,17 @@ import {
   type LayerRow,
   type ZoomMode,
 } from "../lib/editor-tree";
-import { applyPanToElement, flowFitScale, flowViewports, panScrollByGrab, panScrollByWheel, type FlowFrames } from "../lib/editor-flow";
+import {
+  cameraTransform,
+  canvasPointerIntent,
+  flowFitScale,
+  flowViewports,
+  hostIsInteractive,
+  iframeLocalPoint,
+  moveCamera,
+  wheelCamera,
+  type FlowFrames,
+} from "../lib/editor-flow";
 
 export type EditorWorkspaceData = {
   name: string;
@@ -96,7 +112,7 @@ export function EditorWorkspace({
   const [historyIndex, setHistoryIndex] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
-  const [zoom, setZoom] = useState<ZoomMode>(persist ? "fit" : "50");
+  const [zoom, setZoom] = useState<ZoomMode>("50");
   const [frames, setFrames] = useState<FlowFrames>("mobile");
   const [playNonce, setPlayNonce] = useState(0);
   const [theme, setTheme] = useState<"light" | "dark">(() => {
@@ -113,10 +129,16 @@ export function EditorWorkspace({
   const [importRemaining, setImportRemaining] = useState(data.importRemaining);
   const [colourOffer, setColourOffer] = useState<string[] | null>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
+  const boardRef = useRef<HTMLDivElement>(null);
+  const shieldRef = useRef<HTMLDivElement>(null);
+  const cameraRef = useRef({ x: 48, y: 48 });
   const skipAutosave = useRef(true);
-  const panning = useRef(false);
   const [panMode, setPanMode] = useState(false);
   const [grabbing, setGrabbing] = useState(false);
+  const gesture = useRef<{
+    pointerId: number;
+    passing: boolean;
+  }>({ pointerId: -1, passing: false });
   const docRef = useRef(doc);
   docRef.current = doc;
   const importMode = useRef<"insert" | "replace">("insert");
@@ -167,20 +189,71 @@ export function EditorWorkspace({
     return () => observer.disconnect();
   }, [frames, doc.steps.length]);
 
+  const paintCamera = () => {
+    const board = boardRef.current;
+    if (board) board.style.transform = cameraTransform(cameraRef.current);
+  };
+
+  const nudgeCamera = (next: { x: number; y: number }) => {
+    cameraRef.current = next;
+    paintCamera();
+  };
+
+  const endPassThrough = () => {
+    gesture.current.passing = false;
+    const shield = shieldRef.current;
+    if (shield) shield.classList.remove("is-passing");
+  };
+
+  const peekUnderShield = (clientX: number, clientY: number) => {
+    const shield = shieldRef.current;
+    if (!shield) return { host: null as Element | null, iframeElementId: null as string | null };
+    shield.style.pointerEvents = "none";
+    const host = document.elementFromPoint(clientX, clientY);
+    let iframeElementId: string | null = null;
+    if (host instanceof HTMLIFrameElement && host.contentDocument) {
+      const rect = host.getBoundingClientRect();
+      const local = iframeLocalPoint(clientX, clientY, rect, host.offsetWidth, host.offsetHeight);
+      const inner = host.contentDocument.elementFromPoint(local.x, local.y);
+      iframeElementId = inner?.closest("[data-ep-id]")?.getAttribute("data-ep-id") ?? null;
+    }
+    shield.style.pointerEvents = "";
+    return { host, iframeElementId };
+  };
+
+  const passThroughToIframe = (iframe: HTMLIFrameElement, event: ReactPointerEvent) => {
+    const page = iframe.contentDocument;
+    if (!page) return;
+    const rect = iframe.getBoundingClientRect();
+    const local = iframeLocalPoint(
+      event.clientX,
+      event.clientY,
+      rect,
+      iframe.offsetWidth,
+      iframe.offsetHeight,
+    );
+    const inner = page.elementFromPoint(local.x, local.y) || page.body;
+    const init: MouseEventInit = {
+      bubbles: true,
+      cancelable: true,
+      view: iframe.contentWindow,
+      clientX: local.x,
+      clientY: local.y,
+      button: event.button,
+      buttons: event.buttons,
+    };
+    inner.dispatchEvent(new MouseEvent("mousedown", init));
+  };
+
   useEffect(() => {
     const el = canvasRef.current;
     if (!el) return;
     const onWheel = (event: WheelEvent) => {
       event.preventDefault();
-      applyPanToElement(
-        el,
-        panScrollByWheel(
-          { left: el.scrollLeft, top: el.scrollTop },
-          event.deltaX,
-          event.deltaY,
-          event.shiftKey,
-        ),
-      );
+      const next = wheelCamera(cameraRef.current, event.deltaX, event.deltaY, event.shiftKey);
+      cameraRef.current = next;
+      const board = boardRef.current;
+      if (board) board.style.transform = cameraTransform(next);
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
@@ -197,62 +270,35 @@ export function EditorWorkspace({
     const onKeyUp = (event: KeyboardEvent) => {
       if (event.code !== "Space") return;
       setPanMode(false);
-      panning.current = false;
-    };
-    const onMove = (event: PointerEvent) => {
-      if (!panning.current) return;
-      const el = canvasRef.current;
-      if (!el) return;
-      applyPanToElement(
-        el,
-        panScrollByGrab({ left: el.scrollLeft, top: el.scrollTop }, event.movementX, event.movementY),
-      );
+      setGrabbing(false);
     };
     const onUp = () => {
-      panning.current = false;
       setGrabbing(false);
+      endPassThrough();
     };
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
-    window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
     window.addEventListener("pointercancel", onUp);
     return () => {
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
-      window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onUp);
     };
   }, []);
 
   const beginCanvasPan = () => {
-    panning.current = true;
     setGrabbing(true);
   };
 
   const panFromFrame = (movementX: number, movementY: number) => {
-    const el = canvasRef.current;
-    if (!el) return;
-    applyPanToElement(
-      el,
-      panScrollByGrab({ left: el.scrollLeft, top: el.scrollTop }, movementX, movementY),
-    );
+    nudgeCamera(moveCamera(cameraRef.current, movementX, movementY));
   };
 
   const wheelFromFrame = (deltaX: number, deltaY: number, shiftKey: boolean) => {
-    const el = canvasRef.current;
-    if (!el) return;
-    applyPanToElement(
-      el,
-      panScrollByWheel({ left: el.scrollLeft, top: el.scrollTop }, deltaX, deltaY, shiftKey),
-    );
+    nudgeCamera(wheelCamera(cameraRef.current, deltaX, deltaY, shiftKey));
   };
-
-  useEffect(() => {
-    const node = canvasRef.current?.querySelector(`[data-flow-step="${CSS.escape(stepId)}"]`);
-    node?.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
-  }, [stepId]);
 
   useEffect(() => {
     if (!persist) return;
@@ -591,7 +637,7 @@ export function EditorWorkspace({
             </div>
           ) : null}
           <p className="ep-editor__flow-hint">
-            Drag the canvas or scroll in any direction to move around. Click a heading or button on a
+            Drag empty canvas to move around, or scroll in any direction. Click a heading or button on a
             screen to edit it.
           </p>
           <main
@@ -599,15 +645,12 @@ export function EditorWorkspace({
               .filter(Boolean)
               .join(" ")}
             ref={canvasRef}
-            onPointerDown={(event) => {
-              const target = event.target as HTMLElement;
-              if (target.closest("iframe, button, input, select, a, .ep-ui-btn")) return;
-              if (event.button !== 0 && event.button !== 1) return;
-              event.preventDefault();
-              beginCanvasPan();
-            }}
           >
-            <div className="ep-editor__board">
+            <div
+              className="ep-editor__board"
+              ref={boardRef}
+              style={{ transform: "translate(48px, 48px)" }}
+            >
               {doc.steps.map((step) => (
                 <article
                   key={step.id}
@@ -655,6 +698,61 @@ export function EditorWorkspace({
                 </article>
               ))}
             </div>
+            <div
+              ref={shieldRef}
+              className="ep-editor__pan-shield"
+              onPointerDown={(event) => {
+                if (event.button !== 0 && event.button !== 1) return;
+                const peek = peekUnderShield(event.clientX, event.clientY);
+                const intent = canvasPointerIntent({
+                  button: event.button,
+                  spaceDown: panMode,
+                  iframeElementId: peek.iframeElementId,
+                  hostInteractive: hostIsInteractive(peek.host),
+                });
+                if (intent === "interact" && peek.host) {
+                  event.preventDefault();
+                  gesture.current = { pointerId: event.pointerId, passing: true };
+                  shieldRef.current?.classList.add("is-passing");
+                  if (peek.host instanceof HTMLIFrameElement) {
+                    passThroughToIframe(peek.host, event);
+                  } else if (peek.host instanceof HTMLElement) {
+                    const target =
+                      peek.host.closest(
+                        "button, a, input, select, textarea, label, .ep-ui-btn, .ep-editor__flow-label, .ep-editor__flow-step",
+                      ) || peek.host;
+                    target.dispatchEvent(
+                      new MouseEvent("click", {
+                        bubbles: true,
+                        cancelable: true,
+                        clientX: event.clientX,
+                        clientY: event.clientY,
+                        view: window,
+                      }),
+                    );
+                  }
+                  return;
+                }
+                event.preventDefault();
+                event.currentTarget.setPointerCapture(event.pointerId);
+                gesture.current = { pointerId: event.pointerId, passing: false };
+                beginCanvasPan();
+              }}
+              onPointerMove={(event) => {
+                if (gesture.current.passing) return;
+                if (gesture.current.pointerId !== event.pointerId) return;
+                if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
+                nudgeCamera(moveCamera(cameraRef.current, event.movementX, event.movementY));
+              }}
+              onPointerUp={(event) => {
+                if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+                  event.currentTarget.releasePointerCapture(event.pointerId);
+                }
+                gesture.current.pointerId = -1;
+                setGrabbing(false);
+                endPassThrough();
+              }}
+            />
           </main>
         </div>
         <aside className="ep-editor__rail">
@@ -1249,10 +1347,12 @@ const EDITOR_CSS = `
 .ep-editor__tabs button { background:transparent; border:1px solid var(--ep-hairline); color:inherit; padding:4px 8px; border-radius: var(--ep-radius-sm); }
 .ep-editor__tabs button:focus-visible { outline: 2px solid var(--ep-select); outline-offset: 2px; }
 .ep-editor .is-on { border-color: var(--ep-select); }
-.ep-editor__canvas { flex:1; min-height:0; background: var(--ep-canvas); display:block; padding:24px; overflow:auto; cursor:grab; overscroll-behavior:contain; }
+.ep-editor__canvas { position:relative; flex:1; min-height:0; background: var(--ep-canvas); display:block; overflow:hidden; cursor:grab; overscroll-behavior:contain; touch-action:none; }
 .ep-editor__canvas.is-panning, .ep-editor__canvas:active { cursor:grabbing; }
+.ep-editor__pan-shield { position:absolute; inset:0; z-index:20; touch-action:none; cursor:inherit; }
+.ep-editor__pan-shield.is-passing { pointer-events:none; }
 .ep-editor__flow-hint { margin:0; padding:6px 12px 0; font-size:12px; color:var(--ep-muted); }
-.ep-editor__board { display:flex; gap:32px; align-items:flex-start; min-width:max-content; min-height:max-content; padding:48px; }
+.ep-editor__board { display:flex; gap:32px; align-items:flex-start; min-width:max-content; min-height:max-content; padding:48px; transform-origin:0 0; will-change:transform; }
 .ep-editor__flow-step { display:flex; flex-direction:column; gap:8px; padding:8px; border:1px solid transparent; border-radius: var(--ep-radius-md, 8px); cursor:pointer; }
 .ep-editor__flow-step.is-current { border-color: var(--ep-select); }
 .ep-editor__flow-label { margin:0; font-size:12px; font-weight:600; color:var(--ep-ink); }

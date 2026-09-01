@@ -1,18 +1,26 @@
 # Developer handoff — Email Popup Shopify app
 
-Give this file to a developer **and** to their coding agent, together with `SPEC.md` from the same branch. This is not an email. Copy it into Word, Notion, or a ticket as-is.
+Give this file to a developer **and** to their coding agent, together with [SPEC.md](https://github.com/Genus-Tech/Email-Popups-Shopify-App/blob/cursor/editor-flow-canvas-e5ce/SPEC.md) from the same branch. This is not an email. Copy it into Word, Notion, or a ticket as-is.
 
-**Do not clone `main`.** The working app is a stacked PR chain. Start here:
+**Do not clone `main`.** The working app is a stacked PR chain. Start here.
+
+Click these to open the files on GitHub (branch `cursor/editor-flow-canvas-e5ce`):
+
+- [README.md](https://github.com/Genus-Tech/Email-Popups-Shopify-App/blob/cursor/editor-flow-canvas-e5ce/README.md) — short clone and run
+- [HANDOFF.md](https://github.com/Genus-Tech/Email-Popups-Shopify-App/blob/cursor/editor-flow-canvas-e5ce/HANDOFF.md) — this pack (markdown)
+- [SPEC.md](https://github.com/Genus-Tech/Email-Popups-Shopify-App/blob/cursor/editor-flow-canvas-e5ce/SPEC.md) — product contract (source of truth)
+- [HANDOFF.pdf](https://github.com/Genus-Tech/Email-Popups-Shopify-App/blob/cursor/editor-flow-canvas-e5ce/HANDOFF.pdf) — this pack as a PDF
+- [Agent project rules](https://github.com/Genus-Tech/Email-Popups-Shopify-App/blob/cursor/editor-flow-canvas-e5ce/.cursor/rules/00-project.mdc)
 
 | | |
 | --- | --- |
 | GitHub repo | https://github.com/Genus-Tech/Email-Popups-Shopify-App |
 | **Branch to check out** | **`cursor/editor-flow-canvas-e5ce`** |
 | Pull request | https://github.com/genus-tech/email-popups-shopify-app/pull/71 |
-| Product contract | `SPEC.md` (same branch) — source of truth |
-| Short clone/run | `README.md` |
-| This pack | `HANDOFF.md` |
-| Agent project rules | `.cursor/rules/00-project.mdc` |
+| Product contract | [SPEC.md](https://github.com/Genus-Tech/Email-Popups-Shopify-App/blob/cursor/editor-flow-canvas-e5ce/SPEC.md) (same branch) — source of truth |
+| Short clone/run | [README.md](https://github.com/Genus-Tech/Email-Popups-Shopify-App/blob/cursor/editor-flow-canvas-e5ce/README.md) |
+| This pack | [HANDOFF.md](https://github.com/Genus-Tech/Email-Popups-Shopify-App/blob/cursor/editor-flow-canvas-e5ce/HANDOFF.md) |
+| Agent project rules | [.cursor/rules/00-project.mdc](https://github.com/Genus-Tech/Email-Popups-Shopify-App/blob/cursor/editor-flow-canvas-e5ce/.cursor/rules/00-project.mdc) |
 
 ```
 git clone git@github.com:Genus-Tech/Email-Popups-Shopify-App.git
@@ -26,7 +34,7 @@ git checkout cursor/editor-flow-canvas-e5ce
 
 This is a Shopify app that shows email and SMS capture popups on a merchant storefront, often with a game first. Admin lives under `/app` (Polaris). The popup editor is a full-window tool (not Polaris) at `/app/editor/:variantId`.
 
-The code you need is **already written** on branch `cursor/editor-flow-canvas-e5ce`. It is **not** on `main`. Your job is to run it, prove it on a real development store, merge the stack when the team is ready, and follow `SPEC.md` for any remaining gaps. Do **not** rebuild the product. Do **not** invent screens, copy, or behaviour that SPEC does not describe.
+The code you need is **already written** on branch `cursor/editor-flow-canvas-e5ce`. It is **not** on `main`. Your job is to run it, prove it on a real development store, merge the stack when the team is ready, and follow [SPEC.md](https://github.com/Genus-Tech/Email-Popups-Shopify-App/blob/cursor/editor-flow-canvas-e5ce/SPEC.md) for any remaining gaps. Do **not** rebuild the product. Do **not** invent screens, copy, or behaviour that SPEC does not describe.
 
 The editor canvas (SPEC 9.3) is a **flow board**: every step is a screen left to right in visitor order (for example Floating button → Game → Question → Email → Phone → Confirmation). Triggers are **not** a screen; they stay in the right rail. There is **no Preview tab**. Click a heading, button, or field on any screen to edit it. Pan the board with drag on empty canvas, Space+drag, middle-click drag, or trackpad/wheel (Shift+wheel = horizontal). This is **not** Figma (no infinite pasteboard, connectors, or Figma-file import).
 
@@ -159,7 +167,7 @@ Use this as the task list. **Status** is for *this GitHub branch*, not `main`.
 | 4.9 | Accessibility audit and fixes | Done on branch | Spot-check in QA |
 | 4.10 | Cross-theme and real-device matrix | **Not done — deferred** | Do **not** treat as a v1 coding task |
 
-**SPEC §23 (not in the phase table, still not v1):** Figma file import, Figma starter kit, predictive smart triggering, extra GUI for mask/clip/elevation/rotation/shadow (`Edit CSS` covers them), more than five skins. Full list in `SPEC.md` Section 23.
+**SPEC §23 (not in the phase table, still not v1):** Figma file import, Figma starter kit, predictive smart triggering, extra GUI for mask/clip/elevation/rotation/shadow (`Edit CSS` covers them), more than five skins. Full list in [SPEC.md](https://github.com/Genus-Tech/Email-Popups-Shopify-App/blob/cursor/editor-flow-canvas-e5ce/SPEC.md) Section 23.
 
 ---
 
@@ -249,15 +257,15 @@ Never change fail-silent behaviour in `extensions/popup-embed/`.
 
 ## What to read (human + agent)
 
-Read these on **`cursor/editor-flow-canvas-e5ce`**, in this order:
+Read these on **`cursor/editor-flow-canvas-e5ce`**, in this order (click to open):
 
-1. **This file (`HANDOFF.md`)** — where the code is, what’s done, what you still do.
-2. **`SPEC.md`** — full product contract. Section 0 (rules), Section 9 (editor), Section 10 (visual system), Section 22 (build plan / exit criteria), Section 23 (do not build).
-3. **`README.md`** — short clone/run.
-4. **`.env.example`** — secrets shape.
-5. **`.cursor/rules/00-project.mdc`** — standing rules for Cursor agents.
+1. **[HANDOFF.md](https://github.com/Genus-Tech/Email-Popups-Shopify-App/blob/cursor/editor-flow-canvas-e5ce/HANDOFF.md)** — where the code is, what’s done, what you still do.
+2. **[SPEC.md](https://github.com/Genus-Tech/Email-Popups-Shopify-App/blob/cursor/editor-flow-canvas-e5ce/SPEC.md)** — full product contract. Section 0 (rules), Section 9 (editor), Section 10 (visual system), Section 22 (build plan / exit criteria), Section 23 (do not build).
+3. **[README.md](https://github.com/Genus-Tech/Email-Popups-Shopify-App/blob/cursor/editor-flow-canvas-e5ce/README.md)** — short clone/run.
+4. **[.env.example](https://github.com/Genus-Tech/Email-Popups-Shopify-App/blob/cursor/editor-flow-canvas-e5ce/.env.example)** — secrets shape.
+5. **[.cursor/rules/00-project.mdc](https://github.com/Genus-Tech/Email-Popups-Shopify-App/blob/cursor/editor-flow-canvas-e5ce/.cursor/rules/00-project.mdc)** — standing rules for Cursor agents.
 
-Do not paste all of `SPEC.md` into chat. Point the agent at the file in the repo.
+Do not paste all of [SPEC.md](https://github.com/Genus-Tech/Email-Popups-Shopify-App/blob/cursor/editor-flow-canvas-e5ce/SPEC.md) into chat. Point the agent at the file in the repo.
 
 ---
 
@@ -270,7 +278,7 @@ GitHub: https://github.com/Genus-Tech/Email-Popups-Shopify-App
 Checkout branch: cursor/editor-flow-canvas-e5ce
 Do not start from main. PR: https://github.com/genus-tech/email-popups-shopify-app/pull/71
 
-Read first: HANDOFF.md, then SPEC.md (source of truth), then README.md and .cursor/rules/00-project.mdc.
+Read first: https://github.com/Genus-Tech/Email-Popups-Shopify-App/blob/cursor/editor-flow-canvas-e5ce/HANDOFF.md then https://github.com/Genus-Tech/Email-Popups-Shopify-App/blob/cursor/editor-flow-canvas-e5ce/SPEC.md (source of truth), then https://github.com/Genus-Tech/Email-Popups-Shopify-App/blob/cursor/editor-flow-canvas-e5ce/README.md and https://github.com/Genus-Tech/Email-Popups-Shopify-App/blob/cursor/editor-flow-canvas-e5ce/.cursor/rules/00-project.mdc.
 
 Your job is not to rebuild the app. SPEC 22 items 0.1–4.7 and 4.9 are already implemented on this branch. Get it running locally (HANDOFF.md), then QA on a real Shopify development store: install → theme app embed → template → edit on the flow board → publish → capture a subscriber → reports. Verify canvas pan and click-to-edit (SPEC 9.3). Merge stacked PRs onto main only when a human asks.
 

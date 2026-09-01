@@ -9,9 +9,9 @@ The working tree is a **stacked PR chain**. It is **not** on `main`.
 - Repo: [Genus-Tech/Email-Popups-Shopify-App](https://github.com/Genus-Tech/Email-Popups-Shopify-App)
 - Branch to check out: **`cursor/editor-flow-canvas-e5ce`** (includes the stacked app plus the editor flow board)
 - Previous tip without the flow board: `cursor/report-filters-e5ce`
-- Copy-paste pack for another developer: [`HANDOFF.md`](HANDOFF.md)
+- **Full handoff** (what’s done, what’s not, every SPEC 22 task, how to run, what to give an agent): [`HANDOFF.md`](HANDOFF.md)
 
-Clone that branch, not `main`. `main` does not contain the app built in this stack.
+Clone that branch, not `main`. `main` does not contain the app built in this stack. Give new developers `HANDOFF.md` + `SPEC.md` from this branch.
 
 ```bash
 git clone git@github.com:Genus-Tech/Email-Popups-Shopify-App.git
@@ -38,7 +38,7 @@ SPEC table items **0.1–4.7** and **4.9** are implemented in this stack (admin 
 
 ## What humans still need to do
 
-- Review/merge the stack onto `main` (or keep working from `cursor/report-filters-e5ce`).
+- Review/merge the stack onto `main` when ready. Keep working from `cursor/editor-flow-canvas-e5ce`, not `main`.
 - Real development-store QA: install, enable the embed, create a campaign, capture a subscriber, confirm Klaviyo/Shopify tags if connected, check reports.
 - Hosting (e.g. Heroku) and production env vars — `.env` is gitignored.
 - **Not in v1 (SPEC §23 / deferred):** 4.8 10M load test, 4.10 device matrix, 17.4 Figma. Engineering cache/perf targets are not product blockers.

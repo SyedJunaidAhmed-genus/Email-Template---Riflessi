@@ -1798,12 +1798,12 @@ Route: `app/routes/editor.$variantId.tsx`, full-window, own design system, no Po
 
 ```
 ┌──────────────────────────────────────────────────────────────────────┐
-│ Name ✎ · Last saved 2m ago │ Mobile│Desktop │ Steps ▸ │ ↶ ↷ │ Preview │ Save │
+│ Name ✎ · Last saved 2m ago │ Mobile│Desktop │ Zoom │ ↶ ↷ │ Save │ Publish │
 ├────────────┬───────────────────────────────────────┬─────────────────┤
 │ LEFT       │            CANVAS                     │  RIGHT          │
-│ Theme      │   device frame(s), side by side       │  Properties     │
-│ Layers     │                                       │  or             │
-│            │                                       │  Triggers /     │
+│ Theme      │   Flow board: every step as a screen  │  Properties     │
+│ Layers     │   left → right in visitor order       │  or             │
+│            │   Click a screen to edit it           │  Triggers /     │
 │            │                                       │  Integration /  │
 │            │                                       │  Embed          │
 ├────────────┴───────────────────────────────────────┴─────────────────┤
@@ -1825,13 +1825,17 @@ A horizontal strip above the canvas: `Floating button | 1 Game | 2 Quiz | 3 Emai
 ### 9.3 Canvas
 
 - Renders through `packages/renderer` — the **same** code as the storefront (Section 2.3)
-- Device frames: Mobile (390×844) and Desktop (1280×800) shown side by side, with a device picker
-- Click selects an element; the layer tree highlights in sync
+- **Flow board.** Every step is a screen on the canvas, left to right in visitor order (e.g. Floating button → Game → Question → Email → Phone → Confirmation). Click a screen to make it current, then click elements on that screen to edit.
+- Device frames: Mobile (390×844) and Desktop (1280×800). The device picker chooses which frame(s) appear **in each step column**. If both are on, they stack in the column (mobile above desktop) so the horizontal axis stays the flow.
+- Triggers (when the popup opens) stay in the **Triggers** rail. They are not a screen on the board.
+- Step tabs above the canvas still select, rename, duplicate, delete, and reorder steps. Reorder updates board order.
+- Click selects an element on the current screen; the layer tree highlights in sync
 - Hover shows a 1 px outline plus the element's name in a small tag
 - Selection shows handles; drag to reposition inside its parent's flex flow, with insertion indicators
 - Double-click a text element edits it **in place** on canvas
 - `Play animations` button per frame replays the entry animation
-- Zoom: fit / 50% / 100% / 150%
+- Zoom: fit / 50% / 100% / 150%, applied to every screen; the board scrolls if they do not fit
+- This is **not** Figma: no infinite pasteboard tools, no connectors, no multiplayer, no Figma-file import (17.4 / Section 23)
 
 ### 9.4 Left rail — Theme tab
 
@@ -1902,11 +1906,11 @@ Other keys: `Delete`/`Backspace` remove · `⌘D`/`Ctrl+D` duplicate · `⌘Z`/`
 
 ### 9.9 Explicitly in scope for v1
 
-Element types listed in 5.5. Style properties listed in 5.5.1 **except** mask, clip-path, filter and elevation. Six token families. Three insertion routes and shortcuts. Layer tree with drag-reparent. Shared styles with live reference counts. In-place text editing. Mobile/desktop scope switching. Undo/redo, autosave, version history, publish. `Edit CSS` per element.
+Element types listed in 5.5. Style properties listed in 5.5.1 **except** mask, clip-path, filter and elevation. Six token families. Three insertion routes and shortcuts. Layer tree with drag-reparent. Shared styles with live reference counts. In-place text editing. Mobile/desktop scope switching. Undo/redo, autosave, version history, publish. `Edit CSS` per element. Canvas is a **flow board** of every step (9.3), not a Figma file.
 
 ### 9.10 Explicitly out of scope for v1
 
-Mask, clip path, elevation, rotation and shadow as GUI controls — all reachable through `Edit CSS`. Multi-select. Alignment guides and snapping. Component library. Global find-and-replace. Collaborative editing. Comments. Custom breakpoints beyond mobile/desktop. Animation timeline. Import from Figma file. `randomized_container` — ship the element type, hide the UI.
+Mask, clip path, elevation, rotation and shadow as GUI controls — all reachable through `Edit CSS`. Multi-select. Alignment guides and snapping. Component library. Global find-and-replace. Collaborative editing. Comments. Custom breakpoints beyond mobile/desktop. Animation timeline. Import from Figma file. Infinite Figma pasteboard, bezier connectors between screens, and a minimap. `randomized_container` — ship the element type, hide the UI.
 
 ---
 

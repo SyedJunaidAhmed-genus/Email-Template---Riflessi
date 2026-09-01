@@ -74,6 +74,7 @@ import {
   type LayerRow,
   type ZoomMode,
 } from "../lib/editor-tree";
+import { flowFitScale, flowViewports, type FlowFrames } from "../lib/editor-flow";
 import {
   editorDocumentForVariant,
   getVariant,
@@ -213,8 +214,8 @@ export default function EditorShell() {
   const [historyIndex, setHistoryIndex] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
-  const [zoom, setZoom] = useState<ZoomMode>("100");
-  const [frames, setFrames] = useState<"both" | "mobile" | "desktop">("both");
+  const [zoom, setZoom] = useState<ZoomMode>("fit");
+  const [frames, setFrames] = useState<FlowFrames>("mobile");
   const [playNonce, setPlayNonce] = useState(0);
   const [theme, setTheme] = useState<"light" | "dark">(() => {
     if (typeof window === "undefined") return "light";
@@ -261,22 +262,27 @@ export default function EditorShell() {
     const el = canvasRef.current;
     if (!el) return;
     const measure = () => {
-      const pad = 48;
-      const gap = 24;
-      const showMobile = frames !== "desktop";
-      const showDesktop = frames !== "mobile";
-      const count = (showMobile ? 1 : 0) + (showDesktop ? 1 : 0) || 1;
-      const availW = Math.max(120, (el.clientWidth - pad - gap * (count - 1)) / count);
-      const availH = Math.max(120, el.clientHeight - pad);
-      const mobile = Math.min(availW / 390, availH / 844);
-      const desktop = Math.min(availW / 1280, availH / 800);
-      setFitScale(Math.min(showMobile ? mobile : 1, showDesktop ? desktop : 1));
+      setFitScale(
+        flowFitScale({
+          canvasWidth: Math.max(120, el.clientWidth),
+          canvasHeight: Math.max(120, el.clientHeight),
+          stepCount: doc.steps.length,
+          viewports: flowViewports(frames),
+          gap: 32,
+          pad: 24,
+        }),
+      );
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [frames]);
+  }, [frames, doc.steps.length]);
+
+  useEffect(() => {
+    const node = canvasRef.current?.querySelector(`[data-flow-step="${CSS.escape(stepId)}"]`);
+    node?.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
+  }, [stepId]);
 
   useEffect(() => {
     if (skipAutosave.current) {
@@ -438,7 +444,7 @@ export default function EditorShell() {
           Device
           <Select
             value={frames}
-            onChange={(event) => setFrames(event.target.value as "both" | "mobile" | "desktop")}
+            onChange={(event) => setFrames(event.target.value as FlowFrames)}
           >
             <option value="both">Mobile · Desktop</option>
             <option value="mobile">Mobile</option>
@@ -609,42 +615,59 @@ export default function EditorShell() {
               </Button>
             </div>
           ) : null}
+          <p className="ep-editor__flow-hint">
+            Screens in visitor order. Click a screen to edit it. When the popup opens is Triggers, not a
+            screen.
+          </p>
           <main className="ep-editor__canvas" ref={canvasRef}>
-          {frames !== "desktop" ? (
-            <DeviceFrame
-              label="Mobile"
-              width={390}
-              height={844}
-              document={doc}
-              stepId={stepId}
-              selectedId={selectedId}
-              hoveredId={hoveredId}
-              zoom={zoomFactor(zoom, fitScale)}
-              playNonce={playNonce}
-              onSelect={setSelectedId}
-              onHover={setHoveredId}
-              onEditText={(id, content) => pushDoc(setElementContent(doc, id, content))}
-              onMove={(id, index) => pushDoc(moveAmongSiblings(doc, id, index))}
-            />
-          ) : null}
-          {frames !== "mobile" ? (
-            <DeviceFrame
-              label="Desktop"
-              width={1280}
-              height={800}
-              document={doc}
-              stepId={stepId}
-              selectedId={selectedId}
-              hoveredId={hoveredId}
-              zoom={zoomFactor(zoom, fitScale)}
-              playNonce={playNonce}
-              onSelect={setSelectedId}
-              onHover={setHoveredId}
-              onEditText={(id, content) => pushDoc(setElementContent(doc, id, content))}
-              onMove={(id, index) => pushDoc(moveAmongSiblings(doc, id, index))}
-            />
-          ) : null}
-        </main>
+            <div className="ep-editor__board">
+              {doc.steps.map((step) => (
+                <article
+                  key={step.id}
+                  data-flow-step={step.id}
+                  className={["ep-editor__flow-step", step.id === stepId ? "is-current" : ""]
+                    .filter(Boolean)
+                    .join(" ")}
+                  onClick={() => {
+                    setStepId(step.id);
+                    if (step.id !== stepId) setSelectedId(null);
+                  }}
+                >
+                  <h2 className="ep-editor__flow-label">{step.name}</h2>
+                  <div className="ep-editor__flow-screens">
+                    {flowViewports(frames).map((viewport) => (
+                      <DeviceFrame
+                        key={`${step.id}-${viewport}`}
+                        label={viewport === "mobile" ? "Mobile" : "Desktop"}
+                        title={`${step.name} · ${viewport === "mobile" ? "Mobile" : "Desktop"}`}
+                        width={viewport === "mobile" ? 390 : 1280}
+                        height={viewport === "mobile" ? 844 : 800}
+                        document={doc}
+                        stepId={step.id}
+                        current={step.id === stepId}
+                        selectedId={step.id === stepId ? selectedId : null}
+                        hoveredId={step.id === stepId ? hoveredId : null}
+                        zoom={zoomFactor(zoom, fitScale)}
+                        playNonce={playNonce}
+                        onActivate={() => {
+                          setStepId(step.id);
+                        }}
+                        onSelect={(id) => {
+                          setStepId(step.id);
+                          setSelectedId(id);
+                        }}
+                        onHover={(id) => {
+                          if (step.id === stepId) setHoveredId(id);
+                        }}
+                        onEditText={(id, content) => pushDoc(setElementContent(doc, id, content))}
+                        onMove={(id, index) => pushDoc(moveAmongSiblings(doc, id, index))}
+                      />
+                    ))}
+                  </div>
+                </article>
+              ))}
+            </div>
+          </main>
         </div>
         <aside className="ep-editor__rail">
           <div className="ep-editor__tabs">
@@ -1192,14 +1215,17 @@ function LayerList({
 
 function DeviceFrame(props: {
   label: string;
+  title?: string;
   width: number;
   height: number;
   document: PopupDocument;
   stepId: string;
+  current?: boolean;
   selectedId: string | null;
   hoveredId: string | null;
   zoom: number;
   playNonce: number;
+  onActivate?: () => void;
   onSelect: (id: string) => void;
   onHover: (id: string | null) => void;
   onEditText: (id: string, content: string) => void;
@@ -1216,6 +1242,7 @@ function DeviceFrame(props: {
     onHover: props.onHover,
     onEditText: props.onEditText,
     onMove: props.onMove,
+    onActivate: props.onActivate,
   });
   chrome.current = {
     selectedId: props.selectedId,
@@ -1225,6 +1252,7 @@ function DeviceFrame(props: {
     onHover: props.onHover,
     onEditText: props.onEditText,
     onMove: props.onMove,
+    onActivate: props.onActivate,
   };
 
   useEffect(() => {
@@ -1276,6 +1304,7 @@ function DeviceFrame(props: {
     };
 
     const onClick = (event: MouseEvent) => {
+      chrome.current.onActivate?.();
       if (drag.active) return;
       const id = targetId(event);
       if (id) chrome.current.onSelect(id);
@@ -1387,7 +1416,7 @@ function DeviceFrame(props: {
   }, [props.selectedId, props.hoveredId, props.document, loaded]);
 
   return (
-    <section className="ep-editor__device">
+    <section className={["ep-editor__device", props.current ? "is-current" : ""].filter(Boolean).join(" ")}>
       <header>
         {props.label}
         <Button variant="ghost" onClick={() => setLocalPlay((value) => value + 1)}>
@@ -1400,7 +1429,7 @@ function DeviceFrame(props: {
       >
         <iframe
           ref={frame}
-          title={props.label}
+          title={props.title || props.label}
           className="ep-editor__frame"
           style={{
             width: props.width,
@@ -1559,7 +1588,13 @@ const EDITOR_CSS = `
 .ep-editor__tabs button { background:transparent; border:1px solid var(--ep-hairline); color:inherit; padding:4px 8px; border-radius: var(--ep-radius-sm); }
 .ep-editor__tabs button:focus-visible { outline: 2px solid var(--ep-select); outline-offset: 2px; }
 .ep-editor .is-on { border-color: var(--ep-select); }
-.ep-editor__canvas { flex:1; min-height:0; background: var(--ep-canvas); display:flex; gap:24px; justify-content:center; align-items:flex-start; padding:24px; overflow:auto; }
+.ep-editor__canvas { flex:1; min-height:0; background: var(--ep-canvas); display:flex; align-items:flex-start; justify-content:flex-start; padding:24px; overflow:auto; }
+.ep-editor__flow-hint { margin:0; padding:6px 12px 0; font-size:12px; color:var(--ep-muted); }
+.ep-editor__board { display:flex; gap:32px; align-items:flex-start; }
+.ep-editor__flow-step { display:flex; flex-direction:column; gap:8px; padding:8px; border:1px solid transparent; border-radius: var(--ep-radius-md, 8px); cursor:pointer; }
+.ep-editor__flow-step.is-current { border-color: var(--ep-select); }
+.ep-editor__flow-label { margin:0; font-size:12px; font-weight:600; color:var(--ep-ink); }
+.ep-editor__flow-screens { display:flex; flex-direction:column; gap:16px; }
 .ep-editor__device header { display:flex; gap:8px; align-items:center; font-size:11px; color:var(--ep-muted); margin-bottom:8px; }
 .ep-editor__frame-clip { overflow:hidden; background:var(--ep-white); box-shadow: var(--ep-shadow-md); border: 1px solid var(--ep-hairline); }
 .ep-editor__frame { position:relative; background:var(--ep-white); overflow:hidden; border:0; display:block; }

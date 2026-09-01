@@ -7,15 +7,16 @@ Product contract: [`SPEC.md`](SPEC.md). Treat SPEC as source of truth. Do not in
 The working tree is a **stacked PR chain**. It is **not** on `main`.
 
 - Repo: [Genus-Tech/Email-Popups-Shopify-App](https://github.com/Genus-Tech/Email-Popups-Shopify-App)
-- Branch to check out: **`cursor/report-filters-e5ce`**
-- Tip PR: [#70](https://github.com/Genus-Tech/Email-Popups-Shopify-App/pull/70) (base is the previous stack branch, not `main`)
+- Branch to check out: **`cursor/editor-flow-canvas-e5ce`** (includes the stacked app plus the editor flow board)
+- Previous tip without the flow board: `cursor/report-filters-e5ce`
+- Copy-paste pack for another developer: [`HANDOFF.md`](HANDOFF.md)
 
 Clone that branch, not `main`. `main` does not contain the app built in this stack.
 
 ```bash
 git clone git@github.com:Genus-Tech/Email-Popups-Shopify-App.git
 cd Email-Popups-Shopify-App
-git checkout cursor/report-filters-e5ce
+git checkout cursor/editor-flow-canvas-e5ce
 ```
 
 ## Run locally

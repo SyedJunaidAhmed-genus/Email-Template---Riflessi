@@ -14,7 +14,7 @@ Repo: https://github.com/Genus-Tech/Email-Popups-Shopify-App
 
 Branches:
 
-- `cursor/editor-flow-canvas-e5ce` — **start here.** Full stack plus editor flow board (screens in visitor order).
+- `cursor/editor-flow-canvas-e5ce` — **start here.** Full stack plus editor flow board (screens in visitor order). PR: https://github.com/genus-tech/email-popups-shopify-app/pull/71
 - `cursor/report-filters-e5ce` — previous tip (reports/filters only). Do not start from `main`.
 
 Product contract: `SPEC.md` in that branch. Do not invent screens, copy, or behaviour that SPEC does not describe. Do not change fail-silent behaviour in `extensions/popup-embed/`.

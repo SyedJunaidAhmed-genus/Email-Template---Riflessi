@@ -39,12 +39,14 @@ Merchant flow on the canvas is **screens in order**, left to right:
 
 (Your four pages map as: Triggers rail = when it opens, not a screen; Game = game step; collection = Email then optional Phone; thank-you = Reward or Message.)
 
-- Click a screen to edit it.
-- Zoom: fit / 50% / 100% / 150%. Board scrolls.
+- Click a heading, button, or field on **any** screen to edit it (properties open on the right). The canvas is the editor — no Preview tab.
+- **Move around the canvas** with mouse drag on empty canvas, Space+drag, middle-click drag, or trackpad/wheel in any direction (Shift+wheel = horizontal). Do not rely on scrollbars.
+- Zoom: fit / 50% / 100% / 150%.
 - Device picker: Mobile, Desktop, or both (both stacks in the column).
+- Local look without Shopify: `npx react-router dev` then open `/dev/editor` (404 in production).
 - Not Figma: no infinite pasteboard, no connectors, no Figma-file import (SPEC 17.4 / §23).
 
-Code: `app/routes/editor.$variantId.tsx`, `app/lib/editor-flow.ts`. Same renderer as the storefront: `packages/renderer`.
+Code: `app/components/editor-workspace.tsx`, `app/routes/editor.$variantId.tsx`, `app/lib/editor-flow.ts`. Same renderer as the storefront: `packages/renderer`.
 
 ## Already built on this stack
 

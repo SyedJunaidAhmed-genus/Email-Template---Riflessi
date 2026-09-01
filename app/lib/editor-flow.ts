@@ -58,3 +58,38 @@ export function flowFitScale(input: {
   const sy = input.canvasHeight / Math.max(1, board.height);
   return Math.max(0.2, Math.min(sx, sy, 1));
 }
+
+/** Grab-pan: pointer moves right, the board follows (scroll decreases). */
+export function panScrollByGrab(
+  scroll: { left: number; top: number },
+  movementX: number,
+  movementY: number,
+): { left: number; top: number } {
+  return {
+    left: Math.max(0, scroll.left - movementX),
+    top: Math.max(0, scroll.top - movementY),
+  };
+}
+
+/** Wheel/trackpad: native mapping, including Shift+wheel as horizontal. */
+export function panScrollByWheel(
+  scroll: { left: number; top: number },
+  deltaX: number,
+  deltaY: number,
+  shiftKey: boolean,
+): { left: number; top: number } {
+  const x = shiftKey && !deltaX ? deltaY : deltaX;
+  const y = shiftKey && !deltaX ? 0 : deltaY;
+  return {
+    left: Math.max(0, scroll.left + x),
+    top: Math.max(0, scroll.top + y),
+  };
+}
+
+export function applyPanToElement(
+  el: { scrollLeft: number; scrollTop: number },
+  next: { left: number; top: number },
+): void {
+  el.scrollLeft = next.left;
+  el.scrollTop = next.top;
+}

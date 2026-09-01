@@ -1825,7 +1825,10 @@ A horizontal strip above the canvas: `Floating button | 1 Game | 2 Quiz | 3 Emai
 ### 9.3 Canvas
 
 - Renders through `packages/renderer` — the **same** code as the storefront (Section 2.3)
-- **Flow board.** Every step is a screen on the canvas, left to right in visitor order (e.g. Floating button → Game → Question → Email → Phone → Confirmation). Click a screen to make it current, then click elements on that screen to edit.
+- **Flow board.** Every step is a screen on the canvas, left to right in visitor order (e.g. Floating button → Game → Question → Email → Phone → Confirmation). The canvas **is** the editor: there is no Preview mode to enter. Click a heading, button, or field on **any** screen to edit it; the properties panel opens on that element.
+- **Move the canvas** with the mouse: drag empty canvas (or empty space inside a screen), Space+drag, middle-click drag, or scroll/trackpad in any direction (Shift+wheel for horizontal). Do not require the scrollbar.
+- Device frames: Mobile (390×844) and Desktop (1280×800). The device picker chooses which frame(s) appear **in each step column**. If both are on, they stack in the column (mobile above desktop) so the horizontal axis stays the flow.
+- Triggers (when the popup opens) stay in the **Triggers** rail. They are not a screen on the board.
 - Device frames: Mobile (390×844) and Desktop (1280×800). The device picker chooses which frame(s) appear **in each step column**. If both are on, they stack in the column (mobile above desktop) so the horizontal axis stays the flow.
 - Triggers (when the popup opens) stay in the **Triggers** rail. They are not a screen on the board.
 - Step tabs above the canvas still select, rename, duplicate, delete, and reorder steps. Reorder updates board order.

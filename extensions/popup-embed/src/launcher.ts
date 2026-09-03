@@ -45,6 +45,8 @@ function boot(): void {
 async function run(shop: string, proxy: string, w: Window & WindowGlobals): Promise<void> {
   try {
     const visitor = loadVisitor();
+    const ac = new AbortController();
+    const fetchTimeout = setTimeout(() => ac.abort(), 5000);
     const res = await fetch(
       proxy +
         "/campaigns?shop=" +
@@ -53,8 +55,10 @@ async function run(shop: string, proxy: string, w: Window & WindowGlobals): Prom
         encodeURIComponent(visitor.vid),
       {
         headers: { Accept: "application/json" },
+        signal: ac.signal,
       },
     );
+    clearTimeout(fetchTimeout);
     const data = (await res.json()) as {
       enabled?: boolean;
       timezone?: string;
@@ -79,7 +83,10 @@ async function run(shop: string, proxy: string, w: Window & WindowGlobals): Prom
     let cartTotal = page.cartTotal;
     if (cartTotal == null && targetingNeedsCart(campaign.targeting)) {
       try {
-        const cartRes = await fetch("/cart.js");
+        const ac = new AbortController();
+        const tid = setTimeout(() => ac.abort(), 3000);
+        const cartRes = await fetch("/cart.js", { signal: ac.signal });
+        clearTimeout(tid);
         const cart = (await cartRes.json()) as { total_price?: number };
         cartTotal = Number(cart.total_price || 0) / 100;
       } catch {

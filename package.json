@@ -16,7 +16,12 @@
     "graphql-codegen": "graphql-codegen",
     "vite": "vite",
     "typecheck": "react-router typegen && tsc --noEmit",
-    "test:schema": "node --experimental-strip-types --no-warnings=ExperimentalWarning --test packages/schema/src/index.test.ts"
+    "test:schema": "node --experimental-strip-types --no-warnings=ExperimentalWarning --test packages/schema/src/index.test.ts",
+    "encrypt:klaviyo-keys": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/encrypt-klaviyo-keys.ts",
+    "setup:local-key": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/ensure-local-env.ts",
+    "setup:local": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/ensure-local-env.ts",
+    "start:local": "npm run setup:local && npm run build && npm run start",
+    "test:crypto": "node --experimental-strip-types --no-warnings=ExperimentalWarning --test app/lib/crypto.server.test.ts"
   },
   "type": "module",
   "engines": {

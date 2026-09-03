@@ -81,6 +81,8 @@ module.exports = {
         "shopify.server.{js,ts}",
         "**/*.server.{js,ts}",
         "packages/schema/**/*.ts",
+        "**/*.server.test.ts",
+        "scripts/**/*.ts"
       ],
       env: {
         node: true,

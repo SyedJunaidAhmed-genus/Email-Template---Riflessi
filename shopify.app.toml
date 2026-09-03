@@ -10,8 +10,8 @@ automatically_update_urls_on_dev = true
 
 [access_scopes]
 # Storefront popups run through a theme app embed + app proxy.
-# read_themes is used only to detect whether the embed is enabled.
-scopes = "read_themes"
+# Extra Admin scopes are for discounts, customer tagging, and order attribution.
+scopes = "read_themes,write_discounts,read_discounts,write_customers,read_customers,read_orders,read_products"
 
 [auth]
 redirect_urls = [

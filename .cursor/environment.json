@@ -1,0 +1,11 @@
+{
+  "name": "Email Popup",
+  "install": "npm ci && npm run build",
+  "terminals": [
+    {
+      "name": "app-server",
+      "command": "./.cursor/start-app.sh"
+    }
+  ],
+  "ports": [{ "name": "app-server", "port": 3000 }]
+}

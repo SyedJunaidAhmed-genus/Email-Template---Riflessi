@@ -1,0 +1,60 @@
+import type { HTMLAttributes, ReactNode } from "react";
+
+type Props = HTMLAttributes<HTMLDivElement> & {
+  depth: number;
+  selected?: boolean;
+  label: string;
+  typeLabel: string;
+  trailing?: ReactNode;
+  dropWhere?: "before" | "after" | "child" | null;
+  onSelect: () => void;
+  onHover?: () => void;
+  onLeave?: () => void;
+};
+
+export function LayerRow({
+  depth,
+  selected,
+  label,
+  typeLabel,
+  trailing,
+  dropWhere,
+  onSelect,
+  onHover,
+  onLeave,
+  className,
+  ...rest
+}: Props) {
+  return (
+    <div
+      {...rest}
+      role={rest.role ?? "treeitem"}
+      tabIndex={rest.tabIndex ?? 0}
+      aria-selected={selected}
+      className={[
+        "ep-ui-layer",
+        selected ? "is-selected" : "",
+        dropWhere ? `is-drop-${dropWhere}` : "",
+        className,
+      ]
+        .filter(Boolean)
+        .join(" ")}
+      style={{ ...rest.style, paddingLeft: 8 + depth * 14 }}
+      onClick={onSelect}
+      onMouseEnter={onHover}
+      onMouseLeave={onLeave}
+      onKeyDown={(event) => {
+        rest.onKeyDown?.(event);
+        if (event.defaultPrevented) return;
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          onSelect();
+        }
+      }}
+    >
+      <span className="ep-ui-layer__label">{label}</span>
+      <span className="ep-ui-layer__type">{typeLabel}</span>
+      <span className="ep-ui-layer__tools">{trailing}</span>
+    </div>
+  );
+}

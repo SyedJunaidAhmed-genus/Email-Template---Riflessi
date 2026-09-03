@@ -20,3 +20,10 @@ RULES:
 4. Do not invent visual design. Section 10 is complete and every colour in it is
    contrast-verified. Do not add one that isn't there.
 5. npm run typecheck and npm run lint must pass before any task is done.
+6. Spec guardian is standing. Launch it on every product change and keep it
+   running. It protects the **end goal** in SPEC.md (what the merchant, visitor,
+   or operator must be able to do), not the letter of every implementation
+   note. Better structure, smaller bundles, and other engineering choices are
+   fine. Invented product behaviour, extra user-facing features, and visual
+   design outside Section 10 are not. Flag those; do not block on coding style
+   or an equivalent way to reach the same outcome.

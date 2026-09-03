@@ -65,6 +65,66 @@ async function runJob(job: JobRow) {
       await syncShopProfile(job.shop_id, job.shop_domain);
     } else if (job.type === "klaviyo_flush") {
       await flushKlaviyoForShop(job.shop_id);
+    } else if (job.type === "reward_pool") {
+      const rewardId = String(job.payload?.rewardId || "");
+      if (rewardId) {
+        const { unauthenticated } = await import("../shopify.server");
+        const { admin } = await unauthenticated.admin(job.shop_domain);
+        const { data: shop } = await supabase
+          .from("shops")
+          .select("currency_code")
+          .eq("id", job.shop_id)
+          .maybeSingle();
+        const { refillRewardPool } = await import("./rewards.server");
+        await refillRewardPool({
+          shopId: job.shop_id,
+          shopDomain: job.shop_domain,
+          currency: String(shop?.currency_code || "USD"),
+          rewardId,
+          admin,
+        });
+      }
+    } else if (job.type === "shopify_tag") {
+      const subscriberId = String(job.payload?.subscriberId || "");
+      if (subscriberId) {
+        const { tagSubscriberInShopify } = await import("./shopify-tags.server");
+        await tagSubscriberInShopify({
+          shopId: job.shop_id,
+          shopDomain: job.shop_domain,
+          subscriberId,
+        });
+      }
+    } else if (job.type === "code_cleanup") {
+      const { data: shop } = await supabase
+        .from("shops")
+        .select("settings")
+        .eq("id", job.shop_id)
+        .maybeSingle();
+      const { runShopHousekeeping, ensureCodeCleanupJob, CODE_CLEANUP_INTERVAL_MS } = await import(
+        "./shop-settings.server"
+      );
+      await runShopHousekeeping({
+        shopId: job.shop_id,
+        shopDomain: job.shop_domain,
+        settingsRaw: shop?.settings,
+      });
+      await ensureCodeCleanupJob({
+        shopId: job.shop_id,
+        shopDomain: job.shop_domain,
+        settingsRaw: shop?.settings,
+        runAfter: new Date(Date.now() + CODE_CLEANUP_INTERVAL_MS),
+      });
+    } else if (job.type === "report_export") {
+      const { runReportExportJob } = await import("./report-export.server");
+      await runReportExportJob(job);
+    } else if (job.type === "delay_optimize") {
+      const { refreshAutoDelay, ensureDelayOptimizeJob } = await import("./auto-delay.server");
+      await refreshAutoDelay(job.shop_id);
+      await ensureDelayOptimizeJob({
+        shopId: job.shop_id,
+        shopDomain: job.shop_domain,
+        runAfter: new Date(Date.now() + 24 * 60 * 60 * 1000),
+      });
     }
 
     await supabase

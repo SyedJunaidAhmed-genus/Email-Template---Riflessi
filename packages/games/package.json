@@ -1,0 +1,15 @@
+{
+  "name": "@email-popup/games",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./ids": "./src/ids.ts"
+  },
+  "dependencies": {
+    "@email-popup/schema": "*"
+  },
+  "devDependencies": {
+    "linkedom": "^0.18.12"
+  }
+}

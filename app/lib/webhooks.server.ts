@@ -40,6 +40,17 @@ export async function handleWebhook(
   }
 
   if (session && shopRow) {
+    const { ensureCodeCleanupJob } = await import("./shop-settings.server");
+    await ensureCodeCleanupJob({
+      shopId: shopRow.id,
+      shopDomain: shop,
+      settingsRaw: shopRow.settings,
+    }).catch((error) => console.error("code cleanup schedule", error));
+    const { ensureDelayOptimizeJob } = await import("./auto-delay.server");
+    await ensureDelayOptimizeJob({
+      shopId: shopRow.id,
+      shopDomain: shop,
+    }).catch((error) => console.error("auto delay schedule", error));
     void processPendingJobs(4).catch((error) => console.error("webhook job drain", error));
   }
 

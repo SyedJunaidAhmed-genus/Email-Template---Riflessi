@@ -5,6 +5,7 @@ import {
   DEFAULT_THEME_TOKENS,
   canRenderDocumentVersion,
   sanitizeCustomCss,
+  validateElementNode,
   validatePopupDocument,
   type PopupDocument,
 } from "./index.ts";
@@ -153,4 +154,136 @@ test("defaults dismissOnEscape to true when omitted", () => {
   if (result.ok) {
     assert.equal(result.document.settings.dismissOnEscape, true);
   }
+});
+
+test("a phone step without an SMS consent_block is rejected", () => {
+  const result = validatePopupDocument(
+    validDocument({
+      steps: [
+        {
+          id: "s_phone",
+          type: "capture_phone",
+          name: "Phone",
+          content: {
+            id: "stack",
+            type: "container",
+            props: {},
+            style: {},
+            children: [
+              {
+                id: "phone",
+                type: "input_phone",
+                props: {
+                  placeholder: "Phone",
+                  required: true,
+                  defaultCountry: "US",
+                  errorEmpty: "Required",
+                  errorInvalid: "Invalid",
+                },
+                style: {},
+              },
+            ],
+          },
+        },
+      ],
+    }),
+  );
+  assert.equal(result.ok, false);
+  if (!result.ok) assert.match(result.errors.join(" "), /consent_block/);
+});
+
+test("a phone step with an SMS consent_block is valid", () => {
+  const result = validatePopupDocument(
+    validDocument({
+      steps: [
+        {
+          id: "s_phone",
+          type: "capture_phone",
+          name: "Phone",
+          content: {
+            id: "stack",
+            type: "container",
+            props: {},
+            style: {},
+            children: [
+              {
+                id: "phone",
+                type: "input_phone",
+                props: {
+                  placeholder: "Phone",
+                  required: true,
+                  defaultCountry: "US",
+                  errorEmpty: "Required",
+                  errorInvalid: "Invalid",
+                },
+                style: {},
+              },
+              {
+                id: "sms",
+                type: "consent_block",
+                props: { channel: "sms", requireExplicitCheckbox: true },
+                style: {},
+              },
+            ],
+          },
+        },
+      ],
+    }),
+  );
+  assert.equal(result.ok, true);
+});
+
+test("validateElementNode accepts a flex container and rejects empty image alt", () => {
+  const ok = validateElementNode({
+    id: "root",
+    type: "container",
+    props: {},
+    style: {
+      layout: {
+        direction: "column",
+        alignMain: "start",
+        alignCross: "stretch",
+        wrap: false,
+        overflow: "visible",
+      },
+    },
+    children: [
+      {
+        id: "h",
+        type: "heading1",
+        props: { content: "Hello", expressionsEnabled: false },
+        style: {},
+      },
+    ],
+  });
+  assert.equal(ok.ok, true);
+  const bad = validateElementNode({
+    id: "img",
+    type: "image",
+    props: { assetId: "a", alt: "" },
+    style: {},
+  });
+  assert.equal(bad.ok, false);
+});
+
+test("generatedFromImage on a step still validates the document", () => {
+  const result = validatePopupDocument(
+    validDocument({
+      steps: [
+        {
+          id: "s_custom",
+          type: "custom",
+          name: "From image",
+          generatedFromImage: { hash: "abc", path: "shop/imports/abc.png" },
+          content: {
+            id: "root",
+            type: "container",
+            props: {},
+            style: {},
+          },
+        },
+      ],
+    }),
+  );
+  assert.equal(result.ok, true);
 });

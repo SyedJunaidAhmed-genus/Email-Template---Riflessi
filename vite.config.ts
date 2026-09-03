@@ -33,14 +33,14 @@ if (host === "localhost") {
 
 export default defineConfig({
   server: {
-    allowedHosts: [host, "localhost"],
+    allowedHosts: true,
     cors: {
       preflightContinue: true,
     },
     port: Number(process.env.PORT || 3000),
     hmr: hmrConfig,
     fs: {
-      allow: ["app", "node_modules"],
+      allow: ["app", "node_modules", "packages"],
     },
   },
   plugins: [reactRouter(), tsconfigPaths()],

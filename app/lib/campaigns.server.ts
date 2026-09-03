@@ -1,4 +1,6 @@
 import supabase from "../db.server";
+import { bustCampaignsCache } from "./delivery";
+import { campaignUpdateFields, type CampaignPatch } from "./campaign-patch";
 import {
   DEFAULT_CAMPAIGN_CONFIG,
   type CampaignConfig,
@@ -6,12 +8,24 @@ import {
   type CampaignStatus,
   type TemplateRecord,
 } from "./types";
+import { campaignTriggers } from "./triggers";
+import { parseTargeting } from "./targeting";
+import { parseFrequency } from "./frequency";
+import { isSkeletonId, skeletonMeta } from "./skeletons";
+import { parseGalleryId } from "./gallery";
 
 function mergeConfig(raw: unknown): CampaignConfig {
   const value = (raw && typeof raw === "object" ? raw : {}) as Partial<CampaignConfig>;
+  const holdoutRaw = Number(value.holdoutPercent ?? DEFAULT_CAMPAIGN_CONFIG.holdoutPercent);
+  const holdoutPercent = Number.isFinite(holdoutRaw)
+    ? Math.min(50, Math.max(0, holdoutRaw))
+    : DEFAULT_CAMPAIGN_CONFIG.holdoutPercent;
   return {
     ...DEFAULT_CAMPAIGN_CONFIG,
     ...value,
+    holdoutPercent,
+    skeletonId: typeof value.skeletonId === "string" ? value.skeletonId : value.skeletonId === null ? null : undefined,
+    skinId: typeof value.skinId === "string" ? value.skinId : value.skinId === null ? null : undefined,
     trigger: { ...DEFAULT_CAMPAIGN_CONFIG.trigger, ...(value.trigger || {}) },
     design: { ...DEFAULT_CAMPAIGN_CONFIG.design, ...(value.design || {}) },
   };
@@ -28,6 +42,12 @@ function toCampaign(row: Record<string, unknown>): CampaignRecord {
     published_at: (row.published_at as string) ?? null,
     created_at: String(row.created_at),
     updated_at: String(row.updated_at),
+    triggers: campaignTriggers({
+      triggers: row.triggers,
+      config: mergeConfig(row.config),
+    }),
+    targeting: parseTargeting(row.targeting),
+    frequency: parseFrequency(row.frequency, mergeConfig(row.config).frequencyDays),
   };
 }
 
@@ -99,7 +119,26 @@ export async function createCampaign(input: {
   config?: CampaignConfig;
 }): Promise<CampaignRecord> {
   let config = input.config ?? DEFAULT_CAMPAIGN_CONFIG;
-  if (input.templateId) {
+  let triggers = campaignTriggers({ config });
+  const gallery = input.templateId ? parseGalleryId(input.templateId) : null;
+  if (gallery) {
+    const meta = skeletonMeta(gallery.skeletonId);
+    if (meta) {
+      config = {
+        ...config,
+        collectSms: meta.collectSms,
+        skeletonId: meta.id,
+        skinId: gallery.skinId,
+      };
+      triggers = meta.triggers;
+    }
+  } else if (input.templateId && isSkeletonId(input.templateId)) {
+    const meta = skeletonMeta(input.templateId);
+    if (meta) {
+      config = { ...config, collectSms: meta.collectSms, skeletonId: meta.id };
+      triggers = meta.triggers;
+    }
+  } else if (input.templateId) {
     const template = await getTemplate(input.templateId);
     if (template) config = template.default_config;
   }
@@ -108,34 +147,30 @@ export async function createCampaign(input: {
     .from("campaigns")
     .insert({
       shop_id: input.shopId,
-      template_id: input.templateId ?? null,
+      template_id:
+        gallery || (input.templateId && isSkeletonId(input.templateId))
+          ? null
+          : input.templateId ?? null,
       name: input.name,
       status: "draft",
       config,
+      triggers,
+      targeting: parseTargeting({}),
+      frequency: parseFrequency({}),
     })
     .select("*")
     .single();
   if (error || !data) throw new Error(error?.message || "Failed to create campaign");
+  bustCampaignsCache(input.shopId);
   return toCampaign(data as Record<string, unknown>);
 }
 
 export async function updateCampaign(
   shopId: string,
   campaignId: string,
-  patch: {
-    name?: string;
-    config?: CampaignConfig;
-    status?: CampaignStatus;
-  },
+  patch: CampaignPatch,
 ): Promise<CampaignRecord> {
-  const next: Record<string, unknown> = {};
-  if (patch.name) next.name = patch.name;
-  if (patch.config) next.config = patch.config;
-  if (patch.status) {
-    next.status = patch.status;
-    if (patch.status === "published") next.published_at = new Date().toISOString();
-    if (patch.status === "paused") next.paused_at = new Date().toISOString();
-  }
+  const next = campaignUpdateFields(patch);
 
   const { data, error } = await supabase
     .from("campaigns")
@@ -145,6 +180,7 @@ export async function updateCampaign(
     .select("*")
     .single();
   if (error || !data) throw new Error(error?.message || "Failed to update campaign");
+  bustCampaignsCache(shopId);
   return toCampaign(data as Record<string, unknown>);
 }
 
@@ -155,4 +191,5 @@ export async function deleteCampaign(shopId: string, campaignId: string) {
     .eq("shop_id", shopId)
     .eq("id", campaignId);
   if (error) throw new Error(error.message);
+  bustCampaignsCache(shopId);
 }

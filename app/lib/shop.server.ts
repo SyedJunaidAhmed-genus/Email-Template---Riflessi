@@ -1,6 +1,10 @@
 import type { Session } from "@shopify/shopify-api";
 import supabase from "../db.server";
+import { bustCampaignsCache } from "./delivery";
 import { DEFAULT_SETTINGS, type ShopRecord, type ShopSettings } from "./types";
+import { parseLegalSettings, legalSettingsPatch } from "./compliance";
+import { parseShopifyTagSettings, shopifyTagSettingsPatch } from "./shopify-tags";
+import { parseShopExtraSettings, shopExtraSettingsPatch } from "./shop-settings";
 
 export async function upsertShopFromSession(session: Session): Promise<ShopRecord> {
   const { data: existing } = await supabase
@@ -107,6 +111,17 @@ export async function deleteShopData(shopDomain: string) {
   await supabase.from("shopify_sessions").delete().eq("shop", shopDomain);
 }
 
+export async function updateShopSettings(shopId: string, settings: ShopSettings): Promise<void> {
+  const { error } = await supabase.from("shops").update({ settings }).eq("id", shopId);
+  if (error) throw new Error(error.message);
+  bustCampaignsCache(shopId);
+}
+
+export async function updateShopTimezone(shopId: string, ianaTimezone: string): Promise<void> {
+  const { error } = await supabase.from("shops").update({ iana_timezone: ianaTimezone }).eq("id", shopId);
+  if (error) throw new Error(error.message);
+}
+
 function normalizeShop(row: Record<string, unknown>): ShopRecord {
   return {
     id: String(row.id),
@@ -118,6 +133,17 @@ function normalizeShop(row: Record<string, unknown>): ShopRecord {
     bootstrap_status: String(row.bootstrap_status || "ready"),
     billing_plan_name: (row.billing_plan_name as string) ?? null,
     subscription_id: (row.subscription_id as string) ?? null,
-    settings: { ...DEFAULT_SETTINGS, ...((row.settings as ShopSettings) || {}) },
+    settings: {
+      ...DEFAULT_SETTINGS,
+      ...((row.settings as ShopSettings) || {}),
+      ...shopifyTagSettingsPatch(parseShopifyTagSettings(row.settings)),
+      ...legalSettingsPatch(parseLegalSettings(row.settings)),
+      ...shopExtraSettingsPatch(parseShopExtraSettings(row.settings)),
+    },
+    popups_disabled: Boolean(row.popups_disabled),
+    popups_paused_by_merchant: Boolean(row.popups_paused_by_merchant),
+    popups_paused_at: (row.popups_paused_at as string) ?? null,
+    popups_paused_by: (row.popups_paused_by as string) ?? null,
+    pinned_app_version: (row.pinned_app_version as string) ?? null,
   };
 }

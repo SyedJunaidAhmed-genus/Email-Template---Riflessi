@@ -87,6 +87,24 @@ export function resolveRange(
   };
 }
 
+export function formatPausedOn(iso: string | null, timeZone: string): string | null {
+  if (!iso) return null;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return null;
+  const day = new Intl.DateTimeFormat("en-GB", {
+    timeZone: timeZone || "UTC",
+    day: "numeric",
+    month: "short",
+  }).format(date);
+  const time = new Intl.DateTimeFormat("en-GB", {
+    timeZone: timeZone || "UTC",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(date);
+  return `${day} at ${time}`;
+}
+
 export const DATE_PRESETS: Array<{ id: DatePreset; label: string }> = [
   { id: "today", label: "Today" },
   { id: "yesterday", label: "Yesterday" },

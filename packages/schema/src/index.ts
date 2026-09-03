@@ -245,6 +245,8 @@ export type Step = {
   content: ElementNode;
   onSubmit?: Action[];
   skipIf?: Condition;
+  /** Present when the step was generated from an uploaded image (SPEC 17.1). */
+  generatedFromImage?: { hash: string; path: string };
 };
 
 export type DocumentSettings = {
@@ -270,6 +272,10 @@ export type DocumentSettings = {
     position: "bottom-left" | "bottom-right";
   };
   a11yLabel: string;
+  klaviyo?: {
+    emailListId?: string;
+    smsListId?: string;
+  };
 };
 
 export type PopupDocument = {
@@ -285,12 +291,19 @@ export type PopupDocument = {
 export type ConfigField =
   | { key: string; type: "text"; label: string; help?: string; maxLength?: number }
   | { key: string; type: "number"; label: string; min?: number; max?: number; step?: number; suffix?: string }
-  | { key: string; type: "toggle"; label: string; help?: string }
+  | { key: string; type: "toggle"; label: string; help?: string; locked?: boolean }
   | { key: string; type: "select"; label: string; options: Array<{ value: string; label: string }> }
   | { key: string; type: "color_token"; label: string }
   | { key: string; type: "image"; label: string }
   | { key: string; type: "reward"; label: string }
-  | { key: string; type: "outcome_list"; label: string; minItems: number; maxItems: number }
+  | {
+      key: string;
+      type: "outcome_list";
+      label: string;
+      minItems: number;
+      maxItems: number;
+      valueMode?: "weight" | "minScore";
+    }
   | { key: string; type: "group"; label: string; fields: ConfigField[] };
 
 export const DEFAULT_THEME_TOKENS: ThemeTokens = {
@@ -938,6 +951,7 @@ const stepSchema: z.ZodType<Step> = z.object({
   content: elementNodeSchema,
   onSubmit: z.array(actionSchema).optional(),
   skipIf: conditionSchema.optional(),
+  generatedFromImage: z.object({ hash: z.string().min(1), path: z.string().min(1) }).optional(),
 });
 
 const documentSettingsSchema = z
@@ -965,6 +979,12 @@ const documentSettingsSchema = z
       position: z.enum(["bottom-left", "bottom-right"]),
     }),
     a11yLabel: z.string().min(1),
+    klaviyo: z
+      .object({
+        emailListId: z.string().optional(),
+        smsListId: z.string().optional(),
+      })
+      .optional(),
   })
   .superRefine((settings, ctx) => {
     if (settings.layout === "inline" && !settings.inlineSelector) {
@@ -995,12 +1015,53 @@ export const popupDocumentSchema = z
         path: ["shell"],
       });
     }
+    for (const [index, step] of doc.steps.entries()) {
+      if (nodeTreeHasType(step.content, "input_phone") && !nodeTreeHasSmsConsent(step.content)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "phone-capture steps require a consent_block with channel sms",
+          path: ["steps", index],
+        });
+      }
+    }
   });
 
 export function countPlaceholders(node: ElementNode): number {
   const self = node.type === "placeholder" ? 1 : 0;
   const kids = node.children ?? [];
   return self + kids.reduce((sum, child) => sum + countPlaceholders(child), 0);
+}
+
+export function nodeTreeHasType(node: ElementNode, type: ElementType): boolean {
+  if (node.type === type) return true;
+  return (node.children ?? []).some((child) => nodeTreeHasType(child, type));
+}
+
+export function nodeTreeHasSmsConsent(node: ElementNode): boolean {
+  if (node.type === "consent_block" && node.props.channel === "sms") return true;
+  return (node.children ?? []).some((child) => nodeTreeHasSmsConsent(child));
+}
+
+export function documentCollectsPhone(doc: PopupDocument): boolean {
+  return doc.steps.some((step) => nodeTreeHasType(step.content, "input_phone"));
+}
+
+export const ELEMENT_TYPES = elementTypeSchema.options;
+
+export type ValidateElementNodeResult =
+  | { ok: true; node: ElementNode }
+  | { ok: false; errors: string[] };
+
+export function validateElementNode(input: unknown): ValidateElementNodeResult {
+  const parsed = elementNodeSchema.safeParse(input);
+  if (parsed.success) return { ok: true, node: parsed.data };
+  return {
+    ok: false,
+    errors: parsed.error.issues.map((issue) => {
+      const path = issue.path.length > 0 ? `${issue.path.join(".")}: ` : "";
+      return `${path}${issue.message}`;
+    }),
+  };
 }
 
 export type ValidatePopupDocumentResult =

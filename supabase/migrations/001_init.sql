@@ -302,6 +302,10 @@ create table if not exists klaviyo_accounts (
   last_sync_at timestamptz,
   last_error text,
   is_active boolean not null default true,
+  email_list_id text,
+  email_list_name text,
+  sms_list_id text,
+  sms_list_name text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );

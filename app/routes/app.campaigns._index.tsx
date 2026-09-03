@@ -7,10 +7,11 @@ import { Form, useLoaderData } from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { requireShop } from "../lib/require-shop.server";
 import { listCampaigns, listTemplates, createCampaign } from "../lib/campaigns.server";
+import { galleryItems } from "../lib/gallery";
 import { loadCampaignFacts } from "../lib/analytics.server";
 import { resolveRange } from "../lib/dates";
 import { formatNumber, formatPercent, conversionRate } from "../lib/format";
-import { AppEmbedSetupBanner, StatusBadge } from "../components/ui";
+import { AppEmbedSetupBanner, MerchantPausedBanner, StatusBadge } from "../components/ui";
 import { embeddedRedirect } from "../lib/embedded-app.server";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
@@ -21,7 +22,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     listTemplates(),
     loadCampaignFacts(shop.id, range.start, range.end),
   ]);
-  return { campaigns, templates, facts };
+  return { shop, campaigns, templates, facts };
 };
 
 export const action = async ({ request }: ActionFunctionArgs) => {
@@ -38,18 +39,57 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 };
 
 export default function CampaignsIndex() {
-  const { campaigns, templates, facts } = useLoaderData<typeof loader>();
+  const { shop, campaigns, templates, facts } = useLoaderData<typeof loader>();
+  const gallery = galleryItems();
 
   return (
     <s-page heading="Campaigns">
       <s-stack direction="block" gap="base">
         <AppEmbedSetupBanner />
+        <MerchantPausedBanner
+          paused={shop.popups_paused_by_merchant}
+          pausedAt={shop.popups_paused_at}
+          timeZone={shop.iana_timezone}
+        />
         <s-section heading="Start from a template">
           <s-paragraph color="subdued">
-            Gaming and other custom HTML templates can be pasted later. These starters
-            already collect email and sync to Klaviyo.
+            Thirty templates: six flows and five looks. Phone always comes after email.
           </s-paragraph>
           <s-grid gridTemplateColumns="repeat(2, 1fr)" gap="base">
+            {gallery.map((item) => (
+              <s-box
+                key={item.id}
+                padding="base"
+                border="base"
+                borderRadius="base"
+              >
+                <s-stack direction="block" gap="small">
+                  {item.badge ? <s-text>{item.badge}</s-text> : null}
+                  <img
+                    src={item.skin.thumbnail}
+                    alt=""
+                    width={320}
+                    height={200}
+                    style={{ width: "100%", height: 120, objectFit: "cover", borderRadius: 8 }}
+                  />
+                  <s-heading>
+                    {item.skeleton.name} · {item.skin.name}
+                  </s-heading>
+                  <s-text color="subdued">{item.skeleton.description}</s-text>
+                  <Form method="post">
+                    <input type="hidden" name="templateId" value={item.id} />
+                    <input
+                      type="hidden"
+                      name="templateName"
+                      value={`${item.skeleton.name} · ${item.skin.name}`}
+                    />
+                    <s-button type="submit" variant={item.preselected ? "primary" : "secondary"}>
+                      Use template
+                    </s-button>
+                  </Form>
+                </s-stack>
+              </s-box>
+            ))}
             {templates.map((template) => (
               <s-box
                 key={template.id}

@@ -1,0 +1,99 @@
+@import "@fontsource/geist-sans/400.css";
+@import "@fontsource/geist-sans/500.css";
+@import "@fontsource/geist-sans/600.css";
+@import "@fontsource/geist-mono/400.css";
+
+:root,
+.ep-editor,
+.ep-editor[data-theme="light"] {
+  --ep-canvas: #EFEEEC;
+  --ep-paper: #FBF9F4;
+  --ep-panel: #F4F1E9;
+  --ep-white: #FFFFFF;
+
+  --ep-ink: #17150F;
+  --ep-ink-2: #3A362C;
+  --ep-muted: #6B6559;
+  --ep-hairline: #DFDACE;
+
+  --ep-accent: #C43A22;
+  --ep-accent-ink: #FFFFFF;
+
+  --ep-select: #2B6FF0;
+
+  --ep-ok: #1F7A4D;
+  --ep-warn: #8A5F00;
+  --ep-danger: #B3261E;
+
+  --ep-shadow-sm: 0 1px 2px rgba(23, 21, 15, 0.06);
+  --ep-shadow-md: 0 4px 12px rgba(23, 21, 15, 0.10);
+  --ep-shadow-lg: 0 16px 40px rgba(23, 21, 15, 0.16);
+}
+
+.ep-editor[data-theme="dark"] {
+  --ep-canvas: #141311;
+  --ep-paper: #1E1D1A;
+  --ep-panel: #26241F;
+  --ep-white: #2C2A25;
+
+  --ep-ink: #EDEAE2;
+  --ep-ink-2: #C4BEB2;
+  --ep-muted: #9A948A;
+  --ep-hairline: #33312C;
+
+  --ep-accent: #F0755A;
+  --ep-accent-ink: #17150F;
+
+  --ep-select: #5AA9F0;
+
+  --ep-ok: #4FB07C;
+  --ep-warn: #E0B44A;
+  --ep-danger: #F0776B;
+
+  --ep-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.45);
+  --ep-shadow-md: 0 4px 12px rgba(0, 0, 0, 0.45);
+  --ep-shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.45);
+}
+
+:root,
+.ep-editor {
+  --ep-space-1: 2px;
+  --ep-space-2: 4px;
+  --ep-space-3: 6px;
+  --ep-space-4: 8px;
+  --ep-space-5: 12px;
+  --ep-space-6: 16px;
+  --ep-space-7: 20px;
+  --ep-space-8: 24px;
+  --ep-space-9: 32px;
+  --ep-space-10: 40px;
+  --ep-space-11: 48px;
+
+  --ep-radius-sm: 4px;
+  --ep-radius-md: 8px;
+  --ep-radius-lg: 12px;
+  --ep-radius-full: 999px;
+
+  --ep-dur-fast: 100ms;
+  --ep-dur-base: 150ms;
+  --ep-dur-slow: 220ms;
+  --ep-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  --ep-font: "Geist Sans", Geist, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --ep-font-mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ep-editor {
+    --ep-dur-fast: 0ms;
+    --ep-dur-base: 0ms;
+    --ep-dur-slow: 0ms;
+  }
+  .ep-editor *,
+  .ep-editor *::before,
+  .ep-editor *::after {
+    animation-duration: 0ms !important;
+    transition-duration: 0ms !important;
+    transform: none !important;
+  }
+}

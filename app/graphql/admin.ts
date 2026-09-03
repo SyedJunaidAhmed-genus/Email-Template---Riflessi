@@ -11,3 +11,15 @@ export const SHOP_QUERY = `#graphql
     }
   }
 `;
+
+export const SHOP_POLICIES_QUERY = `#graphql
+  query EmailPopupShopPolicies {
+    shop {
+      name
+      shopPolicies {
+        type
+        url
+      }
+    }
+  }
+`;

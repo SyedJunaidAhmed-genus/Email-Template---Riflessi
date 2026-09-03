@@ -1,4 +1,5 @@
 import supabase from "../db.server";
+import { decryptSecret, encryptSecret, isEncryptedSecret } from "./crypto.server";
 
 const KLAVIYO_REVISION = "2025-04-15";
 const KLAVIYO_BASE = "https://a.klaviyo.com/api";
@@ -14,6 +15,10 @@ type KlaviyoAccount = {
 };
 
 export type KlaviyoList = { id: string; name: string };
+
+function plaintextApiKey(stored: string): string {
+  return isEncryptedSecret(stored) ? decryptSecret(stored) : stored;
+}
 
 async function klaviyoFetch(
   apiKey: string,
@@ -89,7 +94,7 @@ export async function saveKlaviyoAccount(input: {
   const { error } = await supabase.from("klaviyo_accounts").upsert(
     {
       shop_id: input.shopId,
-      api_key_ciphertext: input.apiKey.trim(),
+      api_key_ciphertext: encryptSecret(input.apiKey.trim()),
       list_id: input.listId,
       list_name: input.listName || list?.name || null,
       is_active: true,
@@ -173,20 +178,24 @@ export async function flushKlaviyoForShop(shopId: string) {
     return;
   }
 
-  const response = await klaviyoFetch(account.api_key_ciphertext, "/profile-subscription-bulk-create-jobs/", {
-    method: "POST",
-    body: JSON.stringify({
-      data: {
-        type: "profile-subscription-bulk-create-job",
-        attributes: {
-          profiles: { data: profiles },
+  const response = await klaviyoFetch(
+    plaintextApiKey(account.api_key_ciphertext),
+    "/profile-subscription-bulk-create-jobs/",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        data: {
+          type: "profile-subscription-bulk-create-job",
+          attributes: {
+            profiles: { data: profiles },
+          },
+          relationships: {
+            list: { data: { type: "list", id: account.list_id } },
+          },
         },
-        relationships: {
-          list: { data: { type: "list", id: account.list_id } },
-        },
-      },
-    }),
-  });
+      }),
+    },
+  );
 
   const ids = subscribers.map((row) => row.id);
   if (!response.ok) {

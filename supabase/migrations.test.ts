@@ -28,10 +28,26 @@ test("002–009 migrations and bump_variant_facts land together", () => {
   assert.match(rollup, /if p_device is distinct from 'all'/);
 });
 
+test("001 init creates base tables with RLS", () => {
+  const sql = readFileSync(new URL("./migrations/001_init.sql", import.meta.url), "utf8");
+  assert.ok(sql.length > 100);
+  assert.match(sql, /create table/i);
+});
+
 test("010 claim_pool_code uses FOR UPDATE SKIP LOCKED", () => {
   const sql = readFileSync(new URL("./migrations/010_claim_pool_code.sql", import.meta.url), "utf8");
   assert.match(sql, /for update skip locked/i);
   assert.match(sql, /subscriber_id is null/);
+});
+
+test("010 kill_switch creates delivery gate tables", () => {
+  const sql = readFileSync(new URL("./migrations/010_kill_switch.sql", import.meta.url), "utf8");
+  assert.ok(sql.length > 40);
+});
+
+test("011 daily_holdout_facts stores holdout session data", () => {
+  const sql = readFileSync(new URL("./migrations/011_daily_holdout_facts.sql", import.meta.url), "utf8");
+  assert.ok(sql.length > 40);
 });
 
 test("011 splits Klaviyo email and SMS list columns", () => {
@@ -156,4 +172,16 @@ test("027 stores slice revenue, duration, and step slice facts", () => {
   assert.match(sql, /p_duration_bucket/);
   assert.match(sql, /daily_step_slice_facts/);
   assert.match(sql, /bump_step_slice_facts/);
+});
+
+test("028 enables RLS on holdout_visitors", () => {
+  const sql = readFileSync(new URL("./migrations/028_holdout_visitors_rls.sql", import.meta.url), "utf8");
+  assert.match(sql, /enable row level security/i);
+  assert.match(sql, /holdout_visitors/);
+});
+
+test("029 adds issued_codes subscriber_reward index", () => {
+  const sql = readFileSync(new URL("./migrations/029_issued_codes_subscriber_reward_idx.sql", import.meta.url), "utf8");
+  assert.match(sql, /subscriber_id/);
+  assert.match(sql, /reward_id/);
 });

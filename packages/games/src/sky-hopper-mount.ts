@@ -117,6 +117,7 @@ export function mountSkyHopper(ctx: GameContext<SkyHopperConfig>): GameInstance 
     ctx.emit({ type: "progress", value: 1 - world.timeLeft / timeLimit });
     if (!world.alive) {
       ensureStart();
+      finish(world.score);
       overlay();
       return;
     }

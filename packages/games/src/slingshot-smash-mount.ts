@@ -154,7 +154,7 @@ export function mountSlingshotSmash(ctx: GameContext<SlingshotSmashConfig>): Gam
     overlay();
     if (ended() && !shot?.live) {
       ensureStart();
-      claim.style.display = "";
+      finish();
       return;
     }
     raf = requestAnimationFrame(tick);

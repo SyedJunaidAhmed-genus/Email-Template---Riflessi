@@ -150,6 +150,7 @@ export function EditorWorkspace({
   const replaceStepId = useRef<string | null>(null);
   const paletteRef = useRef<string[]>([]);
   const appliedImport = useRef<string | null>(null);
+  const keyHandlerRef = useRef<(event: KeyboardEvent) => void>(() => {});
   const revisions: EditorWorkspaceData["revisions"] =
     fetcher.data && "revisions" in fetcher.data && Array.isArray(fetcher.data.revisions)
       ? (fetcher.data.revisions as EditorWorkspaceData["revisions"])
@@ -396,44 +397,46 @@ export function EditorWorkspace({
 
   const insertType = (type: ElementType) => insertTypeAt(insertParentId, type);
 
+  keyHandlerRef.current = (event: KeyboardEvent) => {
+    const target = event.target as HTMLElement | null;
+    if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable)) {
+      return;
+    }
+    const key = event.key.toLowerCase();
+    if ((event.metaKey || event.ctrlKey) && key === "z") {
+      event.preventDefault();
+      if (event.shiftKey) redo();
+      else undo();
+      return;
+    }
+    if ((event.metaKey || event.ctrlKey) && key === "d" && selectedId) {
+      event.preventDefault();
+      pushDoc(duplicateElement(doc, selectedId, makeIdFactory(doc)));
+      return;
+    }
+    if (event.key === "Escape") {
+      setSelectedId(null);
+      setInsertTool("select");
+      setInsertOpen(false);
+      return;
+    }
+    if ((event.key === "Delete" || event.key === "Backspace") && selectedId) {
+      event.preventDefault();
+      pushDoc(removeElement(doc, selectedId));
+      setSelectedId(null);
+      return;
+    }
+    if (!event.metaKey && !event.ctrlKey && INSERT_SHORTCUTS[key]) {
+      event.preventDefault();
+      insertType(INSERT_SHORTCUTS[key]);
+    }
+  };
+
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable)) {
-        return;
-      }
-      const key = event.key.toLowerCase();
-      if ((event.metaKey || event.ctrlKey) && key === "z") {
-        event.preventDefault();
-        if (event.shiftKey) redo();
-        else undo();
-        return;
-      }
-      if ((event.metaKey || event.ctrlKey) && key === "d" && selectedId) {
-        event.preventDefault();
-        pushDoc(duplicateElement(doc, selectedId, makeIdFactory(doc)));
-        return;
-      }
-      if (event.key === "Escape") {
-        setSelectedId(null);
-        setInsertTool("select");
-        setInsertOpen(false);
-        return;
-      }
-      if ((event.key === "Delete" || event.key === "Backspace") && selectedId) {
-        event.preventDefault();
-        pushDoc(removeElement(doc, selectedId));
-        setSelectedId(null);
-        return;
-      }
-      if (!event.metaKey && !event.ctrlKey && INSERT_SHORTCUTS[key]) {
-        event.preventDefault();
-        insertType(INSERT_SHORTCUTS[key]);
-      }
-    };
+    const onKey = (event: KeyboardEvent) => keyHandlerRef.current(event);
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  });
+  }, []);
 
   return (
     <div className="ep-editor" data-theme={theme}>

@@ -510,7 +510,7 @@ function closeButton(
   const delay = Math.min(Math.max(doc.settings.closeButton.delayMs, 0), 3000);
   button.style.cssText =
     "position:absolute;top:8px;z-index:2;border:0;background:transparent;font-size:22px;line-height:1;cursor:pointer;color:inherit;" +
-    (pos === "top-left" || pos === "outside-top-right" ? "left:8px;" : "right:8px;");
+    (pos === "outside-top-right" ? "right:-12px;top:-12px;" : pos === "top-left" ? "left:8px;" : "right:8px;");
   const view = page.defaultView;
   if (delay > 0 && view) {
     button.disabled = true;

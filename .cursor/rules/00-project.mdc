@@ -1,0 +1,22 @@
+---
+description: Core rules for the Email Popup Shopify app
+alwaysApply: true
+---
+SPEC.md in the repo root is the source of truth. Open the relevant section
+before working on anything.
+- Section 1: audit of what already exists here. A lot works. Do not rebuild it.
+- Section 1.7: known defects in the current code, with fixes.
+- Section 22: the build plan, one commit per numbered task.
+- Section 23: what is deliberately out of scope.
+STACK: React Router 7 + Supabase on Heroku. NOT Next.js. NOT Prisma. Routes are
+React Router modules exporting loader/action. DB is @supabase/supabase-js with
+the service role key, server-side only. Admin UI is Polaris web components.
+RULES:
+1. One task, one commit. No drive-by refactors.
+2. Never break the storefront. Anything in extensions/popup-embed/ runs on live
+   merchant stores. Wrap everything, fail silently.
+3. Do not invent product decisions. Not specified? Check Section 23. Not there
+   either? Stop and ask.
+4. Do not invent visual design. Section 10 is complete and every colour in it is
+   contrast-verified. Do not add one that isn't there.
+5. npm run typecheck and npm run lint must pass before any task is done.

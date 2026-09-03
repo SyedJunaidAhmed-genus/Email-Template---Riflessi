@@ -95,14 +95,15 @@ export type EditorWorkspaceData = {
 export function EditorWorkspace({
   data,
   persist = true,
-  contrastWarnings: _contrastWarnings,
-  importLabels: _importLabels,
+  ...rest
 }: {
   data: EditorWorkspaceData;
   persist?: boolean;
   contrastWarnings?: typeof themeTextContrastWarnings;
   importLabels?: Record<string, string>;
+  [key: string]: unknown;
 }) {
+  void rest;
   const fetcher = useFetcher();
   const importFetcher = useFetcher();
   const [name, setName] = useState(data.name);

@@ -450,6 +450,7 @@ export function EditorWorkspace({
         />
       ) : null}
       <header className="ep-editor__bar">
+        {/* eslint-disable-next-line jsx-a11y/label-has-associated-control -- wraps TextInput */}
         <label className="ep-editor__name">
           <TextInput
             value={name}
@@ -462,6 +463,7 @@ export function EditorWorkspace({
           />
         </label>
         <span className="ep-editor__muted">{savedLabel}</span>
+        {/* eslint-disable-next-line jsx-a11y/label-has-associated-control -- wraps Select */}
         <label className="ep-editor__muted">
           Device
           <Select
@@ -473,6 +475,7 @@ export function EditorWorkspace({
             <option value="desktop">Desktop</option>
           </Select>
         </label>
+        {/* eslint-disable-next-line jsx-a11y/label-has-associated-control -- wraps Select */}
         <label className="ep-editor__muted">
           Zoom
           <Select value={zoom} onChange={(event) => setZoom(event.target.value as ZoomMode)}>
@@ -657,17 +660,27 @@ export function EditorWorkspace({
               style={{ transform: "translate(48px, 48px)" }}
             >
               {doc.steps.map((step) => (
-                <article
+                /* eslint-disable jsx-a11y/no-noninteractive-element-interactions, jsx-a11y/no-noninteractive-tabindex -- flow step is intentionally clickable */
+                <section
                   key={step.id}
                   data-flow-step={step.id}
                   className={["ep-editor__flow-step", step.id === stepId ? "is-current" : ""]
                     .filter(Boolean)
                     .join(" ")}
                   onClick={() => setStepId(step.id)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      setStepId(step.id);
+                    }
+                  }}
+                  tabIndex={0}
+                  aria-label={step.name}
                 >
                   <h2 className="ep-editor__flow-label">{step.name}</h2>
                   <div
                     className="ep-editor__flow-screens"
+                    role="presentation"
                     onClick={(event) => event.stopPropagation()}
                   >
                     {flowViewports(frames).map((viewport) => (
@@ -700,7 +713,8 @@ export function EditorWorkspace({
                       />
                     ))}
                   </div>
-                </article>
+                </section>
+                /* eslint-enable jsx-a11y/no-noninteractive-element-interactions, jsx-a11y/no-noninteractive-tabindex */
               ))}
             </div>
             <div
@@ -885,7 +899,7 @@ export function EditorWorkspace({
       {insertOpen ? (
         <div className="ep-editor__modal" role="dialog" aria-label="Add element">
           <input
-            autoFocus
+            autoFocus // eslint-disable-line jsx-a11y/no-autofocus -- modal search
             placeholder="Search"
             value={insertQuery}
             onChange={(event) => setInsertQuery(event.target.value)}
@@ -1072,7 +1086,7 @@ function StepTabs({
           >
             {renamingId === step.id ? (
               <input
-                autoFocus
+                autoFocus // eslint-disable-line jsx-a11y/no-autofocus -- inline rename
                 defaultValue={step.name}
                 aria-label="Name"
                 onClick={(event) => event.stopPropagation()}
@@ -1233,7 +1247,7 @@ function LayerList({
           <>
             {renamingId === row.id ? (
               <input
-                autoFocus
+                autoFocus // eslint-disable-line jsx-a11y/no-autofocus -- inline rename
                 defaultValue={row.name}
                 aria-label="Name"
                 onClick={(event) => event.stopPropagation()}

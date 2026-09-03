@@ -3,6 +3,7 @@ import type { HTMLAttributes, ReactNode } from "react";
 type Props = HTMLAttributes<HTMLDivElement> & {
   depth: number;
   selected?: boolean;
+  hovered?: boolean;
   label: string;
   typeLabel: string;
   trailing?: ReactNode;
@@ -15,6 +16,7 @@ type Props = HTMLAttributes<HTMLDivElement> & {
 export function LayerRow({
   depth,
   selected,
+  hovered,
   label,
   typeLabel,
   trailing,
@@ -34,6 +36,7 @@ export function LayerRow({
       className={[
         "ep-ui-layer",
         selected ? "is-selected" : "",
+        hovered ? "is-hovered" : "",
         dropWhere ? `is-drop-${dropWhere}` : "",
         className,
       ]

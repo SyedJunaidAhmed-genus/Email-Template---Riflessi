@@ -1193,6 +1193,7 @@ function LayerList({
         key={row.id}
         depth={row.depth}
         selected={row.id === selectedId}
+        hovered={row.id === hoveredId}
         dropWhere={drop?.id === row.id ? drop.where : null}
         label={`${row.name}${hidden?.mobile === false ? " · off mobile" : ""}${hidden?.desktop === false ? " · off desktop" : ""}`}
         typeLabel={row.type.replaceAll("_", " ")}

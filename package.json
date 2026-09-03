@@ -16,6 +16,7 @@
     "graphql-codegen": "graphql-codegen",
     "vite": "vite",
     "typecheck": "react-router typegen && tsc --noEmit",
+    "test:schema": "node --experimental-strip-types --no-warnings=ExperimentalWarning --test packages/schema/src/index.test.ts",
     "encrypt:klaviyo-keys": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/encrypt-klaviyo-keys.ts",
     "setup:local-key": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/ensure-local-env.ts",
     "setup:local": "node --experimental-strip-types --no-warnings=ExperimentalWarning scripts/ensure-local-env.ts",
@@ -64,7 +65,8 @@
   },
   "workspaces": {
     "packages": [
-      "extensions/*"
+      "extensions/*",
+      "packages/*"
     ]
   },
   "trustedDependencies": [

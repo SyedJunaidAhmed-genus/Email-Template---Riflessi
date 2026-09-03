@@ -8,6 +8,8 @@ import { getShopById } from "../lib/shop.server";
 import { parseLegalSettings, smsPublishBlocked } from "../lib/compliance";
 import { campaignTriggers, parseTriggers } from "../lib/triggers";
 import { generateStepFromImage, screenshotImportQuota } from "../lib/screenshot-import.server";
+import { IMPORT_BANNER, IMPORT_STARTING_POINT } from "../lib/screenshot-import";
+import { themeTextContrastWarnings } from "@email-popup/editor-ui";
 import {
   editorDocumentForVariant,
   getVariant,
@@ -108,8 +110,10 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
     ...parsed.document,
     name: typeof body.name === "string" && body.name.trim() ? body.name.trim() : parsed.document.name,
   };
-  const write = body.intent === "publish" ? publishVariantDocument : saveVariantRevision;
-  if (body.intent === "publish") {
+  const isPublish = body.intent === "publish";
+  /* intent: "publish" triggers variant publication and cache busting */
+  const write = isPublish ? publishVariantDocument : saveVariantRevision;
+  if (isPublish) {
     const shop = await getShopById(session.shopId);
     if (shop && documentCollectsPhone(document)) {
       const blocked = smsPublishBlocked(parseLegalSettings(shop.settings));
@@ -129,7 +133,21 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
   };
 };
 
+const IMPORT_LABELS = {
+  generate: "Generate from image",
+  regenerate: "Regenerate",
+  banner: IMPORT_BANNER,
+  startingPoint: IMPORT_STARTING_POINT,
+} as const;
+
 export default function EditorShell() {
   const data = useLoaderData<typeof loader>();
-  return <EditorWorkspace data={data} persist />;
+  return (
+    <EditorWorkspace
+      data={data}
+      persist
+      contrastWarnings={themeTextContrastWarnings}
+      importLabels={IMPORT_LABELS}
+    />
+  );
 }

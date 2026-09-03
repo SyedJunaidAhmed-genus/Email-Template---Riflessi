@@ -11,6 +11,7 @@
 <script>
   window.__EMAIL_POPUP_SHOP__ = {{ shop.permanent_domain | json }};
   window.__EMAIL_POPUP_PROXY__ = "/apps/capture";
+  window.__EMAIL_POPUP_TZ__ = {{ shop.iana_timezone | json }};
 </script>
 <script src="{{ 'popup.js' | asset_url }}" defer></script>
 

@@ -13,7 +13,7 @@ export default function PrivacyPolicy() {
       }}
     >
       <h1 style={{ fontSize: 28 }}>Privacy Policy</h1>
-      <p>Last updated: August 29, 2026</p>
+      <p>Last updated: September 5, 2026</p>
       <p>
         {APP_NAME} (&quot;the App&quot;) is operated by Genus Tech. This policy
         explains how we collect, use, store, and delete data when merchants
@@ -34,7 +34,12 @@ export default function PrivacyPolicy() {
         <li>Campaign configuration (copy, design, triggers, and status)</li>
         <li>
           Subscriber contact details entered in popups (email and/or phone),
-          consent flags, page URL, and referrer
+          name if provided, consent flags, page URL, and referrer
+        </li>
+        <li>
+          Shopify customer email and phone when needed to tag customers, match
+          orders for attribution, and fulfill GDPR data-request or redact
+          webhooks
         </li>
         <li>
           Aggregated storefront event counts (views, opens, submits) used for
@@ -74,8 +79,9 @@ export default function PrivacyPolicy() {
       <h2 style={{ fontSize: 18, marginTop: 28 }}>Data storage & security</h2>
       <p style={{ fontSize: 15, color: "#444" }}>
         Data is stored on secure cloud infrastructure (PostgreSQL on Supabase).
-        Data is transmitted over encrypted connections (HTTPS/TLS). Access is
-        limited to what is required to operate the App.
+        The App is hosted on Fly.io. Data is transmitted over encrypted
+        connections (HTTPS/TLS). Access is limited to what is required to
+        operate the App.
       </p>
 
       <h2 style={{ fontSize: 18, marginTop: 28 }}>Data retention & deletion</h2>

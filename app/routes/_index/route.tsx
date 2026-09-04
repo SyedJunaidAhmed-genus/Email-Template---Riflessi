@@ -53,6 +53,11 @@ export default function App() {
             synced for marketing flows.
           </li>
         </ul>
+        <p className={styles.text}>
+          <a href="/privacy-policy">Privacy policy</a>
+          {" · "}
+          <a href="/support">Support</a>
+        </p>
       </div>
     </div>
   );

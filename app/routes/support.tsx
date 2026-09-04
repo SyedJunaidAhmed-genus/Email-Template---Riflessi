@@ -34,7 +34,7 @@ export default function SupportPage() {
         <li>Connect Klaviyo so captured emails sync automatically</li>
       </ol>
       <p style={{ fontSize: 15 }}>
-        <a href="/privacy" style={{ color: "#008060" }}>
+        <a href="/privacy-policy" style={{ color: "#008060" }}>
           Privacy Policy
         </a>
       </p>

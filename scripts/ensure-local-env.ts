@@ -40,7 +40,7 @@ function isUnset(value: string | undefined): boolean {
   return (
     value.includes("YOUR_PROJECT") ||
     value.includes("YOUR_PASSWORD") ||
-    value === "https://email-popup-05fef488e648.herokuapp.com"
+    value === "https://genus-email-popup.fly.dev"
   );
 }
 

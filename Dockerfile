@@ -5,14 +5,16 @@ EXPOSE 3000
 
 WORKDIR /app
 
-ENV NODE_ENV=production
-
 COPY package.json package-lock.json* ./
+COPY packages ./packages
+COPY extensions ./extensions
 
-RUN npm ci --omit=dev && npm cache clean --force
+RUN npm ci && npm cache clean --force
 
 COPY . .
 
+ENV EMBED_BUILD_ID=prod
 RUN npm run build
 
+ENV NODE_ENV=production
 CMD ["npm", "run", "docker-start"]

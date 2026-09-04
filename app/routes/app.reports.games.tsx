@@ -167,7 +167,7 @@ export default function GamePerformanceReport() {
 
   return (
     <s-page heading="Game performance">
-      <s-stack direction="block" gap="base">
+      <s-stack direction="block" gap="large">
         <ReportNav current="/app/reports/games" />
         <s-paragraph>{data.conclusion}</s-paragraph>
         <ReportFilterBar

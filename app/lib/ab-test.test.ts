@@ -123,6 +123,7 @@ test("campaign and history routes expose probability to win and all four outcome
   assert.match(campaign, /name="variantId"/);
   assert.match(campaign, />\s*Edit\s*</);
   assert.match(campaign, /Holdout %/);
+  assert.match(campaign, /Preview/);
   assert.match(campaign, /You are giving up popups for 1 in 10 visitors/);
   const server = readFileSync(new URL("./ab-tests.server.ts", import.meta.url), "utf8");
   assert.match(server, /outcome: "stopped"/);

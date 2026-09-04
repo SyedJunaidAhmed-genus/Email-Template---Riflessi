@@ -187,6 +187,7 @@ export default function BillingPage() {
 
   return (
     <s-page heading="Choose your plan">
+      <s-stack direction="block" gap="large">
       {!billingContext.hasPaidPlan && (
         <s-section>
           <s-banner tone="info">
@@ -333,6 +334,7 @@ export default function BillingPage() {
           })}
         </div>
       </s-section>
+      </s-stack>
 
       <style>{planStyles}</style>
     </s-page>

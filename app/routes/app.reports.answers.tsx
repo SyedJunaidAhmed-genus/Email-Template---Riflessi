@@ -88,7 +88,7 @@ export default function AnswersReport() {
 
   return (
     <s-page heading="Answers">
-      <s-stack direction="block" gap="base">
+      <s-stack direction="block" gap="large">
         <ReportNav current="/app/reports/answers" />
         <s-paragraph>Distribution of quiz answers, from answer facts.</s-paragraph>
         <ReportFilterBar

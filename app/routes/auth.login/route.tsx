@@ -1,49 +1,35 @@
-import { AppProvider } from "@shopify/shopify-app-react-router/react";
-import { useState } from "react";
-import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
-import { Form, useActionData, useLoaderData } from "react-router";
+import type { LoaderFunctionArgs } from "react-router";
+import { useLoaderData } from "react-router";
 
+import { APP_NAME } from "../../constants/branding";
 import { login } from "../../shopify.server";
-import { loginErrorMessage } from "./error.server";
+import styles from "../_index/styles.module.css";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
-  const errors = loginErrorMessage(await login(request));
+  const url = new URL(request.url);
 
-  return { errors, apiKey: process.env.SHOPIFY_API_KEY || "" };
-};
+  // Shopify admin / App Store send the shop. Continue that flow; never collect
+  // a shop domain from the merchant on this page (requirement 2.3.1).
+  if (url.searchParams.get("shop")) {
+    await login(request);
+  }
 
-export const action = async ({ request }: ActionFunctionArgs) => {
-  const errors = loginErrorMessage(await login(request));
-
-  return {
-    errors,
-  };
+  return { appName: APP_NAME };
 };
 
 export default function Auth() {
-  const loaderData = useLoaderData<typeof loader>();
-  const actionData = useActionData<typeof action>();
-  const [shop, setShop] = useState("");
-  const { errors } = actionData || loaderData;
+  const { appName } = useLoaderData<typeof loader>();
 
   return (
-    <AppProvider apiKey={loaderData.apiKey}>
-      <s-page>
-        <Form method="post">
-        <s-section heading="Log in">
-          <s-text-field
-            name="shop"
-            label="Shop domain"
-            details="example.myshopify.com"
-            value={shop}
-            onChange={(e) => setShop(e.currentTarget.value)}
-            autocomplete="on"
-            error={errors.shop}
-          ></s-text-field>
-          <s-button type="submit">Log in</s-button>
-        </s-section>
-        </Form>
-      </s-page>
-    </AppProvider>
+    <div className={styles.index}>
+      <div className={styles.content}>
+        <h1 className={styles.heading}>{appName}</h1>
+        <p className={styles.text}>
+          Install this app from the Shopify App Store or from Apps in your
+          Shopify admin. Installation always starts on Shopify, not from this
+          page.
+        </p>
+      </div>
+    </div>
   );
 }

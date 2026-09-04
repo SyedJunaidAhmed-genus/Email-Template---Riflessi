@@ -90,7 +90,7 @@ export default function AttributedOrdersReport() {
 
   return (
     <s-page heading="Attributed orders">
-      <s-stack direction="block" gap="base">
+      <s-stack direction="block" gap="large">
         <ReportNav current="/app/reports/attributed" />
         <s-paragraph>
           Orders from people who signed up through a popup, whether or not they used the code.

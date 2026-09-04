@@ -111,7 +111,7 @@ export default function IntegrationsPage() {
 
   return (
     <s-page heading="Integrations">
-      <s-stack direction="block" gap="base">
+      <s-stack direction="block" gap="large">
         <s-section heading="Shopify">
           <s-stack direction="block" gap="base">
             <Form method="post">

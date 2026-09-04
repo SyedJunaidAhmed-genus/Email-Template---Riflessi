@@ -85,7 +85,7 @@ export default function LtvReport() {
 
   return (
     <s-page heading="LTV">
-      <s-stack direction="block" gap="base">
+      <s-stack direction="block" gap="large">
         <ReportNav current="/app/reports/ltv" />
         <s-paragraph>
           Attributed revenue and order count since capture, bucketed by capture month, campaign, and game.

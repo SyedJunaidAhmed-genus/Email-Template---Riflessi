@@ -97,7 +97,7 @@ export default function CodePerformanceReport() {
 
   return (
     <s-page heading="Code performance">
-      <s-stack direction="block" gap="base">
+      <s-stack direction="block" gap="large">
         <ReportNav current="/app/reports/codes" />
         <s-paragraph>
           Issued, redeemed, redemption rate, revenue, and average order value per reward, next to the store baseline

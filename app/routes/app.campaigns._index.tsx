@@ -44,7 +44,7 @@ export default function CampaignsIndex() {
 
   return (
     <s-page heading="Campaigns">
-      <s-stack direction="block" gap="base">
+      <s-stack direction="block" gap="large">
         <AppEmbedSetupBanner />
         <MerchantPausedBanner
           paused={shop.popups_paused_by_merchant}

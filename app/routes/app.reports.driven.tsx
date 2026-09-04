@@ -90,7 +90,7 @@ export default function DrivenOrdersReport() {
 
   return (
     <s-page heading="Driven orders">
-      <s-stack direction="block" gap="base">
+      <s-stack direction="block" gap="large">
         <ReportNav current="/app/reports/driven" />
         <s-paragraph>
           Orders that used one of our discount codes. This set is strictly smaller than attributed orders.

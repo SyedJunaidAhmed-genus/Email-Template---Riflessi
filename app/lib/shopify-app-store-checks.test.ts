@@ -1,0 +1,43 @@
+/* eslint-env node */
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+import { APP_BRIDGE_CDN_URL, SHOPIFY_API_KEY_META_NAME } from "./app-bridge-document.ts";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
+
+function readApp(relativePath: string) {
+  return readFileSync(join(root, relativePath), "utf8");
+}
+
+test("landing page does not ask merchants to type a shop domain", () => {
+  const source = readApp("app/routes/_index/route.tsx");
+  assert.doesNotMatch(source, /name=["']shop["']/);
+  assert.doesNotMatch(source, /Shop domain/);
+  assert.match(source, /Install from the Shopify/);
+});
+
+test("auth login does not ask merchants to type a shop domain", () => {
+  const source = readApp("app/routes/auth.login/route.tsx");
+  assert.doesNotMatch(source, /name=["']shop["']/);
+  assert.doesNotMatch(source, /Shop domain/);
+  assert.match(source, /Installation always starts on Shopify/);
+});
+
+test("document head loads App Bridge from Shopify CDN before other scripts", () => {
+  const source = readApp("app/root.tsx");
+  const constants = readApp("app/lib/app-bridge-document.ts");
+  assert.match(constants, /shopify-api-key/);
+  assert.match(constants, /cdn\.shopify\.com\/shopifycloud\/app-bridge\.js/);
+  const metaIndex = source.indexOf("name={SHOPIFY_API_KEY_META_NAME}");
+  const bridgeIndex = source.indexOf("src={APP_BRIDGE_CDN_URL}");
+  const linksIndex = source.indexOf("<Links");
+  assert.ok(metaIndex > 0, "shopify-api-key meta is present");
+  assert.ok(bridgeIndex > metaIndex, "App Bridge script follows the api key meta");
+  assert.ok(linksIndex > bridgeIndex, "App Bridge is the first script, before Links");
+  assert.equal(APP_BRIDGE_CDN_URL, "https://cdn.shopify.com/shopifycloud/app-bridge.js");
+  assert.equal(SHOPIFY_API_KEY_META_NAME, "shopify-api-key");
+});

@@ -60,7 +60,7 @@ export default function AbTestsHistory() {
 
   return (
     <s-page heading="Tests">
-      <s-stack direction="block" gap="base">
+      <s-stack direction="block" gap="large">
         <s-paragraph>
           A permanent log of every test: name, campaign, dates, variants, outcome (ongoing,
           winner, inconclusive, stopped), and winner.

@@ -259,7 +259,7 @@ export default function Dashboard() {
 
   return (
     <s-page heading={APP_NAME}>
-      <s-stack direction="block" gap="base">
+      <s-stack direction="block" gap="large">
         <s-paragraph color="subdued">
           Show templates on your storefront, collect emails and SMS, and send every
           subscriber to Klaviyo for marketing.

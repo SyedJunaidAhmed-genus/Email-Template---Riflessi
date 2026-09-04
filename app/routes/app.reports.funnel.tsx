@@ -141,7 +141,7 @@ export default function FunnelReport() {
 
   return (
     <s-page heading="Funnel">
-      <s-stack direction="block" gap="base">
+      <s-stack direction="block" gap="large">
         <ReportNav current="/app/reports/funnel" />
         {data.drop ? (
           <s-banner heading="Largest drop" tone="warning">

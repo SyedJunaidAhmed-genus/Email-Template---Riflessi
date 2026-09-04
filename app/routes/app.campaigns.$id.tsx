@@ -31,6 +31,8 @@ import { DEFAULT_CAMPAIGN_CONFIG, type CampaignConfig } from "../lib/types";
 import { embeddedRedirect } from "../lib/embedded-app.server";
 import { CampaignTriggers, triggersFromForm } from "../components/campaign-triggers";
 import { CampaignTargeting, targetingFromForm } from "../components/campaign-targeting";
+import { CampaignPreview } from "../components/campaign-preview";
+import { campaignPreviewDocument } from "../lib/campaign-preview";
 import { parseFrequency } from "../lib/frequency";
 import { AppEmbedSetupBanner } from "../components/ui";
 import { createReward, listRewards } from "../lib/rewards.server";
@@ -93,7 +95,19 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
       })),
     };
   }
-  return { campaign, rewards, variants, ab, defaultVariantId: variant.id };
+  return {
+    campaign,
+    rewards,
+    variants,
+    ab,
+    defaultVariantId: variant.id,
+    previewDocument: campaignPreviewDocument({
+      campaignId: campaign.id,
+      name: campaign.name,
+      config: campaign.config,
+      document: variant.document,
+    }),
+  };
 };
 
 function configFromForm(form: FormData, current?: CampaignConfig): CampaignConfig {
@@ -264,7 +278,7 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
 };
 
 export default function CampaignEditor() {
-  const { campaign, rewards, variants, ab } = useLoaderData<typeof loader>();
+  const { campaign, rewards, variants, ab, previewDocument } = useLoaderData<typeof loader>();
   const actionData = useActionData<typeof action>();
   const navigation = useNavigation();
   const config = campaign.config;
@@ -278,7 +292,7 @@ export default function CampaignEditor() {
 
   return (
     <s-page heading={campaign.name}>
-      <s-stack direction="block" gap="base">
+      <s-stack direction="block" gap="large">
         <AppEmbedSetupBanner />
         {actionData && "success" in actionData && actionData.success ? (
           <s-banner tone="success">{actionData.success}</s-banner>
@@ -287,6 +301,8 @@ export default function CampaignEditor() {
           <s-banner tone="critical">{actionData.error}</s-banner>
         ) : null}
 
+        <s-grid gridTemplateColumns="minmax(0, 1fr) minmax(280px, 360px)" gap="large">
+          <s-stack direction="block" gap="large">
         <Form method="post">
           <input type="hidden" name="intent" value="openEditor" />
           <s-button type="submit" variant="primary" {...(busy ? { loading: true } : {})}>
@@ -385,6 +401,7 @@ export default function CampaignEditor() {
 
         <Form method="post">
           <input type="hidden" name="intent" value="save" />
+          <s-stack direction="block" gap="large">
           <s-section heading="Content">
             <s-stack direction="block" gap="base">
               <s-text-field
@@ -437,17 +454,14 @@ export default function CampaignEditor() {
           <s-section heading="Reward">
             <s-stack direction="block" gap="base">
               <s-text color="subdued">{UNIQUE_TRADEOFF}</s-text>
-              <label>
-                Reward for this campaign
-                <select name="rewardId" defaultValue={config.rewardId || ""}>
-                  <option value="">None</option>
-                  {rewards.map((reward) => (
-                    <option key={reward.id} value={reward.id}>
-                      {reward.name} ({reward.codeMode})
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <s-select name="rewardId" label="Reward for this campaign" value={config.rewardId || ""}>
+                <s-option value="">None</s-option>
+                {rewards.map((reward) => (
+                  <s-option key={reward.id} value={reward.id}>
+                    {reward.name} ({reward.codeMode})
+                  </s-option>
+                ))}
+              </s-select>
             </s-stack>
           </s-section>
 
@@ -500,6 +514,7 @@ export default function CampaignEditor() {
               Save
             </s-button>
           </s-stack>
+          </s-stack>
         </Form>
 
         <Form method="post">
@@ -507,23 +522,17 @@ export default function CampaignEditor() {
           <s-section heading="New reward">
             <s-stack direction="block" gap="base">
               <s-text-field name="rewardName" label="Name" value="Welcome discount" />
-              <label>
-                Kind
-                <select name="kind" defaultValue="percentage">
-                  <option value="percentage">Percentage</option>
-                  <option value="fixed_amount">Fixed amount</option>
-                  <option value="free_shipping">Free shipping</option>
-                  <option value="message_only">Message only</option>
-                </select>
-              </label>
+              <s-select name="kind" label="Kind" value="percentage">
+                <s-option value="percentage">Percentage</s-option>
+                <s-option value="fixed_amount">Fixed amount</s-option>
+                <s-option value="free_shipping">Free shipping</s-option>
+                <s-option value="message_only">Message only</s-option>
+              </s-select>
               <s-text-field name="value" label="Value (percent or amount)" value="10" />
-              <label>
-                Code mode
-                <select name="codeMode" defaultValue="unique">
-                  <option value="unique">Unique (one code per subscriber)</option>
-                  <option value="shared">Shared (one code for everyone)</option>
-                </select>
-              </label>
+              <s-select name="codeMode" label="Code mode" value="unique">
+                <s-option value="unique">Unique (one code per subscriber)</s-option>
+                <s-option value="shared">Shared (one code for everyone)</s-option>
+              </s-select>
               <s-text color="subdued">{UNIQUE_TRADEOFF}</s-text>
               <s-text-field name="codePrefix" label="Unique code prefix" value="WELCOME" />
               <s-text-field name="sharedCode" label="Shared code (if shared)" value="" />
@@ -558,6 +567,9 @@ export default function CampaignEditor() {
             Delete campaign
           </s-button>
         </Form>
+          </s-stack>
+          <CampaignPreview document={previewDocument} name={campaign.name} />
+        </s-grid>
       </s-stack>
     </s-page>
   );

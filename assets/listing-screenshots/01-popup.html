@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>listing shot</title>
+  <style>
+    html, body { margin: 0; width: 1600px; height: 900px; overflow: hidden; }
+    body { font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; background: #f4f1ec; }
+    .store { width: 1600px; height: 900px; position: relative; }
+    .nav { height: 64px; background: #fff; display: flex; align-items: center; padding: 0 48px; border-bottom: 1px solid #e6e1d8; }
+    .brand { font-weight: 650; letter-spacing: -0.02em; color: #17150f; font-size: 18px; }
+    .nav-links { margin-left: auto; display: flex; gap: 28px; color: #3a362c; font-size: 14px; }
+    .hero { padding: 36px 48px 0; }
+    .hero h1 { margin: 0 0 8px; font-size: 28px; letter-spacing: -0.03em; color: #17150f; }
+    .hero p { margin: 0 0 24px; color: #6b6559; font-size: 14px; }
+    .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; padding: 0 48px; }
+    .card { background: #fff; border-radius: 12px; overflow: hidden; }
+    .swatch { height: 168px; }
+    .meta { padding: 12px 14px 16px; }
+    .meta b { display: block; font-size: 14px; color: #17150f; }
+    .meta span { color: #6b6559; font-size: 13px; }
+    .overlay { position: absolute; inset: 0; background: rgba(23,21,15,.42); display: flex; align-items: center; justify-content: center; }
+    .popup { width: 380px; background: #fff; border-radius: 20px; padding: 28px 28px 24px; box-shadow: 0 24px 60px rgba(23,21,15,.22); position: relative; }
+    .close { position: absolute; top: 14px; right: 16px; width: 28px; height: 28px; border: 0; background: #f4f1e9; border-radius: 50%; color: #3a362c; font-size: 16px; }
+    .wheel { width: 220px; height: 220px; margin: 8px auto 18px; border-radius: 50%; background:
+      conic-gradient(#c43a22 0 45deg, #fbf9f4 45deg 90deg, #c43a22 90deg 135deg, #fbf9f4 135deg 180deg,
+      #c43a22 180deg 225deg, #fbf9f4 225deg 270deg, #c43a22 270deg 315deg, #fbf9f4 315deg 360deg);
+      box-shadow: inset 0 0 0 8px #fff, 0 8px 20px rgba(23,21,15,.08);
+      position: relative;
+    }
+    .wheel::after { content: ""; position: absolute; inset: 92px; background: #c43a22; border: 4px solid #fff; border-radius: 50%; }
+    .pointer { width: 0; height: 0; border-left: 10px solid transparent; border-right: 10px solid transparent; border-bottom: 16px solid #fff; margin: 0 auto -6px; filter: drop-shadow(0 1px 0 #c43a22); }
+    .field { height: 44px; border: 1px solid #dfdace; border-radius: 10px; display: flex; align-items: center; padding: 0 14px; color: #6b6559; font-size: 14px; margin-bottom: 10px; }
+    .btn { height: 44px; border: 0; border-radius: 10px; background: #c43a22; color: #fff; width: 100%; font-size: 14px; font-weight: 650; letter-spacing: .04em; }
+  </style>
+</head>
+<body>
+  <div class="store">
+    <div class="nav">
+      <div class="brand">North &amp; Oak</div>
+      <div class="nav-links"><span>Shop</span><span>About</span><span>Journal</span></div>
+    </div>
+    <div class="hero">
+      <h1>New arrivals</h1>
+      <p>Summer knits and everyday layers.</p>
+    </div>
+    <div class="grid">
+      <div class="card"><div class="swatch" style="background:#c9b8a4"></div><div class="meta"><b>Canvas tote</b><span>$48</span></div></div>
+      <div class="card"><div class="swatch" style="background:#8a6a4f"></div><div class="meta"><b>Wool overshirt</b><span>$128</span></div></div>
+      <div class="card"><div class="swatch" style="background:#d8cfc2"></div><div class="meta"><b>Linen shirt</b><span>$78</span></div></div>
+      <div class="card"><div class="swatch" style="background:#5c4a3a"></div><div class="meta"><b>Leather belt</b><span>$58</span></div></div>
+    </div>
+    <div class="overlay">
+      <div class="popup">
+        <button class="close" type="button" aria-label="Close">×</button>
+        <div class="pointer"></div>
+        <div class="wheel"></div>
+        <div class="field">Email</div>
+        <button class="btn" type="button">SPIN</button>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

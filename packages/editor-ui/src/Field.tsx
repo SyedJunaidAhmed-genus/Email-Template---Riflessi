@@ -1,4 +1,5 @@
 import type { InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from "react";
+import { CaretDown } from "@phosphor-icons/react";
 
 type FieldProps = {
   label: string;
@@ -24,5 +25,13 @@ export function TextInput(props: InputHTMLAttributes<HTMLInputElement>) {
 }
 
 export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
-  return <select {...props} className={["ep-ui-input", props.className].filter(Boolean).join(" ")} />;
+  return (
+    <span className="ep-ui-select">
+      <select
+        {...props}
+        className={["ep-ui-input", "ep-ui-input--select", props.className].filter(Boolean).join(" ")}
+      />
+      <CaretDown className="ep-ui-select__caret" size={16} weight="regular" aria-hidden />
+    </span>
+  );
 }

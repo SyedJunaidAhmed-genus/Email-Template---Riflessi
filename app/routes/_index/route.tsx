@@ -1,7 +1,6 @@
 import type { LoaderFunctionArgs } from "react-router";
-import { redirect, Form, useLoaderData } from "react-router";
+import { redirect, useLoaderData } from "react-router";
 
-import { login } from "../../shopify.server";
 import { APP_NAME } from "../../constants/branding";
 
 import styles from "./styles.module.css";
@@ -13,36 +12,25 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     throw redirect(`/app?${url.searchParams.toString()}`);
   }
 
-  return { showForm: Boolean(login) };
+  return { appName: APP_NAME };
 };
 
 export default function App() {
-  const { showForm } = useLoaderData<typeof loader>();
+  const { appName } = useLoaderData<typeof loader>();
 
   return (
     <div className={styles.index}>
       <div className={styles.content}>
-        <h1 className={styles.heading}>{APP_NAME}</h1>
+        <h1 className={styles.heading}>{appName}</h1>
         <p className={styles.text}>
           Email and SMS popups for Shopify. Capture subscribers on your storefront
           and send every signup to Klaviyo.
         </p>
-        {showForm && (
-          <Form className={styles.form} method="post" action="/auth/login">
-            <label className={styles.label}>
-              <span>Shop domain</span>
-              <input className={styles.input} type="text" name="shop" />
-              <span>e.g: my-shop-domain.myshopify.com</span>
-            </label>
-            <button className={styles.button} type="submit">
-              Log in
-            </button>
-          </Form>
-        )}
         <ul className={styles.list}>
           <li>
-            <strong>Works for every merchant.</strong> Install from Shopify admin.
-            No pasted Admin API tokens.
+            <strong>Works for every merchant.</strong> Install from the Shopify
+            App Store or from Apps in your Shopify admin. No pasted Admin API
+            tokens.
           </li>
           <li>
             <strong>Templates on the storefront.</strong> Publish a popup; visitors

@@ -249,7 +249,7 @@ export default function SettingsPage() {
 
   return (
     <s-page heading="Settings">
-      <s-stack direction="block" gap="base">
+      <s-stack direction="block" gap="large">
         <s-box
           padding="base"
           border="base"

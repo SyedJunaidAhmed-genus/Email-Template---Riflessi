@@ -90,7 +90,7 @@ export default function SubscribersPage() {
 
   return (
     <s-page heading="Subscribers">
-      <s-stack direction="block" gap="base">
+      <s-stack direction="block" gap="large">
         <s-paragraph color="subdued">
           {data.total} captured. Open a row’s consent snapshot when a complaint arrives.
         </s-paragraph>

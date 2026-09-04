@@ -465,29 +465,31 @@ export function EditorWorkspace({
             aria-label="Name"
           />
         </label>
-        <span className="ep-editor__muted">{savedLabel}</span>
-        {/* eslint-disable-next-line jsx-a11y/label-has-associated-control -- wraps Select */}
-        <label className="ep-editor__muted">
-          Device
-          <Select
-            value={frames}
-            onChange={(event) => setFrames(event.target.value as FlowFrames)}
-          >
-            <option value="both">Mobile · Desktop</option>
-            <option value="mobile">Mobile</option>
-            <option value="desktop">Desktop</option>
-          </Select>
-        </label>
-        {/* eslint-disable-next-line jsx-a11y/label-has-associated-control -- wraps Select */}
-        <label className="ep-editor__muted">
-          Zoom
-          <Select value={zoom} onChange={(event) => setZoom(event.target.value as ZoomMode)}>
-            <option value="fit">fit</option>
-            <option value="50">50%</option>
-            <option value="100">100%</option>
-            <option value="150">150%</option>
-          </Select>
-        </label>
+        <span className="ep-editor__caption">{savedLabel}</span>
+        <div className="ep-editor__bar-group">
+          {/* eslint-disable-next-line jsx-a11y/label-has-associated-control -- wraps Select */}
+          <label>
+            Device
+            <Select
+              value={frames}
+              onChange={(event) => setFrames(event.target.value as FlowFrames)}
+            >
+              <option value="both">Mobile · Desktop</option>
+              <option value="mobile">Mobile</option>
+              <option value="desktop">Desktop</option>
+            </Select>
+          </label>
+          {/* eslint-disable-next-line jsx-a11y/label-has-associated-control -- wraps Select */}
+          <label>
+            Zoom
+            <Select value={zoom} onChange={(event) => setZoom(event.target.value as ZoomMode)}>
+              <option value="fit">fit</option>
+              <option value="50">50%</option>
+              <option value="100">100%</option>
+              <option value="150">150%</option>
+            </Select>
+          </label>
+        </div>
         <Button variant="ghost" onClick={() => setPlayNonce((value) => value + 1)}>
           Play animations
         </Button>
@@ -592,26 +594,28 @@ export function EditorWorkspace({
               onInsert={(id) => insertTypeAt(id, insertTool === "select" ? "container" : insertTool)}
             />
           )}
-          <h2 className="ep-editor__muted">Version history</h2>
-          <ul className="ep-editor__history">
-            {revisions.map((row) => (
-              <li key={row.id}>
-                <span>{formatSaved(row.created_at)}</span>
-                {row.label ? <span> · {row.label}</span> : null}
-                <button
-                  type="button"
-                  onClick={() =>
-                    fetcher.submit(
-                      JSON.stringify({ intent: "restore", revisionId: row.id }),
-                      { method: "post", encType: "application/json" },
-                    )
-                  }
-                >
-                  Restore
-                </button>
-              </li>
-            ))}
-          </ul>
+          <div className="ep-editor__history">
+            <h2>Version history</h2>
+            <ul>
+              {revisions.map((row) => (
+                <li key={row.id}>
+                  <span>{formatSaved(row.created_at)}</span>
+                  {row.label ? <span> · {row.label}</span> : null}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      fetcher.submit(
+                        JSON.stringify({ intent: "restore", revisionId: row.id }),
+                        { method: "post", encType: "application/json" },
+                      )
+                    }
+                  >
+                    Restore
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
         </aside>
         <div className="ep-editor__stage">
           <StepTabs
@@ -1354,44 +1358,140 @@ const EDITOR_CSS = `
 .ep-editor {
   min-height:100vh; display:flex; flex-direction:column; background:var(--ep-paper); color:var(--ep-ink);
   font-family: var(--ep-font); font-size: 13px; font-weight: 450; line-height: 1.5;
+  letter-spacing: 0;
 }
-.ep-editor__bar { display:flex; gap:12px; align-items:center; padding:8px 12px; border-bottom:1px solid var(--ep-hairline); }
-.ep-editor__name .ep-ui-input { font: inherit; font-weight: 600; border:0; background:transparent; color:inherit; height:auto; }
-.ep-editor__muted { color: var(--ep-muted); }
+.ep-editor__bar {
+  display:flex; gap:8px; align-items:center; height:40px; padding:0 12px;
+  border-bottom:1px solid var(--ep-hairline); background:var(--ep-paper);
+}
+.ep-editor__name .ep-ui-input {
+  font-family: var(--ep-font); font-size: 18px; font-weight: 600; line-height: 1.25;
+  letter-spacing: -0.2px; border:0; background:transparent; color:var(--ep-ink); height:32px; padding:0 4px;
+}
+.ep-editor__name .ep-ui-input:focus { box-shadow: none; }
+.ep-editor__bar-group { display:flex; align-items:center; gap:6px; }
+.ep-editor__bar-group label {
+  display:flex; align-items:center; gap:6px; font-size:12px; font-weight:550; letter-spacing:0.1px; color:var(--ep-muted);
+}
+.ep-editor__bar-group .ep-ui-input { height:28px; min-width:88px; }
+.ep-editor__muted { color: var(--ep-muted); font-size: 12px; font-weight: 550; letter-spacing: 0.1px; }
+.ep-editor__caption { color: var(--ep-muted); font-size: 11px; font-weight: 450; letter-spacing: 0.1px; line-height: 1.4; }
 .ep-editor__grow { flex:1; }
-.ep-editor__body { flex:1; display:grid; grid-template-columns: 220px 1fr 260px; min-height:0; }
-.ep-editor__stage { display:flex; flex-direction:column; min-width:0; min-height:0; }
-.ep-editor__steps { display:flex; align-items:center; gap:6px; padding:6px 12px; border-bottom:1px solid var(--ep-hairline); overflow:auto; }
+.ep-editor__body { flex:1; display:grid; grid-template-columns: 232px 1fr 280px; min-height:0; }
+.ep-editor__stage { display:flex; flex-direction:column; min-width:0; min-height:0; background:var(--ep-canvas); }
+.ep-editor__steps {
+  display:flex; align-items:center; gap:6px; height:40px; padding:0 12px;
+  border-bottom:1px solid var(--ep-hairline); overflow:auto; background:var(--ep-paper);
+}
 .ep-editor__step-wrap { position:relative; display:flex; align-items:center; }
 .ep-editor__step-wrap .ep-ui-step input { font:inherit; width:110px; border:0; background:transparent; color:inherit; }
 .ep-editor__rail { background: var(--ep-paper); border-right:1px solid var(--ep-hairline); padding:12px; overflow:auto; }
 .ep-editor__rail + .ep-editor__stage + .ep-editor__rail { border-right:0; border-left:1px solid var(--ep-hairline); }
-.ep-editor__tabs { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px; }
-.ep-editor__tabs button { background:transparent; border:1px solid var(--ep-hairline); color:inherit; padding:4px 8px; border-radius: var(--ep-radius-sm); }
-.ep-editor__tabs button:focus-visible { outline: 2px solid var(--ep-select); outline-offset: 2px; }
-.ep-editor .is-on { border-color: var(--ep-select); }
-.ep-editor__canvas { position:relative; flex:1; min-height:0; background: var(--ep-canvas); display:block; overflow:hidden; cursor:grab; overscroll-behavior:contain; touch-action:none; }
+.ep-editor__tabs { display:flex; flex-wrap:wrap; gap:4px; margin-bottom:12px; }
+.ep-editor__tabs button, .ep-editor__tab {
+  height:30px; padding:0 10px; border:0; border-radius: var(--ep-radius-md);
+  background: var(--ep-panel); color: var(--ep-ink); font-family: var(--ep-font);
+  font-size: 13px; font-weight: 450; cursor: pointer;
+}
+.ep-editor__tabs button:hover:not(.is-on), .ep-editor__tab:hover:not(.is-on) {
+  background: color-mix(in srgb, var(--ep-panel) 70%, var(--ep-ink) 6%);
+}
+.ep-editor__tabs button:focus-visible, .ep-editor__tab:focus-visible {
+  outline: 2px solid var(--ep-select); outline-offset: 2px;
+}
+.ep-editor__tabs button.is-on, .ep-editor__tab.is-on, .ep-editor .is-on {
+  background: var(--ep-ink); color: var(--ep-paper); border-color: transparent;
+}
+.ep-editor__canvas {
+  position:relative; flex:1; min-height:0; background: var(--ep-canvas); display:block;
+  overflow:hidden; cursor:grab; overscroll-behavior:contain; touch-action:none;
+}
 .ep-editor__canvas.is-panning, .ep-editor__canvas:active { cursor:grabbing; }
 .ep-editor__pan-shield { position:absolute; inset:0; z-index:20; touch-action:none; cursor:inherit; }
 .ep-editor__pan-shield.is-passing { pointer-events:none; }
-.ep-editor__flow-hint { margin:0; padding:6px 12px 0; font-size:12px; color:var(--ep-muted); }
+.ep-editor__flow-hint { margin:0; padding:8px 12px 0; font-size:11px; font-weight:450; letter-spacing:0.1px; color:var(--ep-muted); background:var(--ep-paper); }
 .ep-editor__board { display:flex; gap:32px; align-items:flex-start; min-width:max-content; min-height:max-content; padding:48px; transform-origin:0 0; will-change:transform; }
-.ep-editor__flow-step { display:flex; flex-direction:column; gap:8px; padding:8px; border:1px solid transparent; border-radius: var(--ep-radius-md, 8px); cursor:pointer; }
-.ep-editor__flow-step.is-current { border-color: var(--ep-select); }
-.ep-editor__flow-label { margin:0; font-size:12px; font-weight:600; color:var(--ep-ink); }
+.ep-editor__flow-step {
+  display:flex; flex-direction:column; gap:8px; padding:12px; border:1px solid transparent;
+  border-radius: var(--ep-radius-lg); cursor:pointer;
+}
+.ep-editor__flow-step:hover { background: color-mix(in srgb, var(--ep-white) 40%, transparent); }
+.ep-editor__flow-step.is-current {
+  border-color: var(--ep-select); box-shadow: 0 0 0 2px color-mix(in srgb, var(--ep-select) 20%, transparent);
+}
+.ep-editor__flow-label { margin:0; font-size:12px; font-weight:550; letter-spacing:0.1px; color:var(--ep-ink); }
 .ep-editor__flow-screens { display:flex; flex-direction:column; gap:16px; }
 .ep-editor__device header { display:flex; gap:8px; align-items:center; font-size:11px; color:var(--ep-muted); margin-bottom:8px; }
-.ep-editor__frame-clip { overflow:hidden; background:var(--ep-white); box-shadow: var(--ep-shadow-md); border: 1px solid var(--ep-hairline); }
+.ep-editor__frame-clip {
+  overflow:hidden; background:var(--ep-white); box-shadow: var(--ep-shadow-md);
+  border: 1px solid var(--ep-hairline); border-radius: var(--ep-radius-md);
+}
 .ep-editor__frame { position:relative; background:var(--ep-white); overflow:hidden; border:0; display:block; }
-.ep-editor__history { list-style: none; padding: 0; margin: 12px 0 0; }
-.ep-editor__history li { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; font-size: 12px; }
-.ep-editor__props { display:flex; flex-direction:column; gap:8px; }
+.ep-editor__history { margin: 16px 0 0; }
+.ep-editor__history ul { list-style: none; padding: 0; margin: 0; }
+.ep-editor__history h2 { margin: 0 0 8px; font-size: 12px; font-weight: 550; letter-spacing: 0.1px; color: var(--ep-ink); }
+.ep-editor__history li {
+  display: flex; gap: 8px; align-items: center; justify-content: space-between;
+  min-height: 28px; margin-bottom: 4px; padding: 4px 6px; border-radius: var(--ep-radius-sm);
+  font-size: 12px; color: var(--ep-ink-2);
+}
+.ep-editor__history li:hover { background: var(--ep-panel); }
+.ep-editor__history button {
+  height: 28px; padding: 0 8px; border: 0; border-radius: var(--ep-radius-md);
+  background: transparent; color: var(--ep-ink-2); font-family: var(--ep-font);
+  font-size: 12px; font-weight: 550; cursor: pointer;
+}
+.ep-editor__history button:hover { background: var(--ep-white); color: var(--ep-ink); }
+.ep-editor__props { display:flex; flex-direction:column; gap:16px; }
+.ep-editor__card {
+  display:flex; flex-direction:column; gap:12px; padding:12px;
+  border:1px solid var(--ep-hairline); border-radius: var(--ep-radius-md); background: var(--ep-white);
+}
+.ep-editor__len { display:flex; align-items:center; gap:8px; }
+.ep-editor__len .ep-ui-input { flex:1; min-width:0; }
+.ep-editor__len .ep-ui-select { width:88px; flex:0 0 88px; }
+.ep-editor__props label, .ep-editor__rail label {
+  display:flex; flex-direction:column; gap:4px; font-size:12px; font-weight:550; letter-spacing:0.1px; color:var(--ep-ink);
+}
+.ep-editor__props input, .ep-editor__props select, .ep-editor__rail label input, .ep-editor__rail label select {
+  height:28px; border-radius: var(--ep-radius-sm); background: var(--ep-panel);
+  border: 1px solid var(--ep-hairline); color: var(--ep-ink); font-family: var(--ep-font);
+  font-size: 13px; font-weight: 450; padding: 0 12px;
+}
+.ep-editor__props input:focus, .ep-editor__props select:focus, .ep-editor__rail label input:focus, .ep-editor__rail label select:focus {
+  outline: none; border-color: var(--ep-select);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ep-select) 20%, transparent);
+}
 .ep-editor__section-b { display:flex; flex-direction:column; gap:6px; padding:8px 0; }
 .ep-editor__section-b label { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
 .ep-editor__nine { display:grid; grid-template-columns:repeat(3,16px); gap:4px; }
 .ep-editor__nine button { width:16px; height:16px; padding:0; }
 .ep-editor__layer input { font:inherit; width:100px; }
-.ep-editor__modal { position:fixed; left:50%; top:20%; transform:translateX(-50%); z-index:5; width:min(420px, 90vw); max-height:70vh; overflow:auto; background:var(--ep-paper); border:1px solid var(--ep-hairline); border-radius:var(--ep-radius-lg); padding:16px; display:flex; flex-direction:column; gap:8px; box-shadow: var(--ep-shadow-lg); }
-.ep-editor__modal input { font:inherit; padding:6px 8px; }
-.ep-editor__import-banner { display:flex; gap:12px; align-items:center; justify-content:space-between; padding:8px 12px; border-bottom:1px solid var(--ep-hairline); background: var(--ep-paper); }
+.ep-editor__modal {
+  position:fixed; left:50%; top:20%; transform:translateX(-50%); z-index:5;
+  width:min(420px, 90vw); max-height:70vh; overflow:auto; background:var(--ep-white);
+  border:1px solid var(--ep-hairline); border-radius:var(--ep-radius-lg); padding:16px;
+  display:flex; flex-direction:column; gap:8px; box-shadow: var(--ep-shadow-lg);
+}
+.ep-editor__modal input {
+  height:28px; border-radius: var(--ep-radius-sm); background: var(--ep-panel);
+  border: 1px solid var(--ep-hairline); color: var(--ep-ink); font-family: var(--ep-font);
+  font-size: 13px; padding: 0 12px;
+}
+.ep-editor__modal input:focus {
+  outline: none; border-color: var(--ep-select);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ep-select) 20%, transparent);
+}
+.ep-editor__modal h2 { margin: 8px 0 4px; font-size: 12px; font-weight: 550; letter-spacing: 0.1px; color: var(--ep-ink); }
+.ep-editor__modal button {
+  display:block; width:100%; height:28px; border:0; border-radius: var(--ep-radius-sm);
+  background: transparent; color: var(--ep-ink); font-family: var(--ep-font);
+  font-size: 13px; text-align:left; padding: 0 8px; cursor: pointer;
+}
+.ep-editor__modal button:hover { background: var(--ep-panel); }
+.ep-editor__import-banner {
+  display:flex; gap:12px; align-items:center; justify-content:space-between;
+  padding:8px 12px; border-bottom:1px solid var(--ep-hairline); background: var(--ep-paper);
+  font-size: 12px; color: var(--ep-ink-2);
+}
 `;

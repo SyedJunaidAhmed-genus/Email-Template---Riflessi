@@ -3,6 +3,7 @@ import { Outlet, useLoaderData, useRouteError } from "react-router";
 import { NavMenu } from "@shopify/app-bridge-react";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { AppProvider } from "@shopify/shopify-app-react-router/react";
+import { SessionTokenProbe } from "../components/session-token-probe";
 import { requireShop } from "../lib/require-shop.server";
 import { enforceBillingGate, getBillingContext } from "../lib/billing.server";
 import { isThemeAppEmbedEnabled } from "../lib/theme-embed.server";
@@ -33,6 +34,7 @@ export default function App() {
 
   return (
     <AppProvider apiKey={apiKey}>
+      <SessionTokenProbe />
       <NavMenu>
         {!gated && (
           <>

@@ -97,7 +97,7 @@ export default function AnswerPerformanceReport() {
 
   return (
     <s-page heading="Performance by answer">
-      <s-stack direction="block" gap="base">
+      <s-stack direction="block" gap="large">
         <ReportNav current="/app/reports/answer-performance" />
         <s-paragraph>
           Submit rate and revenue per impression grouped by answer.

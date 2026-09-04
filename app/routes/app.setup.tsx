@@ -106,7 +106,7 @@ export default function SetupPage() {
 
   return (
     <s-page heading="Set up your first popup">
-      <s-stack direction="block" gap="base">
+      <s-stack direction="block" gap="large">
         <AppEmbedSetupBanner />
         <s-paragraph color="subdued">
           Template, then import from your storefront, then publish.

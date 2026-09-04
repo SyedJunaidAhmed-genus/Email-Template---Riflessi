@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import type { ElementNode, Len, PopupDocument, StyleBlock } from "@email-popup/schema";
-import { EmptyState, GameConfigForm, PanelSection } from "@email-popup/editor-ui";
+import { Button, EmptyState, Field, GameConfigForm, PanelSection, Select as UiSelect, TextInput } from "@email-popup/editor-ui";
 import { editorGame, mergeGameConfig } from "@email-popup/games";
 import {
   activeStyle,
@@ -73,13 +73,12 @@ export function EditorProperties({
 
   return (
     <div className="ep-editor__props">
-      <label className="ep-editor__muted">
-        Styles apply to
-        <select value={scope} onChange={(event) => setScope(event.target.value as StyleScope)}>
+      <Field label="Styles apply to">
+        <UiSelect value={scope} onChange={(event) => setScope(event.target.value as StyleScope)}>
           <option value="all">All screen sizes</option>
           <option value="mobile">Mobile only</option>
-        </select>
-      </label>
+        </UiSelect>
+      </Field>
       {sections.map(([key, label, count]) => (
         <PanelSection
           key={key}
@@ -92,9 +91,8 @@ export function EditorProperties({
               ) : null}
               {key === "styles" ? (
                 <>
-                  <label>
-                    Shared style
-                    <select
+                  <Field label="Shared style">
+                    <UiSelect
                       value={node.styleRef || ""}
                       onChange={(event) => onChange(patchStyleRef(doc, node.id, event.target.value))}
                     >
@@ -104,15 +102,19 @@ export function EditorProperties({
                           {name}
                         </option>
                       ))}
-                    </select>
-                  </label>
+                    </UiSelect>
+                  </Field>
                   <p className="ep-editor__muted">Used by {others} other elements</p>
-                  <button type="button" disabled={!resolved} onClick={() => setEditShared(true)}>
+                  <Button
+                    disabled={!resolved}
+                    disabledReason="Assign a shared style first"
+                    onClick={() => setEditShared(true)}
+                  >
                     Edit shared style
-                  </button>
-                  <button type="button" onClick={() => setEditShared(false)}>
+                  </Button>
+                  <Button onClick={() => setEditShared(false)}>
                     Edit just this element
-                  </button>
+                  </Button>
                   <p className="ep-editor__muted">
                     {editShared
                       ? `Used by ${others} other elements`
@@ -130,9 +132,8 @@ export function EditorProperties({
               ) : null}
               {key === "position" ? (
                 <>
-                  <label>
-                    Position
-                    <select
+                  <Field label="Position">
+                    <UiSelect
                       value={style.position || "default"}
                       onChange={(event) =>
                         set({ position: event.target.value as NonNullable<StyleBlock["position"]> })
@@ -141,8 +142,8 @@ export function EditorProperties({
                       <option value="default">Default</option>
                       <option value="absolute">Absolute</option>
                       <option value="relative">Relative</option>
-                    </select>
-                  </label>
+                    </UiSelect>
+                  </Field>
                   {style.position && style.position !== "default" ? (
                     <BoxFields
                       value={style.inset}
@@ -614,16 +615,15 @@ function Select({
   onChange: (value: string) => void;
 }) {
   return (
-    <label>
-      {label}
-      <select value={value} onChange={(event) => onChange(event.target.value)}>
+    <Field label={label}>
+      <UiSelect value={value} onChange={(event) => onChange(event.target.value)}>
         {options.map((option) => (
           <option key={option} value={option}>
             {option}
           </option>
         ))}
-      </select>
-    </label>
+      </UiSelect>
+    </Field>
   );
 }
 
@@ -638,25 +638,26 @@ function LenField({
 }) {
   const unit = value?.unit || "px";
   return (
-    <label>
-      {label}
-      <input
-        type="number"
-        disabled={unit === "auto"}
-        value={unit === "auto" ? 0 : (value?.value ?? 0)}
-        onChange={(event) => onChange({ value: Number(event.target.value), unit })}
-      />
-      <select
-        value={unit}
-        onChange={(event) => onChange({ value: value?.value ?? 0, unit: event.target.value as Len["unit"] })}
-      >
-        {UNITS.map((item) => (
-          <option key={item} value={item}>
-            {item}
-          </option>
-        ))}
-      </select>
-    </label>
+    <Field label={label}>
+      <span className="ep-editor__len">
+        <TextInput
+          type="number"
+          disabled={unit === "auto"}
+          value={unit === "auto" ? 0 : (value?.value ?? 0)}
+          onChange={(event) => onChange({ value: Number(event.target.value), unit })}
+        />
+        <UiSelect
+          value={unit}
+          onChange={(event) => onChange({ value: value?.value ?? 0, unit: event.target.value as Len["unit"] })}
+        >
+          {UNITS.map((item) => (
+            <option key={item} value={item}>
+              {item}
+            </option>
+          ))}
+        </UiSelect>
+      </span>
+    </Field>
   );
 }
 
@@ -751,9 +752,8 @@ function BackgroundFields({
             />
           </label>
           {value.stops.map((stop, index) => (
-            <label key={index}>
-              Stop {index + 1}
-              <select
+            <Field key={index} label={`Stop ${index + 1}`}>
+              <UiSelect
                 value={stop.token}
                 onChange={(event) => {
                   const stops = value.stops.slice();
@@ -766,8 +766,8 @@ function BackgroundFields({
                     {token}
                   </option>
                 ))}
-              </select>
-            </label>
+              </UiSelect>
+            </Field>
           ))}
         </>
       ) : null}

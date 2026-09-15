@@ -56,7 +56,9 @@ export function LayerRow({
       }}
     >
       <span className="ep-ui-layer__label">{label}</span>
-      <span className="ep-ui-layer__type">{typeLabel}</span>
+      {typeLabel && typeLabel.toLowerCase() !== label.toLowerCase() ? (
+        <span className="ep-ui-layer__type">{typeLabel}</span>
+      ) : null}
       <span className="ep-ui-layer__tools">{trailing}</span>
     </div>
   );

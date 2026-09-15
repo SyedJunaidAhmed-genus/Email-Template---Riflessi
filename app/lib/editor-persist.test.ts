@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { starterPopupDocument } from "./editor-document.ts";
-import { editorPersistPlan, editorWorkingDocument } from "./editor-persist.ts";
+import { editorPersistPlan, editorWorkingDocument, describeDocumentChange } from "./editor-persist.ts";
 
 test("autosave and restore never write the live document or bust cache", () => {
   for (const intent of ["autosave", "restore"] as const) {
@@ -29,4 +29,16 @@ test("the editor opens the latest revision, not the live document", () => {
   assert.equal(editorWorkingDocument(live, draft).steps[0].name, "Phone");
   assert.equal(editorWorkingDocument(live, null).steps[0].name, "Email");
   assert.equal(live.steps[0].name, "Email");
+});
+
+test("version history captions say what changed", () => {
+  const before = starterPopupDocument("v1", "Classic");
+  const colors = structuredClone(before);
+  colors.theme.colors.accent = "#C45C26";
+  assert.equal(describeDocumentChange(before, colors), "Updated colors");
+  const copy = structuredClone(before);
+  copy.steps[0] = { ...copy.steps[0], name: "Welcome" };
+  assert.equal(describeDocumentChange(before, copy), "Renamed a step");
+  const named = { ...before, name: "Summer sale" };
+  assert.equal(describeDocumentChange(before, named), "Renamed popup");
 });

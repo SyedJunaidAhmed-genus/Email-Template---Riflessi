@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
+  type ReactNode,
 } from "react";
 import { type ElementNode, type ElementType, type PopupDocument } from "@email-popup/schema";
 import {
@@ -14,6 +15,7 @@ import {
   LayerRow as LayerRowView,
   Menu,
   MenuItem,
+  PanelSection,
   SaveFailedBar,
   Select,
   StepTab,
@@ -22,7 +24,7 @@ import {
 } from "@email-popup/editor-ui";
 import "@email-popup/editor-ui/tokens.css";
 import "@email-popup/editor-ui/components.css";
-import { Moon, Sun } from "@phosphor-icons/react";
+import { MagnifyingGlass, Moon, Sun } from "@phosphor-icons/react";
 import { EditorProperties } from "./editor-properties";
 import { EditorThemeRail } from "./editor-theme";
 import { DeviceFrame } from "./editor-device-frame";
@@ -80,6 +82,7 @@ import {
   wheelCamera,
   type FlowFrames,
 } from "../lib/editor-flow";
+import { revisionCaption } from "../lib/editor-persist";
 
 export type EditorWorkspaceData = {
   name: string;
@@ -416,6 +419,9 @@ export function EditorWorkspace({
       setSelectedId(null);
       setInsertTool("select");
       setInsertOpen(false);
+      setStepPickerOpen(false);
+      setImportOpen(false);
+      setColourOffer(null);
       return;
     }
     if ((event.key === "Delete" || event.key === "Backspace") && selectedId) {
@@ -435,6 +441,17 @@ export function EditorWorkspace({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+
+  const modalOpen = insertOpen || stepPickerOpen || importOpen || Boolean(colourOffer);
+  useEffect(() => {
+    if (!modalOpen) return;
+    const root = document.documentElement;
+    const previous = root.style.overflow;
+    root.style.overflow = "hidden";
+    return () => {
+      root.style.overflow = previous;
+    };
+  }, [modalOpen]);
 
   return (
     <div className="ep-editor" data-theme={theme}>
@@ -553,6 +570,7 @@ export function EditorWorkspace({
               Layers
             </button>
           </div>
+          <div className="ep-editor__rail-scroll">
           {leftTab === "theme" ? (
             <EditorThemeRail
               doc={doc}
@@ -595,27 +613,33 @@ export function EditorWorkspace({
               onInsert={(id) => insertTypeAt(id, insertTool === "select" ? "container" : insertTool)}
             />
           )}
-          <div className="ep-editor__history">
-            <h2>Version history</h2>
-            <ul>
-              {revisions.map((row) => (
-                <li key={row.id}>
-                  <span>{formatSaved(row.created_at)}</span>
-                  {row.label ? <span> · {row.label}</span> : null}
-                  <button
-                    type="button"
-                    onClick={() =>
-                      fetcher.submit(
-                        JSON.stringify({ intent: "restore", revisionId: row.id }),
-                        { method: "post", encType: "application/json" },
-                      )
-                    }
-                  >
-                    Restore
-                  </button>
-                </li>
-              ))}
-            </ul>
+          <PanelSection title="Version history" count={revisions.length}>
+            {revisions.length === 0 ? (
+              <p className="ep-editor__muted">No saved versions yet.</p>
+            ) : (
+              <ul className="ep-editor__history">
+                {revisions.map((row) => (
+                  <li key={row.id}>
+                    <span className="ep-editor__history-meta">
+                      <span>{formatSaved(row.created_at)}</span>
+                      <span className="ep-editor__history-note">{revisionCaption(row.label)}</span>
+                    </span>
+                    <Button
+                      variant="ghost"
+                      onClick={() =>
+                        fetcher.submit(
+                          JSON.stringify({ intent: "restore", revisionId: row.id }),
+                          { method: "post", encType: "application/json" },
+                        )
+                      }
+                    >
+                      Restore
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </PanelSection>
           </div>
         </aside>
         <div className="ep-editor__stage">
@@ -795,6 +819,7 @@ export function EditorWorkspace({
               </button>
             ))}
           </div>
+          <div className="ep-editor__rail-scroll">
           {rightTab === "properties" ? (
             selectedId && findInDocument(doc, selectedId) ? (
               <EditorProperties
@@ -872,6 +897,7 @@ export function EditorWorkspace({
               Theme app embed.
             </p>
           )}
+          </div>
         </aside>
       </div>
       <Toolbar>
@@ -905,22 +931,25 @@ export function EditorWorkspace({
         </Button>
       </Toolbar>
       {insertOpen ? (
-        <div className="ep-editor__modal" role="dialog" aria-label="Add element">
-          <input
-            autoFocus // eslint-disable-line jsx-a11y/no-autofocus -- modal search
-            placeholder="Search"
-            value={insertQuery}
-            onChange={(event) => setInsertQuery(event.target.value)}
-          />
+        <EditorDialog
+          label="Add element"
+          search={{
+            value: insertQuery,
+            onChange: setInsertQuery,
+            placeholder: "Search",
+          }}
+          onClose={() => setInsertOpen(false)}
+        >
           {INSERT_GROUPS.map((group) => {
-            const items = group.items.filter((item) =>
-              item.label.toLowerCase().includes(insertQuery.toLowerCase()) ||
-              item.type.toLowerCase().includes(insertQuery.toLowerCase()),
+            const items = group.items.filter(
+              (item) =>
+                item.label.toLowerCase().includes(insertQuery.toLowerCase()) ||
+                item.type.toLowerCase().includes(insertQuery.toLowerCase()),
             );
             if (!items.length) return null;
             return (
               <div key={group.group}>
-                <h2 className="ep-editor__muted">{group.group}</h2>
+                <h2>{group.group}</h2>
                 {items.map((item) => (
                   <button key={item.type} type="button" onClick={() => insertType(item.type)}>
                     {item.label}
@@ -929,13 +958,10 @@ export function EditorWorkspace({
               </div>
             );
           })}
-          <button type="button" onClick={() => setInsertOpen(false)}>
-            Close
-          </button>
-        </div>
+        </EditorDialog>
       ) : null}
       {stepPickerOpen ? (
-        <div className="ep-editor__modal" role="dialog" aria-label="Add step">
+        <EditorDialog label="Add step" onClose={() => setStepPickerOpen(false)}>
           {STEP_TYPES.map((item) => (
             <button
               key={item.type}
@@ -951,13 +977,10 @@ export function EditorWorkspace({
               {item.label}
             </button>
           ))}
-          <button type="button" onClick={() => setStepPickerOpen(false)}>
-            Close
-          </button>
-        </div>
+        </EditorDialog>
       ) : null}
       {importOpen ? (
-        <div className="ep-editor__modal" role="dialog" aria-label="Generate from image">
+        <EditorDialog label="Generate from image" onClose={() => setImportOpen(false)}>
           <h2>Generate from image</h2>
           <p>{IMPORT_STARTING_POINT}</p>
           <p className="ep-editor__muted">{importRemaining} generations left today</p>
@@ -983,13 +1006,10 @@ export function EditorWorkspace({
               importFetcher.submit(form, { method: "post", encType: "multipart/form-data" });
             }}
           />
-          <button type="button" onClick={() => setImportOpen(false)}>
-            Close
-          </button>
-        </div>
+        </EditorDialog>
       ) : null}
       {colourOffer ? (
-        <div className="ep-editor__modal" role="dialog" aria-label="Add colours">
+        <EditorDialog label="Add colours" onClose={() => setColourOffer(null)}>
           <p>{colourOfferCopy(colourOffer.length)}</p>
           <Button
             variant="primary"
@@ -1000,12 +1020,52 @@ export function EditorWorkspace({
           >
             Add them to your theme
           </Button>
-          <button type="button" onClick={() => setColourOffer(null)}>
-            Not now
-          </button>
-        </div>
+        </EditorDialog>
       ) : null}
       <style>{EDITOR_CSS}</style>
+    </div>
+  );
+}
+
+function EditorDialog({
+  label,
+  search,
+  onClose,
+  children,
+}: {
+  label: string;
+  search?: { value: string; onChange: (value: string) => void; placeholder: string };
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const layerRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = layerRef.current;
+    if (!el) return;
+    const onWheel = (event: WheelEvent) => {
+      event.stopPropagation();
+    };
+    el.addEventListener("wheel", onWheel, { passive: true });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, []);
+  return (
+    <div className="ep-editor__modal-layer" ref={layerRef}>
+      <button type="button" className="ep-editor__modal-scrim" aria-label="Close" onClick={onClose} />
+      <div className="ep-editor__modal" role="dialog" aria-modal="true" aria-label={label}>
+        {search ? (
+          <div className="ep-editor__modal-search">
+            <MagnifyingGlass size={16} weight="regular" aria-hidden />
+            <TextInput
+              autoFocus // eslint-disable-line jsx-a11y/no-autofocus -- modal search
+              value={search.value}
+              placeholder={search.placeholder}
+              aria-label={search.placeholder}
+              onChange={(event) => search.onChange(event.currentTarget.value)}
+            />
+          </div>
+        ) : null}
+        <div className="ep-editor__modal-body">{children}</div>
+      </div>
     </div>
   );
 }
@@ -1218,7 +1278,11 @@ function LayerList({
         hovered={row.id === hoveredId}
         dropWhere={drop?.id === row.id ? drop.where : null}
         label={`${row.name}${hidden?.mobile === false ? " · off mobile" : ""}${hidden?.desktop === false ? " · off desktop" : ""}`}
-        typeLabel={row.type.replaceAll("_", " ")}
+        typeLabel={
+          row.name.replaceAll("_", " ").toLowerCase() === row.type.replaceAll("_", " ")
+            ? ""
+            : row.type.replaceAll("_", " ")
+        }
         draggable
         onSelect={() => onSelect(row.id)}
         onHover={() => onHover(row.id)}
@@ -1357,7 +1421,7 @@ function formatSaved(iso: string): string {
 
 const EDITOR_CSS = `
 .ep-editor {
-  min-height:100vh; display:flex; flex-direction:column; background:var(--ep-paper); color:var(--ep-ink);
+  height:100vh; height:100dvh; overflow:hidden; display:flex; flex-direction:column; background:var(--ep-paper); color:var(--ep-ink);
   font-family: var(--ep-font); font-size: 13px; font-weight: 450; line-height: 1.5;
   letter-spacing: 0;
 }
@@ -1390,9 +1454,10 @@ const EDITOR_CSS = `
 }
 .ep-editor__step-wrap { position:relative; display:flex; align-items:center; }
 .ep-editor__step-wrap .ep-ui-step input { font:inherit; width:110px; border:0; background:transparent; color:inherit; }
-.ep-editor__rail { background: var(--ep-paper); border-right:1px solid var(--ep-hairline); padding:12px; overflow:auto; }
+.ep-editor__rail { display:flex; flex-direction:column; min-height:0; background: var(--ep-paper); border-right:1px solid var(--ep-hairline); overflow:hidden; }
 .ep-editor__rail + .ep-editor__stage + .ep-editor__rail { border-right:0; border-left:1px solid var(--ep-hairline); }
-.ep-editor__tabs { display:flex; flex-wrap:wrap; gap:4px; margin-bottom:12px; }
+.ep-editor__rail-scroll { flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; }
+.ep-editor__tabs { display:flex; gap:4px; flex:none; flex-wrap:nowrap; overflow:auto; margin:0; padding:12px 12px 8px; }
 .ep-editor__tabs button, .ep-editor__tab {
   height:30px; padding:0 10px; border:0; border-radius: var(--ep-radius-md);
   background: var(--ep-panel); color: var(--ep-ink); font-family: var(--ep-font);
@@ -1404,7 +1469,7 @@ const EDITOR_CSS = `
 .ep-editor__tabs button:focus-visible, .ep-editor__tab:focus-visible {
   outline: 2px solid var(--ep-select); outline-offset: 2px;
 }
-.ep-editor__tabs button.is-on, .ep-editor__tab.is-on, .ep-editor .is-on {
+.ep-editor__tabs button.is-on, .ep-editor__tab.is-on {
   background: var(--ep-ink); color: var(--ep-paper); border-color: transparent;
 }
 .ep-editor__canvas {
@@ -1432,21 +1497,20 @@ const EDITOR_CSS = `
   border: 1px solid var(--ep-hairline); border-radius: var(--ep-radius-md);
 }
 .ep-editor__frame { position:relative; background:var(--ep-white); overflow:hidden; border:0; display:block; }
-.ep-editor__history { margin: 16px 0 0; }
-.ep-editor__history ul { list-style: none; padding: 0; margin: 0; }
-.ep-editor__history h2 { margin: 0 0 8px; font-size: 12px; font-weight: 550; letter-spacing: 0.1px; color: var(--ep-ink); }
+.ep-editor__history {
+  list-style: none; padding: 0; margin: 0;
+  max-height: calc(5 * 44px); overflow: auto; overscroll-behavior: contain;
+}
 .ep-editor__history li {
-  display: flex; gap: 8px; align-items: center; justify-content: space-between;
-  min-height: 28px; margin-bottom: 4px; padding: 4px 6px; border-radius: var(--ep-radius-sm);
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center;
+  min-height: 44px; padding: 4px; border-radius: var(--ep-radius-sm);
   font-size: 12px; color: var(--ep-ink-2);
 }
 .ep-editor__history li:hover { background: var(--ep-panel); }
-.ep-editor__history button {
-  height: 28px; padding: 0 8px; border: 0; border-radius: var(--ep-radius-md);
-  background: transparent; color: var(--ep-ink-2); font-family: var(--ep-font);
-  font-size: 12px; font-weight: 550; cursor: pointer;
+.ep-editor__history-meta { display:flex; flex-direction:column; gap:2px; min-width:0; }
+.ep-editor__history-note {
+  font-size: 11px; color: var(--ep-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
 }
-.ep-editor__history button:hover { background: var(--ep-white); color: var(--ep-ink); }
 .ep-editor__props { display:flex; flex-direction:column; gap:16px; }
 .ep-editor__card {
   display:flex; flex-direction:column; gap:12px; padding:12px;
@@ -1472,28 +1536,44 @@ const EDITOR_CSS = `
 .ep-editor__nine { display:grid; grid-template-columns:repeat(3,16px); gap:4px; }
 .ep-editor__nine button { width:16px; height:16px; padding:0; }
 .ep-editor__layer input { font:inherit; width:100px; }
+.ep-editor__modal-layer {
+  position:fixed; inset:0; z-index:40; display:flex; align-items:flex-start; justify-content:center;
+  padding:48px 16px 24px; overflow:hidden;
+}
+.ep-editor__modal-scrim {
+  position:absolute; inset:0; border:0; padding:0; margin:0;
+  background: rgba(23,21,15,.10); cursor:default;
+}
 .ep-editor__modal {
-  position:fixed; left:50%; top:20%; transform:translateX(-50%); z-index:5;
-  width:min(420px, 90vw); max-height:70vh; overflow:auto; background:var(--ep-white);
-  border:1px solid var(--ep-hairline); border-radius:var(--ep-radius-lg); padding:16px;
-  display:flex; flex-direction:column; gap:8px; box-shadow: var(--ep-shadow-lg);
+  position:relative; z-index:1; width:min(420px, 100%); max-height:100%; display:flex; flex-direction:column; overflow:hidden;
+  background:var(--ep-white); border:1px solid var(--ep-hairline); border-radius:var(--ep-radius-lg);
+  box-shadow: var(--ep-shadow-lg);
 }
-.ep-editor__modal input {
-  height:28px; border-radius: var(--ep-radius-sm); background: var(--ep-panel);
-  border: 1px solid var(--ep-hairline); color: var(--ep-ink); font-family: var(--ep-font);
-  font-size: 13px; padding: 0 12px;
+.ep-editor__modal-search {
+  display:flex; align-items:center; gap:8px; flex:none; margin:12px 12px 0; padding:0 10px;
+  height:32px; border-radius: var(--ep-radius-sm); background: var(--ep-panel);
+  border: 1px solid var(--ep-hairline); color: var(--ep-muted);
 }
-.ep-editor__modal input:focus {
-  outline: none; border-color: var(--ep-select);
+.ep-editor__modal-search .ep-ui-input {
+  flex:1; min-width:0; height:30px; padding:0; border:0; background:transparent; box-shadow:none;
+}
+.ep-editor__modal-search .ep-ui-input:focus { box-shadow:none; border-color:transparent; }
+.ep-editor__modal-search:focus-within {
+  border-color: var(--ep-select);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--ep-select) 20%, transparent);
 }
-.ep-editor__modal h2 { margin: 8px 0 4px; font-size: 12px; font-weight: 550; letter-spacing: 0.1px; color: var(--ep-ink); }
-.ep-editor__modal button {
+.ep-editor__modal-body {
+  flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; padding:8px 8px 12px;
+}
+.ep-editor__modal-body h2 { margin: 8px 8px 4px; font-size: 12px; font-weight: 550; letter-spacing: 0.1px; color: var(--ep-ink); }
+.ep-editor__modal-body p { margin: 8px; font-size: 13px; }
+.ep-editor__modal-body button {
   display:block; width:100%; height:28px; border:0; border-radius: var(--ep-radius-sm);
   background: transparent; color: var(--ep-ink); font-family: var(--ep-font);
   font-size: 13px; text-align:left; padding: 0 8px; cursor: pointer;
 }
-.ep-editor__modal button:hover { background: var(--ep-panel); }
+.ep-editor__modal-body button:hover { background: var(--ep-panel); }
+.ep-editor__modal-body .ep-ui-btn { width:auto; display:inline-flex; margin: 8px; }
 .ep-editor__import-banner {
   display:flex; gap:12px; align-items:center; justify-content:space-between;
   padding:8px 12px; border-bottom:1px solid var(--ep-hairline); background: var(--ep-paper);

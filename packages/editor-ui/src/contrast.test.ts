@@ -95,7 +95,14 @@ test("theme colours are swatch rows with a live colour chip, not hex-only fields
   const picker = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "FontPicker.tsx"), "utf8");
   assert.match(theme, /ColorSwatchRow/);
   assert.match(theme, /AddColorButton/);
-  assert.match(theme, /Reset to brand colors/);
+  assert.match(theme, /Reset to brand \$\{what\}/);
+  assert.match(theme, /what="colors"/);
+  assert.match(theme, /sortThemeColorEntries/);
+  const workspace = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../../../app/components/editor-workspace.tsx"), "utf8");
+  assert.match(workspace, /ep-editor__modal-layer/);
+  assert.match(workspace, /overscroll-behavior:contain/);
+  assert.match(workspace, /ep-editor__history-note/);
+  assert.match(workspace, /max-height: calc\(5 \* 44px\)/);
   assert.match(theme, /FontFamilySelect/);
   assert.match(theme, /Border radius/);
   assert.match(theme, /brandSchemes/);

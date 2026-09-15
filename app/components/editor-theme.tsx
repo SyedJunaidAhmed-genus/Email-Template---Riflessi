@@ -17,6 +17,7 @@ import {
   colorTokenLabel,
   nextColorTokenKey,
   nextStyleKey,
+  sortThemeColorEntries,
   textStyleSummary,
   themeTextContrastWarnings,
 } from "@email-popup/editor-ui";
@@ -37,6 +38,15 @@ function patchTheme(doc: PopupDocument, theme: Partial<ThemeTokens>): PopupDocum
   return { ...doc, theme: { ...doc.theme, ...theme } };
 }
 
+function ResetBrandButton({ what, onClick }: { what: string; onClick: () => void }) {
+  const label = `Reset to brand ${what}`;
+  return (
+    <Button variant="ghost" aria-label={label} title={label} onClick={onClick}>
+      Reset
+    </Button>
+  );
+}
+
 export function EditorThemeRail({
   doc,
   onChange,
@@ -53,17 +63,15 @@ export function EditorThemeRail({
         title="Colors"
         defaultOpen
         action={
-          <Button
-            variant="ghost"
+          <ResetBrandButton
+            what="colors"
             onClick={() =>
               onChange(patchTheme(doc, { colors: { ...doc.theme.colors, ...DEFAULT_THEME_TOKENS.colors } }))
             }
-          >
-            Reset to brand colors
-          </Button>
+          />
         }
       >
-        {Object.entries(doc.theme.colors).map(([key, value]) => (
+        {sortThemeColorEntries(doc.theme.colors, REQUIRED_COLOR_TOKENS).map(([key, value]) => (
           <ColorSwatchRow
             key={key}
             token={key}
@@ -124,9 +132,10 @@ export function EditorThemeRail({
         title="Fonts"
         defaultOpen
         action={
-          <Button variant="ghost" onClick={() => onChange(patchTheme(doc, { fonts: DEFAULT_THEME_TOKENS.fonts }))}>
-            Reset to brand fonts
-          </Button>
+          <ResetBrandButton
+            what="fonts"
+            onClick={() => onChange(patchTheme(doc, { fonts: DEFAULT_THEME_TOKENS.fonts }))}
+          />
         }
       >
         <FontFamilySelect
@@ -146,14 +155,11 @@ export function EditorThemeRail({
 
       <PanelSection
         title="Border radius"
-        defaultOpen
         action={
-          <Button
-            variant="ghost"
+          <ResetBrandButton
+            what="border radius"
             onClick={() => onChange(patchTheme(doc, { radius: DEFAULT_THEME_TOKENS.radius }))}
-          >
-            Reset to brand border radius
-          </Button>
+          />
         }
       >
         <Field label="Corner rounding" hint="px">
@@ -291,8 +297,8 @@ function StyleFamilySection({
     <PanelSection
       title={title}
       action={
-        <Button variant="ghost" onClick={onReset}>
-          Reset to brand {title.toLowerCase()}
+        <Button variant="ghost" onClick={onReset} aria-label={`Reset to brand ${title.toLowerCase()}`} title={`Reset to brand ${title.toLowerCase()}`}>
+          Reset
         </Button>
       }
     >

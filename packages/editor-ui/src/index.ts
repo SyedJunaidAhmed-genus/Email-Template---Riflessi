@@ -9,7 +9,13 @@ export {
 export { Button, type ButtonVariant } from "./Button";
 export { Field, TextInput, Select } from "./Field";
 export { ColorSwatchRow, ColorTokenSelect, AddColorButton } from "./ColorSwatch";
-export { colorTokenLabel, hexForColorInput, nextColorTokenKey, normalizeThemeHex } from "./color";
+export {
+  colorTokenLabel,
+  hexForColorInput,
+  nextColorTokenKey,
+  normalizeThemeHex,
+  sortThemeColorEntries,
+} from "./color";
 export { FontFamilySelect } from "./FontPicker";
 export { filterFonts, nextStyleKey, textStyleSummary } from "./fonts";
 export { PanelSection } from "./PanelSection";

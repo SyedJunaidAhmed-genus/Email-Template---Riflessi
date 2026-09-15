@@ -21,7 +21,7 @@ export function PanelSection({ title, count, defaultOpen = false, action, childr
           aria-expanded={open}
           onClick={() => setOpen((value) => !value)}
         >
-          <span>{title}</span>
+          <span className="ep-ui-section__title">{title}</span>
           {typeof count === "number" ? <span className="ep-ui-section__count">{count}</span> : null}
           <span className="ep-ui-section__chevron" aria-hidden>
             {open ? <CaretDown size={16} weight="regular" /> : <CaretRight size={16} weight="regular" />}

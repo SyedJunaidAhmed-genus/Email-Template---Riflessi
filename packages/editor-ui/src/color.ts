@@ -31,6 +31,14 @@ export function nextColorTokenKey(colors: Record<string, string>): string {
   return `color${n}`;
 }
 
+export function sortThemeColorEntries(
+  colors: Record<string, string>,
+  required: readonly string[],
+): Array<[string, string]> {
+  const rest = Object.keys(colors).filter((key) => !required.includes(key));
+  return [...required.filter((key) => key in colors), ...rest].map((key) => [key, colors[key]]);
+}
+
 export function isRequiredColorToken(key: string, required: readonly string[]): boolean {
   return required.includes(key);
 }

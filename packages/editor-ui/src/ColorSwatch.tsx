@@ -28,14 +28,16 @@ export function ColorSwatchRow({
           onChange={(event) => onChange(normalizeThemeHex(event.currentTarget.value))}
         />
       </label>
-      <span className="ep-ui-swatch-row__name">{colorTokenLabel(token)}</span>
-      <TextInput
-        className="ep-ui-swatch-row__hex"
-        value={value}
-        aria-label={`${colorTokenLabel(token)} hex`}
-        onChange={(event) => onChange(event.currentTarget.value)}
-        onBlur={(event) => onChange(normalizeThemeHex(event.currentTarget.value))}
-      />
+      <div className="ep-ui-swatch-row__copy">
+        <span className="ep-ui-swatch-row__name">{colorTokenLabel(token)}</span>
+        <TextInput
+          className="ep-ui-swatch-row__hex"
+          value={value}
+          aria-label={`${colorTokenLabel(token)} hex`}
+          onChange={(event) => onChange(event.currentTarget.value)}
+          onBlur={(event) => onChange(normalizeThemeHex(event.currentTarget.value))}
+        />
+      </div>
       {onRemove ? (
         <button
           type="button"

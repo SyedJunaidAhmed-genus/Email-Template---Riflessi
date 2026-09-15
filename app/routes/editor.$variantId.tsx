@@ -11,6 +11,7 @@ import { generateStepFromImage, screenshotImportQuota } from "../lib/screenshot-
 import { IMPORT_BANNER, IMPORT_STARTING_POINT } from "../lib/screenshot-import";
 import { loadStorefrontBrand } from "../lib/brand-import.server";
 import { applyBrandToDocument } from "../lib/brand-import";
+import { describeDocumentChange } from "../lib/editor-persist";
 import { unauthenticated } from "../shopify.server";
 import { themeTextContrastWarnings } from "@email-popup/editor-ui";
 import { boundary } from "@shopify/shopify-app-react-router/server";
@@ -181,11 +182,13 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
       if (blocked) return { error: blocked, kind: "block" as const };
     }
   }
+  const previous = await editorDocumentForVariant(variant.document, variant.id);
   const saved = await write({
     shopId: session.shopId,
     variantId: variant.id,
     document,
     createdBy: session.userId,
+    label: isPublish ? undefined : describeDocumentChange(previous, document),
   });
   return {
     ok: true,

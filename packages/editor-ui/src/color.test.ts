@@ -6,6 +6,7 @@ import {
   hexForColorInput,
   nextColorTokenKey,
   normalizeThemeHex,
+  sortThemeColorEntries,
 } from "./color.ts";
 
 test("color labels match Alia-style names without using the raw key", () => {
@@ -25,4 +26,15 @@ test("hex fields show a real colour the picker can use", () => {
 test("new theme colours get the next Color N key", () => {
   assert.equal(nextColorTokenKey({ text: "#000", background: "#fff", accent: "#000", accentForeground: "#fff" }), "color5");
   assert.equal(nextColorTokenKey({ color5: "#fff" }), "color6");
+});
+
+test("brand colours list in Text Background Accent order", () => {
+  const ordered = sortThemeColorEntries(
+    { accent: "#111", color5: "#fff", text: "#000", background: "#eee", accentForeground: "#fff" },
+    ["text", "background", "accent", "accentForeground"],
+  );
+  assert.deepEqual(
+    ordered.map(([key]) => key),
+    ["text", "background", "accent", "accentForeground", "color5"],
+  );
 });

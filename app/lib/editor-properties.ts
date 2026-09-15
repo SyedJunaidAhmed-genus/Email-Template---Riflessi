@@ -68,9 +68,9 @@ export function contentPropKeys(type: string): string[] {
       return ["endsAt", "durationMinutes", "expiredText"];
     case "button":
     case "plain_button":
-      return ["label", "leftIcon", "rightIcon"];
+      return ["label", "leftIcon", "rightIcon", "expressionsEnabled"];
     case "submit_button":
-      return ["label", "leftIcon", "rightIcon", "submitsForm"];
+      return ["label", "leftIcon", "rightIcon", "submitsForm", "expressionsEnabled"];
     case "form":
       return ["id"];
     case "input_name":

@@ -526,3 +526,17 @@ test("expressions replace prize when enabled and stay literal when off", () => {
   assert.match(again.root.textContent || "", /You won \{\{prize\}\}/);
   again.destroy();
 });
+
+test("button labels interpolate prize when expressions are on", () => {
+  const document = page();
+  const doc = emailDocument();
+  const go = doc.steps[0]?.content.children?.find((node) => node.id === "go");
+  assert.ok(go);
+  go.props.label = "Get my {{prize}}";
+  go.props.expressionsEnabled = true;
+  const result = renderPopup(doc, { document, expressionValues: { prize: "20% OFF" } });
+  assert.ok(result);
+  const button = result.root.querySelector("[data-ep-type='submit_button']");
+  assert.equal(button?.textContent, "Get my 20% OFF");
+  result.destroy();
+});

@@ -336,7 +336,11 @@ function applyTypeProps(
   if (node.type === "button" || node.type === "plain_button" || node.type === "submit_button") {
     const button = el as HTMLButtonElement;
     button.type = node.type === "submit_button" ? "submit" : "button";
-    button.textContent = String(props.label ?? "");
+    button.textContent = interpolateExpressions(
+      String(props.label ?? ""),
+      Boolean(props.expressionsEnabled),
+      ctx.expressionValues,
+    );
     return;
   }
   if (node.type === "input_email" || node.type === "input_phone" || node.type === "input_name") {

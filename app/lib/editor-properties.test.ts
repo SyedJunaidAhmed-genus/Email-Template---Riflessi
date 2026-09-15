@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { GAME_IDS } from "@email-popup/games";
 import { starterPopupDocument } from "./editor-document.ts";
 import {
+  contentPropKeys,
   countCssRules,
   documentAssetIds,
   editorGameSelectOptions,
@@ -56,6 +57,12 @@ test("content props patch the selected element only", () => {
   const next = patchProps(doc, "email_copy", "expressionsEnabled", true);
   assert.equal(findInDocument(next, "email_copy")?.props.expressionsEnabled, true);
   assert.equal(findInDocument(doc, "email_copy")?.props.expressionsEnabled, false);
+});
+
+test("buttons expose the expressions toggle", () => {
+  assert.ok(contentPropKeys("submit_button").includes("expressionsEnabled"));
+  assert.ok(contentPropKeys("button").includes("expressionsEnabled"));
+  assert.ok(contentPropKeys("plain_button").includes("expressionsEnabled"));
 });
 
 test("documentAssetIds lists image sources already in the popup", () => {

@@ -326,9 +326,9 @@ export function defaultElement(type: ElementType, id: string): ElementNode {
       return { ...node, props: { endsAt: null, durationMinutes: 60, expiredText: "Ended" } };
     case "button":
     case "plain_button":
-      return { ...node, props: { label: "Button" } };
+      return { ...node, props: { label: "Button", expressionsEnabled: false } };
     case "submit_button":
-      return { ...node, props: { label: "Submit", submitsForm: "" } };
+      return { ...node, props: { label: "Submit", submitsForm: "", expressionsEnabled: false } };
     case "form":
       return { ...node, props: { id }, children: [] };
     case "input_name":

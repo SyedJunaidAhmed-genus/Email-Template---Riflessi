@@ -103,6 +103,8 @@ test("theme colours are swatch rows with a live colour chip, not hex-only fields
   assert.match(workspace, /overscroll-behavior:contain/);
   assert.match(workspace, /ep-editor__history-note/);
   assert.match(workspace, /max-height: calc\(5 \* 44px\)/);
+  assert.match(workspace, /input:not\(\[type="checkbox"\]\)/);
+  assert.match(workspace, /ep-editor__check/);
   assert.match(theme, /FontFamilySelect/);
   assert.match(theme, /NumberInput/);
   assert.match(theme, /unit="px"/);

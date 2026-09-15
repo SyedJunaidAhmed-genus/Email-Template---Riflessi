@@ -494,7 +494,7 @@ function ContentFields({
         const value = node.props[key];
         if (key === "expressionsEnabled") {
           return (
-            <label key={key}>
+            <label key={key} className="ep-editor__check">
               <input
                 type="checkbox"
                 checked={Boolean(value)}
@@ -506,7 +506,7 @@ function ContentFields({
         }
         if (typeof value === "boolean" || key === "required" || key === "randomizeChildren" || key === "multiSelect" || key === "defaultChecked" || key === "requireExplicitCheckbox") {
           return (
-            <label key={key}>
+            <label key={key} className="ep-editor__check">
               <input
                 type="checkbox"
                 checked={Boolean(node.props[key])}
@@ -602,7 +602,10 @@ function ContentFields({
           </summary>
           <p id="expressions" className="ep-editor__muted">
             Turn on {"<>"} expressions, then type {"{{prize}}"} where you want the winning slice
-            label. After someone spins, {"{{prize}}"} becomes that label, for example 20% OFF.
+            label. After someone spins, {"{{prize}}"} becomes that label, for example 20% OFF. Use it
+            on heading or body text, not on buttons. If the slice is already named 10% OFF, write
+            {"{{prize}} on your first order"} rather than {"{{prize}} off ..."} so the sentence does
+            not read "OFF off".
           </p>
         </details>
       ) : null}

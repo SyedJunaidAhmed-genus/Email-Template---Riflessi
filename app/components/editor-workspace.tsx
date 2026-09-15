@@ -1529,12 +1529,22 @@ const EDITOR_CSS = `
 .ep-editor__props label, .ep-editor__rail label {
   display:flex; flex-direction:column; gap:4px; font-size:12px; font-weight:550; letter-spacing:0.1px; color:var(--ep-ink);
 }
-.ep-editor__props input, .ep-editor__props select, .ep-editor__rail label input, .ep-editor__rail label select {
+.ep-editor__check,
+.ep-editor__props label:has(> input[type="checkbox"]),
+.ep-editor__rail label:has(> input[type="checkbox"]) {
+  flex-direction:row; align-items:center; gap:8px; font-weight:450;
+}
+.ep-editor__props input:not([type="checkbox"]), .ep-editor__props select, .ep-editor__rail label input:not([type="checkbox"]), .ep-editor__rail label select {
   height:28px; border-radius: var(--ep-radius-sm); background: var(--ep-panel);
   border: 1px solid var(--ep-hairline); color: var(--ep-ink); font-family: var(--ep-font);
   font-size: 13px; font-weight: 450; padding: 0 12px;
 }
-.ep-editor__props input:focus, .ep-editor__props select:focus, .ep-editor__rail label input:focus, .ep-editor__rail label select:focus {
+.ep-editor__props input[type="checkbox"], .ep-editor__rail label input[type="checkbox"] {
+  width:16px; height:16px; min-width:16px; min-height:16px; margin:0; padding:0; flex:none;
+  accent-color: var(--ep-accent); background: var(--ep-paper);
+  border: 1px solid var(--ep-hairline); border-radius: var(--ep-radius-sm); box-shadow: none;
+}
+.ep-editor__props input:not([type="checkbox"]):focus, .ep-editor__props select:focus, .ep-editor__rail label input:not([type="checkbox"]):focus, .ep-editor__rail label select:focus {
   outline: none; border-color: var(--ep-select);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--ep-select) 20%, transparent);
 }

@@ -7,7 +7,7 @@ export {
   type ThemeContrastWarning,
 } from "./contrast";
 export { Button, type ButtonVariant } from "./Button";
-export { Field, TextInput, Select } from "./Field";
+export { Field, TextInput, NumberInput, Select } from "./Field";
 export { ColorSwatchRow, ColorTokenSelect, AddColorButton } from "./ColorSwatch";
 export {
   colorTokenLabel,
@@ -17,7 +17,7 @@ export {
   sortThemeColorEntries,
 } from "./color";
 export { FontFamilySelect } from "./FontPicker";
-export { filterFonts, nextStyleKey, textStyleSummary } from "./fonts";
+export { FONT_CHOICES, filterFonts, isSystemFont, nextStyleKey, textStyleSummary } from "./fonts";
 export { PanelSection } from "./PanelSection";
 export { LayerRow } from "./LayerRow";
 export { StepTab } from "./StepTab";

@@ -14,6 +14,13 @@ export type BrandColorSet = {
 export type BrandImportPreview = {
   schemes: BrandColorSet[];
   fonts: { display: string | null; body: string | null };
+  radius: number | null;
+};
+
+export const EMPTY_BRAND_IMPORT: BrandImportPreview = {
+  schemes: [],
+  fonts: { display: null, body: null },
+  radius: null,
 };
 
 const HEX = /^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
@@ -120,12 +127,22 @@ export function brandImportFromSettingsData(raw: Record<string, unknown>): Brand
       display: shopifyFontFamily(current.type_header_font ?? current.type_header_font_family),
       body: shopifyFontFamily(current.type_body_font ?? current.type_body_font_family),
     },
+    radius: parseThemeRadius(current),
   };
+}
+
+function parseThemeRadius(settings: Record<string, unknown>): number | null {
+  const keys = ["buttons_radius", "corner_radius", "card_radius", "buttons_border_radius", "radius"];
+  for (const key of keys) {
+    const n = Number(settings[key]);
+    if (Number.isFinite(n) && n >= 0) return Math.min(48, Math.round(n));
+  }
+  return null;
 }
 
 export function applyBrandToDocument(
   doc: PopupDocument,
-  input: { colors?: BrandColorSet["colors"]; fonts?: BrandImportPreview["fonts"] },
+  input: { colors?: BrandColorSet["colors"]; fonts?: BrandImportPreview["fonts"]; radius?: number | null },
 ): PopupDocument {
   const colors = { ...doc.theme.colors, ...(input.colors || {}) };
   const fonts: ThemeTokens["fonts"] = {
@@ -149,5 +166,9 @@ export function applyBrandToDocument(
         }
       : {}),
   };
-  return { ...doc, theme: { ...doc.theme, colors, fonts } };
+  const radius =
+    input.radius == null || !Number.isFinite(input.radius)
+      ? doc.theme.radius
+      : { base: Math.max(0, Math.round(input.radius)) };
+  return { ...doc, theme: { ...doc.theme, colors, fonts, radius } };
 }

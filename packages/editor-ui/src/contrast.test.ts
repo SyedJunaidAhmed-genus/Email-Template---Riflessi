@@ -104,7 +104,8 @@ test("theme colours are swatch rows with a live colour chip, not hex-only fields
   assert.match(workspace, /ep-editor__history-note/);
   assert.match(workspace, /max-height: calc\(5 \* 44px\)/);
   assert.match(theme, /FontFamilySelect/);
-  assert.match(theme, /Border radius/);
+  assert.match(theme, /NumberInput/);
+  assert.match(theme, /unit="px"/);
   assert.match(theme, /brandSchemes/);
   assert.match(swatch, /type="color"/);
   assert.match(picker, /Add custom font/);

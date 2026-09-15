@@ -138,7 +138,8 @@ export function EditorWorkspace({
   const boardRef = useRef<HTMLDivElement>(null);
   const shieldRef = useRef<HTMLDivElement>(null);
   const cameraRef = useRef({ x: 48, y: 48 });
-  const skipAutosave = useRef(true);
+  const savePayloadRef = useRef("");
+  const [cleanKey, setCleanKey] = useState(() => JSON.stringify({ d: data.document, n: data.document.name }));
   const [panMode, setPanMode] = useState(false);
   const [grabbing, setGrabbing] = useState(false);
   const gesture = useRef<{
@@ -159,21 +160,35 @@ export function EditorWorkspace({
 
   useEffect(() => {
     if (fetcher.data && "document" in fetcher.data && fetcher.data.document) {
-      skipAutosave.current = true;
       setDoc(fetcher.data.document);
       setName(fetcher.data.document.name);
       setHistory([fetcher.data.document]);
       setHistoryIndex(0);
+      setCleanKey(JSON.stringify({ d: fetcher.data.document, n: fetcher.data.document.name }));
+    } else if (fetcher.data && "ok" in fetcher.data && fetcher.data.ok) {
+      setCleanKey(savePayloadRef.current);
     }
   }, [fetcher.data]);
+
+  const dirty = persist && JSON.stringify({ d: doc, n: name }) !== cleanKey;
 
   const savedLabel = useMemo(() => {
     if (!persist) return "Canvas is the editor — click any screen";
     if (fetcher.state !== "idle") return "Saving…";
+    if (dirty) return "Unsaved changes";
     const at = (fetcher.data && "savedAt" in fetcher.data && fetcher.data.savedAt) || data.savedAt;
     if (!at) return "Not saved yet";
     return `Last saved ${formatSaved(String(at))}`;
-  }, [persist, fetcher.state, fetcher.data, data.savedAt]);
+  }, [persist, fetcher.state, fetcher.data, data.savedAt, dirty]);
+
+  const submitSave = () => {
+    if (!persist || !dirty || fetcher.state !== "idle") return;
+    savePayloadRef.current = JSON.stringify({ d: doc, n: name });
+    fetcher.submit(JSON.stringify({ document: doc, name }), {
+      method: "post",
+      encType: "application/json",
+    });
+  };
 
   useEffect(() => {
     const el = canvasRef.current;
@@ -307,21 +322,6 @@ export function EditorWorkspace({
     nudgeCamera(wheelCamera(cameraRef.current, deltaX, deltaY, shiftKey));
   };
 
-  useEffect(() => {
-    if (!persist) return;
-    if (skipAutosave.current) {
-      skipAutosave.current = false;
-      return;
-    }
-    const handle = window.setTimeout(() => {
-      fetcher.submit(JSON.stringify({ document: doc, name }), {
-        method: "post",
-        encType: "application/json",
-      });
-    }, 800);
-    return () => window.clearTimeout(handle);
-  }, [doc, name, persist]);
-
   const pushDoc = (next: PopupDocument) => {
     const stack = history.slice(0, historyIndex + 1);
     stack.push(next);
@@ -399,6 +399,11 @@ export function EditorWorkspace({
   const insertType = (type: ElementType) => insertTypeAt(insertParentId, type);
 
   keyHandlerRef.current = (event: KeyboardEvent) => {
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
+      event.preventDefault();
+      submitSave();
+      return;
+    }
     const target = event.target as HTMLElement | null;
     if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable)) {
       return;
@@ -459,12 +464,7 @@ export function EditorWorkspace({
       {editorError && editorErrorKind === "save" ? (
         <SaveFailedBar
           message={editorError}
-          onRetry={() =>
-            fetcher.submit(JSON.stringify({ document: doc, name }), {
-              method: "post",
-              encType: "application/json",
-            })
-          }
+          onRetry={submitSave}
         />
       ) : null}
       <header className="ep-editor__bar">
@@ -505,7 +505,12 @@ export function EditorWorkspace({
             </Select>
           </label>
         </div>
-        <Button variant="ghost" onClick={() => setPlayNonce((value) => value + 1)}>
+        <Button
+          variant="ghost"
+          title="Replay entry animations on every screen"
+          aria-label="Replay entry animations on every screen"
+          onClick={() => setPlayNonce((value) => value + 1)}
+        >
           Play animations
         </Button>
         <Button variant="ghost" onClick={undo} disabled={historyIndex <= 0} disabledReason="Nothing to undo">
@@ -537,12 +542,9 @@ export function EditorWorkspace({
           <>
             <Button
               variant="secondary"
-              onClick={() =>
-                fetcher.submit(JSON.stringify({ document: doc, name }), {
-                  method: "post",
-                  encType: "application/json",
-                })
-              }
+              onClick={submitSave}
+              disabled={!dirty || fetcher.state !== "idle"}
+              disabledReason={!dirty ? "No unsaved changes" : "Saving"}
             >
               Save
             </Button>

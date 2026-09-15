@@ -254,7 +254,7 @@ export function DeviceFrame(props: {
     <section className={["ep-editor__device", props.current ? "is-current" : ""].filter(Boolean).join(" ")}>
       <header>
         {props.label}
-        <Button variant="ghost" onClick={() => setLocalPlay((value) => value + 1)}>
+        <Button variant="ghost" title="Replay this screen's entry animation" onClick={() => setLocalPlay((value) => value + 1)}>
           Play animations
         </Button>
       </header>

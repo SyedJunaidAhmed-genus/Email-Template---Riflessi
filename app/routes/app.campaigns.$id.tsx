@@ -3,7 +3,7 @@ import type {
   HeadersFunction,
   LoaderFunctionArgs,
 } from "react-router";
-import { Form, useActionData, useLoaderData, useNavigation } from "react-router";
+import { Form, useActionData, useLoaderData, useNavigation, useSubmit } from "react-router";
 import { useEffect, useRef } from "react";
 import { openUnpatchedWindow } from "../lib/open-editor-window";
 import { boundary } from "@shopify/shopify-app-react-router/server";
@@ -35,14 +35,14 @@ import { CampaignTargeting, targetingFromForm } from "../components/campaign-tar
 import { CampaignPreview } from "../components/campaign-preview";
 import { campaignPreviewDocument } from "../lib/campaign-preview";
 import { parseFrequency } from "../lib/frequency";
-import { AppEmbedSetupBanner } from "../components/ui";
+import { AppEmbedSetupBanner, StatusBadge } from "../components/ui";
 import { createReward, listRewards } from "../lib/rewards.server";
 import { REWARD_KINDS, UNIQUE_TRADEOFF } from "../lib/rewards";
 
 export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   const { shop } = await requireShop(request);
   if (String(params.id) === "new") {
-    throw embeddedRedirect(request, "/app/campaigns?create=1");
+    throw embeddedRedirect(request, "/app/setup");
   }
   const campaign = await getCampaign(shop.id, String(params.id));
   if (!campaign) throw new Response("Not found", { status: 404 });
@@ -285,9 +285,11 @@ export default function CampaignEditor() {
   const { campaign, rewards, variants, ab, previewDocument } = useLoaderData<typeof loader>();
   const actionData = useActionData<typeof action>();
   const navigation = useNavigation();
+  const submit = useSubmit();
   const editorWindowRef = useRef<Window | null>(null);
   const config = campaign.config;
   const busy = navigation.state !== "idle";
+  const live = campaign.status === "published";
 
   useEffect(() => {
     const popup = editorWindowRef.current;
@@ -312,9 +314,69 @@ export default function CampaignEditor() {
     editorWindowRef.current = openUnpatchedWindow("about:blank");
   };
 
+  const runStatus = (intent: "publish" | "pause") => {
+    submit({ intent }, { method: "post" });
+  };
+
+  const openDelete = () => {
+    const modal = document.getElementById("campaign-delete") as
+      | (HTMLElement & { showOverlay?: () => void })
+      | null;
+    modal?.showOverlay?.();
+  };
+
+  const closeDelete = () => {
+    const modal = document.getElementById("campaign-delete") as
+      | (HTMLElement & { hideOverlay?: () => void })
+      | null;
+    modal?.hideOverlay?.();
+  };
+
+  const confirmDelete = () => {
+    submit({ intent: "delete" }, { method: "post" });
+    closeDelete();
+  };
+
   return (
     <s-page heading={campaign.name}>
+      <s-link slot="breadcrumb-actions" href="/app/campaigns">
+        Campaigns
+      </s-link>
+      <s-button
+        slot="primary-action"
+        variant="primary"
+        {...(busy ? { loading: true } : {})}
+        onClick={() => runStatus(live ? "pause" : "publish")}
+      >
+        {live ? "Pause" : "Publish"}
+      </s-button>
+      <s-button slot="secondary-actions" tone="critical" onClick={openDelete}>
+        Delete
+      </s-button>
+      <s-modal
+        id="campaign-delete"
+        heading="Delete campaign?"
+        size="small"
+        onHide={closeDelete}
+      >
+        <s-paragraph>Delete {campaign.name}? This cannot be undone.</s-paragraph>
+        <s-button slot="secondary-actions" onClick={closeDelete}>
+          Cancel
+        </s-button>
+        <s-button
+          slot="primary-action"
+          variant="primary"
+          tone="critical"
+          {...(busy ? { loading: true } : {})}
+          onClick={confirmDelete}
+        >
+          Delete campaign
+        </s-button>
+      </s-modal>
       <s-stack direction="block" gap="large">
+        <s-stack direction="inline" gap="base" alignItems="center">
+          <StatusBadge status={campaign.status} />
+        </s-stack>
         <AppEmbedSetupBanner />
         {actionData && "success" in actionData && actionData.success ? (
           <s-banner tone="success">{actionData.success}</s-banner>
@@ -574,30 +636,21 @@ export default function CampaignEditor() {
           </s-section>
         </Form>
 
-        <Form method="post">
-          {campaign.status === "published" ? (
-            <>
-              <input type="hidden" name="intent" value="pause" />
-              <s-button type="submit" {...(busy ? { loading: true } : {})}>
-                Pause
-              </s-button>
-            </>
-          ) : (
-            <>
-              <input type="hidden" name="intent" value="publish" />
-              <s-button type="submit" variant="primary" {...(busy ? { loading: true } : {})}>
-                Publish
-              </s-button>
-            </>
-          )}
-        </Form>
-
-        <Form method="post">
-          <input type="hidden" name="intent" value="delete" />
-          <s-button type="submit" tone="critical" variant="tertiary">
-            Delete campaign
-          </s-button>
-        </Form>
+        <s-section heading="Campaign">
+          <s-stack direction="inline" gap="base">
+            <s-button
+              type="button"
+              variant="primary"
+              {...(busy ? { loading: true } : {})}
+              onClick={() => runStatus(live ? "pause" : "publish")}
+            >
+              {live ? "Pause" : "Publish"}
+            </s-button>
+            <s-button type="button" tone="critical" onClick={openDelete}>
+              Delete campaign
+            </s-button>
+          </s-stack>
+        </s-section>
           </s-stack>
           <CampaignPreview document={previewDocument} name={campaign.name} />
         </s-grid>

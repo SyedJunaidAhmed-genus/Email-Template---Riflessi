@@ -1,10 +1,11 @@
 /* eslint-env node */
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { starterPopupDocument } from "./editor-document.ts";
 import { editorPersistPlan, editorWorkingDocument, describeDocumentChange } from "./editor-persist.ts";
 
-test("autosave and restore never write the live document or bust cache", () => {
+test("save and restore never write the live document or bust cache", () => {
   for (const intent of ["autosave", "restore"] as const) {
     assert.deepEqual(editorPersistPlan(intent), {
       writeRevision: true,
@@ -42,3 +43,12 @@ test("version history captions say what changed", () => {
   const named = { ...before, name: "Summer sale" };
   assert.equal(describeDocumentChange(before, named), "Renamed popup");
 });
+
+test("the editor writes a revision only when Save is pressed", () => {
+  const workspace = readFileSync(new URL("../components/editor-workspace.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(workspace, /skipAutosave/);
+  assert.doesNotMatch(workspace, /setTimeout\(\(\) => \{\s*fetcher\.submit/);
+  assert.match(workspace, /Unsaved changes/);
+  assert.match(workspace, /submitSave/);
+});
+

@@ -10,6 +10,7 @@ test("Dawn color schemes map onto text background accent tokens", () => {
     current: {
       type_header_font: "poppins_n7",
       type_body_font: "assistant_n4",
+      buttons_radius: 8,
       color_schemes: {
         "scheme-1": {
           settings: {
@@ -34,6 +35,7 @@ test("Dawn color schemes map onto text background accent tokens", () => {
   assert.equal(preview.schemes[0].colors.accent, "#C45C26");
   assert.equal(preview.fonts.display, "Poppins");
   assert.equal(preview.fonts.body, "Assistant");
+  assert.equal(preview.radius, 8);
 });
 
 test("uncertain mappings stay as pickable candidates", () => {
@@ -68,8 +70,9 @@ test("editor import presents multiple storefront schemes instead of picking sile
 
 test("setup route is install then template then brand import then publish", () => {
   const page = readFileSync(new URL("../routes/app.setup.tsx", import.meta.url), "utf8");
+  const wizard = readFileSync(new URL("../components/setup-wizard.tsx", import.meta.url), "utf8");
   assert.match(page, /Use template/);
-  assert.match(page, /Import from storefront/);
+  assert.match(wizard, /Import from storefront/);
   assert.match(page, /Publish/);
   assert.doesNotMatch(page, /pixel-perfect/i);
 });

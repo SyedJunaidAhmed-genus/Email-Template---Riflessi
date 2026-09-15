@@ -12,8 +12,8 @@ import {
   ErrorText,
   Field,
   FontFamilySelect,
+  NumberInput,
   PanelSection,
-  TextInput,
   colorTokenLabel,
   nextColorTokenKey,
   nextStyleKey,
@@ -162,10 +162,11 @@ export function EditorThemeRail({
           />
         }
       >
-        <Field label="Corner rounding" hint="px">
-          <TextInput
+        <Field label="Corner rounding">
+          <NumberInput
             type="number"
             min={0}
+            unit="px"
             value={doc.theme.radius.base}
             onChange={(event) =>
               onChange(patchTheme(doc, { radius: { base: Number(event.currentTarget.value) } }))

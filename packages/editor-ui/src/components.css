@@ -87,6 +87,24 @@
   font-weight: 450;
   padding: 0 12px;
 }
+.ep-ui-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+.ep-ui-input-wrap .ep-ui-input {
+  width: 100%;
+  padding-right: 36px;
+}
+.ep-ui-input__unit {
+  position: absolute;
+  right: 10px;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--ep-muted);
+  pointer-events: none;
+}
 .ep-ui-select {
   position: relative;
   display: inline-flex;

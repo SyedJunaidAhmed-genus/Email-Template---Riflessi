@@ -10,6 +10,7 @@ import {
   HOUSEKEEPING_LABEL,
   parseIanaTimezone,
   parseShopExtraSettings,
+  setShellLogo,
   SIGNUP_HOOK_SCOPE,
   subscribersCsv,
 } from "./shop-settings.ts";
@@ -29,6 +30,8 @@ test("default logo is inserted into the shell without removing the placeholder",
   assert.equal(validatePopupDocument(next).ok, true);
   const again = applyDefaultLogo(next, "https://cdn.example/other.png");
   assert.equal(again.shell.children?.filter((node) => node.type === "image").length, 1);
+  const replaced = setShellLogo(next, "https://cdn.example/other.png");
+  assert.equal(replaced.shell.children?.[0]?.props.assetId, "https://cdn.example/other.png");
 });
 
 test("timezone rejects unknown IANA names", () => {

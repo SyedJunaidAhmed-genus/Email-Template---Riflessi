@@ -69,12 +69,40 @@ export function parseIanaTimezone(value: unknown, fallback = "UTC"): string {
   }
 }
 
+function isShellLogo(node: { name?: string; type: string; props: { alt?: unknown } }): boolean {
+  return node.name === "Logo" || (node.type === "image" && String(node.props.alt || "") === "Logo");
+}
+
 export function applyDefaultLogo(doc: PopupDocument, url: string): PopupDocument {
   const assetId = url.trim();
   if (!assetId) return doc;
   const kids = doc.shell.children ?? [];
-  if (kids.some((node) => node.name === "Logo" || (node.type === "image" && String(node.props.alt || "") === "Logo"))) {
-    return doc;
+  if (kids.some(isShellLogo)) return doc;
+  return setShellLogo(doc, assetId);
+}
+
+export function shellLogoUrl(doc: PopupDocument): string {
+  const logo = (doc.shell.children ?? []).find(isShellLogo);
+  return typeof logo?.props.assetId === "string" ? logo.props.assetId : "";
+}
+
+export function setShellLogo(doc: PopupDocument, url: string): PopupDocument {
+  const assetId = url.trim();
+  const kids = doc.shell.children ?? [];
+  if (!assetId) {
+    return { ...doc, shell: { ...doc.shell, children: kids.filter((node) => !isShellLogo(node)) } };
+  }
+  const existing = kids.find(isShellLogo);
+  if (existing) {
+    return {
+      ...doc,
+      shell: {
+        ...doc.shell,
+        children: kids.map((node) =>
+          isShellLogo(node) ? { ...node, props: { ...node.props, assetId, alt: "Logo" } } : node,
+        ),
+      },
+    };
   }
   const logo = {
     id: "shell_logo",

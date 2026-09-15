@@ -24,6 +24,20 @@ export function TextInput(props: InputHTMLAttributes<HTMLInputElement>) {
   return <input {...props} className={["ep-ui-input", props.className].filter(Boolean).join(" ")} />;
 }
 
+export function NumberInput({
+  unit,
+  className,
+  ...props
+}: InputHTMLAttributes<HTMLInputElement> & { unit?: string }) {
+  if (!unit) return <TextInput {...props} className={className} />;
+  return (
+    <span className="ep-ui-input-wrap">
+      <input {...props} className={["ep-ui-input", className].filter(Boolean).join(" ")} />
+      <span className="ep-ui-input__unit">{unit}</span>
+    </span>
+  );
+}
+
 export function Select(props: SelectHTMLAttributes<HTMLSelectElement>) {
   return (
     <span className="ep-ui-select">

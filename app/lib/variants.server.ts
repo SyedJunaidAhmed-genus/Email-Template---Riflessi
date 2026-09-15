@@ -169,6 +169,37 @@ export async function editorDocumentForVariant(
   return editorWorkingDocument(live, await latestRevisionDocument(variantId));
 }
 
+export async function saveVariantDocument(input: {
+  shopId: string;
+  variantId: string;
+  document: PopupDocument;
+  createdBy: string;
+  label?: string;
+}): Promise<void> {
+  const checked = validatePopupDocument(input.document);
+  if (!checked.ok) throw new Error(checked.errors.join("; "));
+  await saveVariantRevision({
+    shopId: input.shopId,
+    variantId: input.variantId,
+    document: checked.document,
+    createdBy: input.createdBy,
+    label: input.label,
+  });
+  const { error } = await supabase
+    .from("variants")
+    .update({
+      document: checked.document,
+      name: checked.document.name,
+      primary_game_id: primaryGameIdFromDocument(checked.document),
+      funnel_steps: funnelStepsFromDocument(checked.document),
+      answer_questions: questionsFromDocument(checked.document),
+    })
+    .eq("id", input.variantId)
+    .eq("shop_id", input.shopId);
+  if (error) throw new Error(error.message);
+  bustCampaignsCache(input.shopId);
+}
+
 export async function publishVariantDocument(input: {
   shopId: string;
   variantId: string;

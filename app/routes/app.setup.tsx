@@ -1,31 +1,71 @@
 import type { ActionFunctionArgs, HeadersFunction, LoaderFunctionArgs } from "react-router";
 import { Form, useLoaderData, useNavigation } from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
+import { documentCollectsPhone } from "@email-popup/schema";
 import { requireShop } from "../lib/require-shop.server";
-import { createCampaign, getCampaign, listCampaigns, updateCampaign } from "../lib/campaigns.server";
+import {
+  createCampaign,
+  getCampaign,
+  listCampaigns,
+  listTemplates,
+  updateCampaign,
+} from "../lib/campaigns.server";
 import { galleryItems } from "../lib/gallery";
 import { embeddedRedirect } from "../lib/embedded-app.server";
-import { loadStorefrontBrand, applyStorefrontBrandToCampaign } from "../lib/brand-import.server";
-import { getOrCreateDefaultVariant } from "../lib/variants.server";
-import { documentCollectsPhone } from "@email-popup/schema";
+import {
+  loadShopBrandLogo,
+  loadStorefrontBrand,
+  listShopImageLibrary,
+} from "../lib/brand-import.server";
+import { EMPTY_BRAND_IMPORT } from "../lib/brand-import";
+import { getOrCreateDefaultVariant, saveVariantDocument } from "../lib/variants.server";
 import { parseLegalSettings, smsPublishBlocked } from "../lib/compliance";
 import { themeAppEmbedDeepLinkUrl } from "../lib/theme-urls";
 import { AppEmbedSetupBanner } from "../components/ui";
+import { SetupWizard } from "../components/setup-wizard";
+import { CampaignPreview } from "../components/campaign-preview";
+import {
+  parsePopupDocumentJson,
+  resolveSetupStep,
+  SETUP_STEP_LABELS,
+  SETUP_STEPS,
+  type SetupStep,
+} from "../lib/setup-document";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { shop, admin, session } = await requireShop(request);
   const url = new URL(request.url);
   const campaignId = url.searchParams.get("campaign") || "";
-  const brandDone = url.searchParams.get("brand") === "1";
   const campaigns = await listCampaigns(shop.id);
   const campaign = campaignId ? await getCampaign(shop.id, campaignId) : null;
-  const step = !campaign ? "template" : brandDone ? "publish" : "brand";
-  const brand = step === "brand" ? await loadStorefrontBrand(admin) : { schemes: [], fonts: { display: null, body: null } };
+  const step = resolveSetupStep({
+    hasCampaign: Boolean(campaign),
+    step: url.searchParams.get("step"),
+    brandDone: url.searchParams.get("brand") === "1",
+  });
+  const variant = campaign
+    ? await getOrCreateDefaultVariant({
+        shopId: shop.id,
+        campaignId: campaign.id,
+        name: campaign.name,
+      })
+    : null;
+  const needsBrand = step === "theme" || step === "logo" || step === "button";
+  const [brand, shopLogoUrl, library, templates] = await Promise.all([
+    needsBrand ? loadStorefrontBrand(admin) : Promise.resolve(EMPTY_BRAND_IMPORT),
+    step === "logo" ? loadShopBrandLogo(admin) : Promise.resolve(""),
+    step === "logo" ? listShopImageLibrary(shop.id) : Promise.resolve([]),
+    step === "template" ? listTemplates() : Promise.resolve([]),
+  ]);
   return {
     step,
     campaign,
+    document: variant?.document ?? null,
     campaignsCount: campaigns.length,
     brand,
+    shopLogoUrl,
+    library,
+    templates,
     shopDomain: shop.shop_domain,
     embedUrl: themeAppEmbedDeepLinkUrl(session.shop, process.env.SHOPIFY_API_KEY || ""),
     gallery: galleryItems(),
@@ -33,7 +73,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
 };
 
 export const action = async ({ request }: ActionFunctionArgs) => {
-  const { shop, admin, session } = await requireShop(request);
+  const { shop, session } = await requireShop(request);
   const form = await request.formData();
   const intent = String(form.get("intent") || "");
 
@@ -50,29 +90,28 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       campaignId: campaign.id,
       name: campaign.name,
     });
-    throw embeddedRedirect(request, `/app/setup?campaign=${campaign.id}`);
+    throw embeddedRedirect(request, `/app/setup?campaign=${campaign.id}&step=theme`);
   }
 
-  if (intent === "import" || intent === "skip_brand") {
+  if (intent === "save") {
     const campaignId = String(form.get("campaignId") || "");
     const campaign = await getCampaign(shop.id, campaignId);
     if (!campaign) throw embeddedRedirect(request, "/app/setup");
-    if (intent === "import") {
-      const preview = await loadStorefrontBrand(admin);
-      const schemeId = String(form.get("schemeId") || preview.schemes[0]?.id || "");
-      const scheme = preview.schemes.find((item) => item.id === schemeId) || preview.schemes[0];
-      if (scheme) {
-        await applyStorefrontBrandToCampaign({
-          shopId: shop.id,
-          campaignId: campaign.id,
-          campaignName: campaign.name,
-          scheme,
-          fonts: preview.fonts,
-          actor: session.shop,
-        });
-      }
-    }
-    throw embeddedRedirect(request, `/app/setup?campaign=${campaign.id}&brand=1`);
+    const variant = await getOrCreateDefaultVariant({
+      shopId: shop.id,
+      campaignId: campaign.id,
+      name: campaign.name,
+    });
+    const document = parsePopupDocumentJson(String(form.get("document") || ""), variant.document);
+    await saveVariantDocument({
+      shopId: shop.id,
+      variantId: variant.id,
+      document,
+      createdBy: session.shop,
+      label: "Setup",
+    });
+    const nextStep = String(form.get("nextStep") || "publish");
+    throw embeddedRedirect(request, `/app/setup?campaign=${campaign.id}&step=${nextStep}`);
   }
 
   if (intent === "publish") {
@@ -100,16 +139,30 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 };
 
 export default function SetupPage() {
-  const { step, campaign, brand, gallery, embedUrl } = useLoaderData<typeof loader>();
+  const {
+    step,
+    campaign,
+    document,
+    brand,
+    shopLogoUrl,
+    library,
+    gallery,
+    templates,
+    embedUrl,
+    campaignsCount,
+  } = useLoaderData<typeof loader>();
   const navigation = useNavigation();
   const busy = navigation.state !== "idle";
+  const first = campaignsCount <= (campaign ? 1 : 0);
+  const heading = first ? "Set up your first popup" : "Create a popup";
 
   return (
-    <s-page heading="Set up your first popup">
+    <s-page heading={heading}>
       <s-stack direction="block" gap="large">
         <AppEmbedSetupBanner />
+        <SetupStepper current={step} />
         <s-paragraph color="subdued">
-          Template, then import from your storefront, then publish.
+          Template, then customize theme, logo, and floating button, then publish.
         </s-paragraph>
 
         {step === "template" ? (
@@ -141,7 +194,27 @@ export default function SetupPage() {
                         name="templateName"
                         value={`${item.skeleton.name} · ${item.skin.name}`}
                       />
-                      <s-button type="submit" variant={item.preselected ? "primary" : "secondary"} {...(busy ? { loading: true } : {})}>
+                      <s-button
+                        type="submit"
+                        variant={item.preselected ? "primary" : "secondary"}
+                        {...(busy ? { loading: true } : {})}
+                      >
+                        Use template
+                      </s-button>
+                    </Form>
+                  </s-stack>
+                </s-box>
+              ))}
+              {templates.map((template) => (
+                <s-box key={template.id} padding="base" border="base" borderRadius="base">
+                  <s-stack direction="block" gap="small">
+                    <s-heading>{template.name}</s-heading>
+                    <s-text color="subdued">{template.description}</s-text>
+                    <Form method="post">
+                      <input type="hidden" name="intent" value="template" />
+                      <input type="hidden" name="templateId" value={template.id} />
+                      <input type="hidden" name="templateName" value={template.name} />
+                      <s-button type="submit" variant="primary" {...(busy ? { loading: true } : {})}>
                         Use template
                       </s-button>
                     </Form>
@@ -152,87 +225,65 @@ export default function SetupPage() {
           </s-section>
         ) : null}
 
-        {step === "brand" && campaign ? (
-          <s-section heading="Import from storefront">
-            <s-paragraph>
-              We read colours and fonts from your live theme and map them onto this popup.
-              {brand.schemes.length > 1 ? " Pick the scheme that matches your store." : ""}
-            </s-paragraph>
-            {brand.fonts.display || brand.fonts.body ? (
-              <s-paragraph color="subdued">
-                Fonts: {brand.fonts.display || "—"} / {brand.fonts.body || "—"}
+        {campaign && document && (step === "theme" || step === "logo" || step === "button") ? (
+          <SetupWizard
+            key={`${campaign.id}-${step}`}
+            step={step}
+            campaignId={campaign.id}
+            campaignName={campaign.name}
+            document={document}
+            brand={brand}
+            shopLogoUrl={shopLogoUrl}
+            library={library}
+            busy={busy}
+          />
+        ) : null}
+
+        {step === "publish" && campaign && document ? (
+          <s-grid gridTemplateColumns="minmax(280px, 1fr) minmax(280px, 1fr)" gap="large">
+            <s-section heading="Publish">
+              <s-paragraph>
+                {campaign.name} is ready. Publishing puts it on your storefront once the app embed is
+                enabled.
               </s-paragraph>
-            ) : null}
-            {brand.schemes.length === 0 ? (
-              <s-stack direction="block" gap="base">
-                <s-paragraph color="subdued">
-                  We could not read colours from the theme. You can set them in the editor after publishing.
-                </s-paragraph>
+              {embedUrl ? (
+                <s-link href={embedUrl} target="_blank">
+                  Open theme editor
+                </s-link>
+              ) : null}
+              <s-stack direction="inline" gap="base">
+                <s-button href={`/app/setup?campaign=${campaign.id}&step=button`}>Previous</s-button>
                 <Form method="post">
-                  <input type="hidden" name="intent" value="skip_brand" />
+                  <input type="hidden" name="intent" value="publish" />
                   <input type="hidden" name="campaignId" value={campaign.id} />
                   <s-button type="submit" variant="primary" {...(busy ? { loading: true } : {})}>
-                    Continue
+                    Publish
                   </s-button>
                 </Form>
               </s-stack>
-            ) : (
-              <s-grid gridTemplateColumns="repeat(2, 1fr)" gap="base">
-                {brand.schemes.map((scheme, index) => (
-                  <s-box key={scheme.id} padding="base" border="base" borderRadius="base">
-                    <s-stack direction="block" gap="small">
-                      <s-heading>{scheme.label}</s-heading>
-                      <s-stack direction="inline" gap="small">
-                        {Object.values(scheme.colors).map((color) => (
-                          <span
-                            key={color}
-                            style={{
-                              width: 28,
-                              height: 28,
-                              borderRadius: 6,
-                              background: color,
-                              border: "1px solid #ddd",
-                            }}
-                          />
-                        ))}
-                      </s-stack>
-                      <Form method="post">
-                        <input type="hidden" name="intent" value="import" />
-                        <input type="hidden" name="campaignId" value={campaign.id} />
-                        <input type="hidden" name="schemeId" value={scheme.id} />
-                        <s-button type="submit" variant={index === 0 ? "primary" : "secondary"} {...(busy ? { loading: true } : {})}>
-                          Import from storefront
-                        </s-button>
-                      </Form>
-                    </s-stack>
-                  </s-box>
-                ))}
-              </s-grid>
-            )}
-          </s-section>
-        ) : null}
-
-        {step === "publish" && campaign ? (
-          <s-section heading="Publish">
-            <s-paragraph>
-              {campaign.name} is ready. Publishing puts it on your storefront once the app embed is enabled.
-            </s-paragraph>
-            {embedUrl ? (
-              <s-link href={embedUrl} target="_blank">
-                Open theme editor
-              </s-link>
-            ) : null}
-            <Form method="post">
-              <input type="hidden" name="intent" value="publish" />
-              <input type="hidden" name="campaignId" value={campaign.id} />
-              <s-button type="submit" variant="primary" {...(busy ? { loading: true } : {})}>
-                Publish
-              </s-button>
-            </Form>
-          </s-section>
+            </s-section>
+            <CampaignPreview document={document} name={campaign.name} />
+          </s-grid>
         ) : null}
       </s-stack>
     </s-page>
+  );
+}
+
+function SetupStepper({ current }: { current: SetupStep }) {
+  const index = SETUP_STEPS.indexOf(current);
+  return (
+    <s-stack direction="inline" gap="small">
+      {SETUP_STEPS.map((step, stepIndex) => (
+        <s-stack key={step} direction="inline" gap="small">
+          <s-badge
+            tone={stepIndex < index ? "success" : stepIndex === index ? "info" : "neutral"}
+          >
+            {stepIndex + 1}. {SETUP_STEP_LABELS[step]}
+          </s-badge>
+        </s-stack>
+      ))}
+    </s-stack>
   );
 }
 

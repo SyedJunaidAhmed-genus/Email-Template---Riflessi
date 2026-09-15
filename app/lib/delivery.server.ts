@@ -10,6 +10,7 @@ import {
   shopOpsDisablePatch,
   type DeliveryDecision,
 } from "./delivery";
+import type { PopupDocument } from "@email-popup/schema";
 import type { CampaignRecord, ShopRecord } from "./types";
 import type { Targeting } from "./targeting";
 import { storefrontCampaignConfig } from "./proxy-contract";
@@ -20,6 +21,7 @@ import { parseShopExtraSettings } from "./shop-settings";
 export type TrafficVariantPayload = {
   id: string;
   weight: number;
+  document?: PopupDocument;
 };
 
 export type CampaignsEligibility = {
@@ -70,11 +72,11 @@ async function mapCampaigns(shopId: string, rows: CampaignRecord[]) {
     rows.slice(0, 3).map(async (campaign) => {
       const raw = Number(campaign.config.holdoutPercent);
       const holdoutPercent = Number.isFinite(raw) ? Math.min(50, Math.max(0, raw)) : 5;
-      let variants = await listTrafficVariants(shopId, campaign.id);
+      let variants: TrafficVariantPayload[] = await listTrafficVariants(shopId, campaign.id);
       if (variants.length === 0) {
         const first = await firstVariantForCampaign(shopId, campaign.id);
         variants = first
-          ? [{ id: first.id, weight: first.traffic_weight }]
+          ? [{ id: first.id, weight: first.traffic_weight, document: first.document }]
           : [{ id: campaign.id, weight: 100 }];
       }
       return {

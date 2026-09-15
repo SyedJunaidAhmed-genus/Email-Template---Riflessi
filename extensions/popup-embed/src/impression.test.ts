@@ -16,5 +16,13 @@ test("impressions are recorded when the popup is painted, not when it is armed",
   assert.match(src, /"step_advance"/);
   assert.match(src, /"answer"/);
   assert.match(src, /goto_step/);
+  assert.match(src, /documentForCampaign/);
   assert.match(src, /IntersectionObserver/);
+});
+
+test("selecting a quiz answer advances to the next step", () => {
+  const src = readFileSync(new URL("./app.ts", import.meta.url), "utf8");
+  assert.match(src, /shouldAdvanceOnAnswer/);
+  assert.match(src, /nextAfterCapture/);
+  assert.match(src, /remountGames/);
 });

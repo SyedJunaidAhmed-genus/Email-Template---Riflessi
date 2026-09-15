@@ -15,7 +15,7 @@ import {
   visitorTypeFromState,
 } from "./identity.ts";
 import { frequencyBlocksShow, markSessionShown, parseFrequency, sessionAlreadyShown } from "./frequency.ts";
-import { campaignToDocument, type LegacyCampaign } from "./legacy-document.ts";
+import { documentForCampaign, type LegacyCampaign } from "./legacy-document.ts";
 import {
   armTriggers,
   bumpPageCount,
@@ -37,6 +37,12 @@ import {
   validateCaptureFields,
 } from "./capture-answers.ts";
 import { mountPopupGames } from "./game-host.ts";
+import {
+  firstContentStepId,
+  nextAfterCapture,
+  resolveGoto,
+  shouldAdvanceOnAnswer,
+} from "./step-flow.ts";
 
 const w = window as Window & WindowGlobals;
 const shop = w.__EMAIL_POPUP_SHOP__;
@@ -197,7 +203,7 @@ function arm(campaign: LegacyCampaign, variantId: string): void {
     showCampaign(campaign, variantId);
   };
   const frequency = parseFrequency(campaign.frequency, campaign.config?.frequencyDays);
-  const show = frequency.preloadImages ? () => preloadThenShow(campaign, fire) : fire;
+  const show = frequency.preloadImages ? () => preloadThenShow(campaign, variantId, fire) : fire;
   try {
     const pageCount = bumpPageCount(window.sessionStorage);
     armTriggers(applyAutoDelay(campaignTriggers(campaign), resolveShownDelay(visitor.vid, shopAutoDelay)), show, {
@@ -220,9 +226,9 @@ function arm(campaign: LegacyCampaign, variantId: string): void {
   }
 }
 
-function preloadThenShow(campaign: LegacyCampaign, show: () => void): void {
+function preloadThenShow(campaign: LegacyCampaign, variantId: string, show: () => void): void {
   const urls: string[] = [];
-  const doc = campaignToDocument(campaign);
+  const doc = documentForCampaign(campaign, variantId);
   collectHttpUrls(doc?.steps?.[0], urls);
   if (!urls.length) {
     show();
@@ -262,30 +268,8 @@ function collectHttpUrls(value: unknown, out: string[]): void {
   }
 }
 
-function contentSteps(doc: PopupDocument): PopupDocument["steps"] {
-  return doc.steps.filter((step) => step.type !== "floating_button");
-}
-
-function firstContentStepId(doc: PopupDocument): string {
-  return contentSteps(doc)[0]?.id || doc.steps[0]?.id || "";
-}
-
-function resolveGoto(
-  doc: PopupDocument,
-  currentId: string,
-  target: string,
-): string {
-  const steps = contentSteps(doc);
-  if (target !== "next" && target !== "previous") {
-    return steps.some((step) => step.id === target) ? target : "";
-  }
-  const index = steps.findIndex((step) => step.id === currentId);
-  if (index < 0) return "";
-  return (target === "next" ? steps[index + 1] : steps[index - 1])?.id || "";
-}
-
 function showCampaign(campaign: LegacyCampaign, variantId: string): void {
-  const doc = campaignToDocument(campaign);
+  const doc = documentForCampaign(campaign, variantId);
   if (!doc) return;
   let currentStepId = firstContentStepId(doc);
   let rendered: ReturnType<typeof renderPopup> = null;
@@ -323,6 +307,11 @@ function showCampaign(campaign: LegacyCampaign, variantId: string): void {
   });
   if (!rendered) return;
   const innerSet = rendered.setStep.bind(rendered);
+  const appSrc = w.__EMAIL_POPUP_APP_SRC__ || "";
+  const gameStartedAt = new Map<string, number>();
+  let lastGameId = collectGameId(rendered.root) || "";
+  let destroyGames = () => {};
+  let remountGames = () => {};
   goTo = (stepId: string) => {
     if (!stepId || stepId === currentStepId) return;
     const from = currentStepId;
@@ -339,21 +328,78 @@ function showCampaign(campaign: LegacyCampaign, variantId: string): void {
     } catch {
       /* fail silent */
     }
+    remountGames();
     track(campaign.id, "step_view", {
       variantId,
       stepId,
       payload: { stepId },
     });
   };
+  remountGames = () => {
+    try {
+      destroyGames();
+    } catch {
+      /* fail silent */
+    }
+    destroyGames = () => {};
+    void mountPopupGames({
+      root: rendered!.root,
+      theme: doc.theme,
+      appSrc,
+      isMobile: currentDevice(window.innerWidth) === "mobile",
+      prefersReducedMotion: Boolean(
+        window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches,
+      ),
+      onEvent: (gameId, event) => {
+        if (event.type === "start") {
+          lastGameId = gameId;
+          gameStartedAt.set(gameId, Date.now());
+          const { event: name, payload } = storefrontGameTrack(gameId, "start");
+          track(campaign.id, name, { variantId, payload });
+        }
+        if (event.type === "complete") {
+          lastGameId = gameId;
+          const started = gameStartedAt.get(gameId);
+          const { event: name, payload } = storefrontGameTrack(gameId, "complete", {
+            result: event.result,
+            score: event.score,
+            outcomeKey: event.outcomeKey,
+            durationMs: started != null ? Date.now() - started : undefined,
+          });
+          track(campaign.id, name, { variantId, payload });
+          try {
+            const next = resolveGoto(doc, currentStepId, "next");
+            if (next) goTo(next);
+          } catch {
+            /* fail silent */
+          }
+        }
+      },
+    })
+      .then((stop) => {
+        destroyGames = stop;
+      })
+      .catch(() => {
+        /* fail silent */
+      });
+  };
   rendered.setStep = goTo;
   markSessionShown(window.sessionStorage, campaign.id);
   const innerDestroy = rendered.destroy;
-  let destroyGames = () => {};
   rendered.destroy = () => {
     destroyGames();
     innerDestroy();
   };
-  bindCapture(rendered.root, campaign, variantId, () => rendered?.destroy(), () => currentStepId, doc);
+  bindCapture({
+    root: rendered.root,
+    campaign,
+    variantId,
+    closePopup: () => rendered?.destroy(),
+    getStepId: () => currentStepId,
+    getGameId: () => lastGameId || collectGameId(rendered!.root) || "",
+    goTo,
+    doc,
+  });
   try {
     rendered.root.addEventListener("change", (event) => {
       try {
@@ -366,6 +412,11 @@ function showCampaign(campaign: LegacyCampaign, variantId: string): void {
           stepId: currentStepId || null,
           payload: { stepId: currentStepId, questionKey: key, value },
         });
+        const step = doc.steps.find((item) => item.id === currentStepId);
+        if (shouldAdvanceOnAnswer(step)) {
+          const next = resolveGoto(doc, currentStepId, "next");
+          if (next) goTo(next);
+        }
       } catch {
         /* fail silent */
       }
@@ -374,46 +425,7 @@ function showCampaign(campaign: LegacyCampaign, variantId: string): void {
     /* fail silent */
   }
   onPopupPainted(rendered.root, campaign.id, variantId, () => currentStepId);
-  const appSrc = w.__EMAIL_POPUP_APP_SRC__ || "";
-  const gameStartedAt = new Map<string, number>();
-  void mountPopupGames({
-    root: rendered.root,
-    theme: doc.theme,
-    appSrc,
-    isMobile: currentDevice(window.innerWidth) === "mobile",
-    prefersReducedMotion: Boolean(
-      window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches,
-    ),
-    onEvent: (gameId, event) => {
-      if (event.type === "start") {
-        gameStartedAt.set(gameId, Date.now());
-        const { event: name, payload } = storefrontGameTrack(gameId, "start");
-        track(campaign.id, name, { variantId, payload });
-      }
-      if (event.type === "complete") {
-        const started = gameStartedAt.get(gameId);
-        const { event: name, payload } = storefrontGameTrack(gameId, "complete", {
-          result: event.result,
-          score: event.score,
-          outcomeKey: event.outcomeKey,
-          durationMs: started != null ? Date.now() - started : undefined,
-        });
-        track(campaign.id, name, { variantId, payload });
-        try {
-          const next = resolveGoto(doc, currentStepId, "next");
-          if (next) goTo(next);
-        } catch {
-          /* fail silent */
-        }
-      }
-    },
-  })
-    .then((stop) => {
-      destroyGames = stop;
-    })
-    .catch(() => {
-      /* fail silent */
-    });
+  remountGames();
 }
 
 function runSignupHook(input: {
@@ -454,14 +466,72 @@ function runSignupHook(input: {
   }
 }
 
-function bindCapture(
-  root: HTMLElement,
-  campaign: LegacyCampaign,
-  variantId: string,
-  closePopup: () => void,
-  getStepId: () => string,
-  doc: PopupDocument,
-): void {
+function attachLiveReward(
+  host: ParentNode,
+  input: {
+    pending: boolean;
+    successMessage?: string;
+    code: string | null;
+    applyUrl: string;
+    closePopup: () => void;
+  },
+): HTMLElement {
+  host.querySelector("[data-ep-reward-live]")?.remove();
+  const wrap = document.createElement("div");
+  wrap.setAttribute("data-ep-reward-live", "true");
+  const ok = document.createElement("p");
+  if (input.pending) ok.textContent = input.successMessage || "Your code is on its way by email";
+  else ok.textContent = (input.successMessage || "You are in.") + (input.code ? " Code: " + input.code : "");
+  wrap.appendChild(ok);
+  if (input.code && input.applyUrl) {
+    const copy = document.createElement("button");
+    copy.type = "button";
+    copy.textContent = "Copy code";
+    copy.addEventListener("click", () => {
+      try {
+        void navigator.clipboard?.writeText(input.code!);
+      } catch {
+        /* ignore */
+      }
+    });
+    const shopNow = document.createElement("button");
+    shopNow.type = "button";
+    shopNow.textContent = "Shop now";
+    shopNow.addEventListener("click", () => {
+      location.href = input.applyUrl;
+    });
+    const cont = document.createElement("button");
+    cont.type = "button";
+    cont.textContent = "Continue shopping";
+    cont.addEventListener("click", () => {
+      try {
+        void fetch(input.applyUrl, { credentials: "omit" });
+      } catch {
+        /* ignore */
+      }
+      input.closePopup();
+    });
+    wrap.appendChild(copy);
+    wrap.appendChild(shopNow);
+    wrap.appendChild(cont);
+  }
+  host.appendChild(wrap);
+  return wrap;
+}
+
+function bindCapture(input: {
+  root: HTMLElement;
+  campaign: LegacyCampaign;
+  variantId: string;
+  closePopup: () => void;
+  getStepId: () => string;
+  getGameId: () => string;
+  goTo: (stepId: string) => void;
+  doc: PopupDocument;
+}): void {
+  const { root, campaign, variantId, closePopup, getStepId, getGameId, goTo, doc } = input;
+  let savedEmail = "";
+  let savedPhone = "";
   root.addEventListener("submit", (event) => {
     event.preventDefault();
     const form = event.target as HTMLFormElement;
@@ -479,9 +549,13 @@ function bindCapture(
     const smsChecked = !!(smsBox && smsBox.checked);
     const emailChecked = emailBox ? emailBox.checked : true;
     const answers = collectPopupAnswers(root);
-    const gameId = collectGameId(root);
-    const email = (form.querySelector('input[type="email"]') as HTMLInputElement | null)?.value || "";
-    const phone = (form.querySelector('input[type="tel"]') as HTMLInputElement | null)?.value || "";
+    const gameId = getGameId() || collectGameId(root);
+    const email =
+      (form.querySelector('input[type="email"]') as HTMLInputElement | null)?.value || savedEmail;
+    const phone =
+      (form.querySelector('input[type="tel"]') as HTMLInputElement | null)?.value || savedPhone;
+    savedEmail = email;
+    savedPhone = phone;
     const name = (form.querySelector('input[name="name"], input[autocomplete="name"]') as HTMLInputElement | null)?.value || "";
     fetch(proxy + "/capture?shop=" + encodeURIComponent(shop!), {
       method: "POST",
@@ -528,10 +602,8 @@ function bindCapture(
           { converted: true, lastClosedAt: now },
           { lastPopupAt: now, lastClosedAt: now, subscribed: true },
         );
-        const wrap = document.createElement("div");
-        const ok = document.createElement("p");
         const pending = json.pendingCode || json.reward?.pendingCode;
-        const code = json.discountCode || json.reward?.code;
+        const code = json.discountCode || json.reward?.code || null;
         const applyUrl = json.reward?.applyUrl || "";
         runSignupHook({
           email,
@@ -543,51 +615,31 @@ function bindCapture(
           game: gameId || "",
           code: code || "",
         });
-        if (pending) ok.textContent = json.successMessage || "Your code is on its way by email";
-        else ok.textContent = (json.successMessage || "You are in.") + (code ? " Code: " + code : "");
-        wrap.appendChild(ok);
-        if (code && applyUrl) {
-          const copy = document.createElement("button");
-          copy.type = "button";
-          copy.textContent = "Copy code";
-          copy.addEventListener("click", () => {
-            try {
-              void navigator.clipboard?.writeText(code);
-            } catch {
-              /* ignore */
-            }
-          });
-          const shopNow = document.createElement("button");
-          shopNow.type = "button";
-          shopNow.textContent = "Shop now";
-          shopNow.addEventListener("click", () => {
-            location.href = applyUrl;
-          });
-          const cont = document.createElement("button");
-          cont.type = "button";
-          cont.textContent = "Continue shopping";
-          cont.addEventListener("click", () => {
-            try {
-              void fetch(applyUrl, { credentials: "omit" });
-            } catch {
-              /* ignore */
-            }
-            closePopup();
-          });
-          wrap.appendChild(copy);
-          wrap.appendChild(shopNow);
-          wrap.appendChild(cont);
-        }
-        form.replaceWith(wrap);
-        try {
-          const rewardId = doc.steps.find((step) => step.type === "reward")?.id;
-          if (rewardId) {
-            track(campaign.id, "step_view", {
-              variantId,
-              stepId: rewardId,
-              payload: { stepId: rewardId },
+        const next = nextAfterCapture(doc, getStepId());
+        if (next) {
+          goTo(next);
+          const nextStep = doc.steps.find((step) => step.id === next);
+          if (nextStep?.type === "reward") {
+            const slot = root.querySelector("[data-ep-type='placeholder']") || root;
+            attachLiveReward(slot, {
+              pending: Boolean(pending),
+              successMessage: json.successMessage,
+              code,
+              applyUrl,
+              closePopup,
             });
           }
+          return;
+        }
+        attachLiveReward(form.parentNode || form, {
+          pending: Boolean(pending),
+          successMessage: json.successMessage,
+          code,
+          applyUrl,
+          closePopup,
+        });
+        try {
+          form.remove();
         } catch {
           /* fail silent */
         }

@@ -99,6 +99,10 @@ test("renders a document into a dialog with shell + step content", () => {
   assert.match(html, /data-ep-type="placeholder"/);
   assert.match(result.root.getAttribute("style") ?? "", /--ep-color-text:#111111/);
   assert.equal(document.body.contains(result.root), true);
+  const shell = result.root.querySelector("[data-ep-id='shell']") as HTMLElement | null;
+  assert.ok(shell);
+  assert.match(shell.getAttribute("style") ?? "", /background:var\(--ep-color-background\)/);
+  assert.match(shell.getAttribute("style") ?? "", /padding:28px 24px/);
   result.destroy();
   assert.equal(document.body.contains(result.root), false);
 });

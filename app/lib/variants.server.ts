@@ -238,10 +238,10 @@ export type RevisionRow = {
 export async function listTrafficVariants(
   shopId: string,
   campaignId: string,
-): Promise<Array<{ id: string; weight: number }>> {
+): Promise<Array<{ id: string; weight: number; document: PopupDocument }>> {
   const { data, error } = await supabase
     .from("variants")
-    .select("id, traffic_weight")
+    .select("id, name, traffic_weight, document")
     .eq("shop_id", shopId)
     .eq("campaign_id", campaignId)
     .eq("status", "active")
@@ -250,6 +250,7 @@ export async function listTrafficVariants(
   return (data ?? []).map((row) => ({
     id: String(row.id),
     weight: Number(row.traffic_weight || 100),
+    document: asDocument(row.document, String(row.id), String(row.name || row.id)),
   }));
 }
 

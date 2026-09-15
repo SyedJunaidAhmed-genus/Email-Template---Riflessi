@@ -24,7 +24,12 @@ export type LegacyCampaign = {
   };
   triggers?: unknown;
   targeting?: unknown;
-  variants?: Array<{ id?: string; weight?: number; traffic_weight?: number }>;
+  variants?: Array<{
+    id?: string;
+    weight?: number;
+    traffic_weight?: number;
+    document?: PopupDocument;
+  }>;
   config?: LegacyConfig;
 };
 
@@ -40,11 +45,69 @@ const theme = (config: LegacyConfig): ThemeTokens => ({
     body: { family: "Inter", source: "google", weights: [400, 500] },
   },
   radius: { base: 12 },
-  textStyles: {},
-  buttonStyles: {},
-  inputStyles: {},
-  cardStyles: {},
+  textStyles: {
+    heading1: {
+      fontRef: "display",
+      size: 28,
+      weight: 700,
+      lineHeight: 1.15,
+      colorToken: "text",
+    },
+    body: {
+      fontRef: "body",
+      size: 15,
+      weight: 400,
+      lineHeight: 1.5,
+      colorToken: "text",
+    },
+  },
+  buttonStyles: {
+    primary: {
+      textStyle: "body",
+      backgroundToken: "accent",
+      foregroundToken: "accentForeground",
+      borderWidth: 0,
+      radius: 12,
+      paddingX: 16,
+      paddingY: 13,
+    },
+  },
+  inputStyles: {
+    input: {
+      textStyle: "body",
+      backgroundToken: "background",
+      borderToken: "text",
+      borderWidth: 1,
+      radius: 12,
+      paddingX: 14,
+      paddingY: 12,
+      placeholderToken: "text",
+      errorToken: "text",
+    },
+  },
+  cardStyles: {
+    cardFace: {
+      backgroundToken: "background",
+      borderWidth: 0,
+      radius: 12,
+      shadow: "0 20px 60px rgba(0,0,0,.25)",
+    },
+  },
 });
+
+export function documentForCampaign(
+  campaign: LegacyCampaign,
+  variantId?: string,
+): PopupDocument | null {
+  const variants = Array.isArray(campaign.variants) ? campaign.variants : [];
+  if (variantId) {
+    const match = variants.find((row) => String(row?.id || "") === variantId);
+    if (match?.document?.version) return match.document;
+  }
+  const firstDoc = variants.find((row) => row?.document?.version)?.document;
+  if (firstDoc) return firstDoc;
+  return campaignToDocument(campaign);
+}
 
 export function campaignToDocument(campaign: LegacyCampaign): PopupDocument | null {
   if (campaign.document?.version) return campaign.document;

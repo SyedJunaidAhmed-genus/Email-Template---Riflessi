@@ -99,6 +99,7 @@ export function renderPopup(
     };
     if (!shellEl) {
       shellEl = renderNode(page, doc, doc.shell, step, viewport, reducedMotion, handlers, ctx);
+      applyShellChrome(shellEl, doc);
       if (doc.settings.closeButton.enabled) {
         shellEl.appendChild(
           closeButton(page, doc, () => destroy(), () => destroyed, (fn) => cleanups.push(fn)),
@@ -530,6 +531,32 @@ function overlayCss(doc: PopupDocument): string {
   const overlay = doc.settings.overlay;
   const blur = overlay.blur > 0 ? `backdrop-filter:blur(${overlay.blur}px);` : "";
   return `position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:${overlay.color};${blur}`;
+}
+
+function applyShellChrome(el: HTMLElement, doc: PopupDocument): void {
+  const card = doc.theme.cardStyles.cardFace;
+  const radius = card?.radius ?? doc.theme.radius.base;
+  const background = card?.backgroundToken ? tokenVar(card.backgroundToken) : tokenVar("background");
+  const border =
+    card && card.borderWidth > 0
+      ? `border:${card.borderWidth}px solid ${card.borderToken ? tokenVar(card.borderToken) : "transparent"};`
+      : "";
+  const shadow = card?.shadow ? `box-shadow:${card.shadow};` : "";
+  el.style.cssText = [
+    el.style.cssText,
+    `position:relative`,
+    `background:${background}`,
+    `border-radius:${radius}px`,
+    border,
+    shadow,
+    "padding:28px 24px",
+    "width:100%",
+    "box-sizing:border-box",
+    `color:${tokenVar("text")}`,
+    "font-family:var(--ep-font-body, system-ui, sans-serif)",
+  ]
+    .filter(Boolean)
+    .join(";");
 }
 
 function stageCss(layout: PopupDocument["settings"]["layout"]): string {

@@ -9,6 +9,9 @@ import { parseLegalSettings, smsPublishBlocked } from "../lib/compliance";
 import { campaignTriggers, parseTriggers } from "../lib/triggers";
 import { generateStepFromImage, screenshotImportQuota } from "../lib/screenshot-import.server";
 import { IMPORT_BANNER, IMPORT_STARTING_POINT } from "../lib/screenshot-import";
+import { loadStorefrontBrand } from "../lib/brand-import.server";
+import { applyBrandToDocument } from "../lib/brand-import";
+import { unauthenticated } from "../shopify.server";
 import { themeTextContrastWarnings } from "@email-popup/editor-ui";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import {
@@ -84,6 +87,7 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
     name?: string;
     revisionId?: string;
     triggers?: unknown;
+    schemeId?: string;
   };
   if (body.intent === "triggers") {
     await updateCampaign(session.shopId, variant.campaign_id, {
@@ -104,6 +108,62 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
       document: restored.document,
       revisions: await listVariantRevisions(variant.id),
     };
+  }
+  if (body.intent === "importStorefrontColors" || body.intent === "importStorefrontFonts") {
+    const shop = await getShopById(session.shopId);
+    if (!shop) return { error: "Shop not found." };
+    try {
+      const { admin } = await unauthenticated.admin(shop.shop_domain);
+      const preview = await loadStorefrontBrand(admin);
+      if (body.intent === "importStorefrontColors") {
+        if (!preview.schemes.length) return { error: "We could not read colours from the theme." };
+        if (preview.schemes.length > 1 && typeof body.schemeId !== "string") {
+          return { brandSchemes: preview.schemes };
+        }
+        const scheme =
+          preview.schemes.find((item) => item.id === body.schemeId) || preview.schemes[0];
+        const working = await editorDocumentForVariant(variant.document, variant.id);
+        const branded = applyBrandToDocument(working, { colors: scheme.colors });
+        const saved = await saveVariantRevision({
+          shopId: session.shopId,
+          variantId: variant.id,
+          document: branded,
+          createdBy: session.userId,
+          label: "Import from storefront",
+        });
+        return {
+          ok: true,
+          document: branded,
+          savedAt: saved.createdAt,
+          revisions: await listVariantRevisions(variant.id),
+        };
+      }
+      if (!preview.fonts.display && !preview.fonts.body) {
+        return { error: "We could not read fonts from the theme." };
+      }
+      const working = await editorDocumentForVariant(variant.document, variant.id);
+      const branded = applyBrandToDocument(working, { fonts: preview.fonts });
+      const saved = await saveVariantRevision({
+        shopId: session.shopId,
+        variantId: variant.id,
+        document: branded,
+        createdBy: session.userId,
+        label: "Import from storefront",
+      });
+      return {
+        ok: true,
+        document: branded,
+        savedAt: saved.createdAt,
+        revisions: await listVariantRevisions(variant.id),
+      };
+    } catch {
+      return {
+        error:
+          body.intent === "importStorefrontFonts"
+            ? "We could not read fonts from the theme."
+            : "We could not read colours from the theme.",
+      };
+    }
   }
   const parsed = validatePopupDocument(body.document);
   if (!parsed.ok) return { error: parsed.errors.join("; "), kind: "block" as const };

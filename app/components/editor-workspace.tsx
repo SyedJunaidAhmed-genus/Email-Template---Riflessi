@@ -11,22 +11,20 @@ import {
   Button,
   EmptyState,
   ErrorText,
-  Field,
   LayerRow as LayerRowView,
   Menu,
   MenuItem,
-  PanelSection,
   SaveFailedBar,
   Select,
   StepTab,
   TextInput,
   Toolbar,
-  themeTextContrastWarnings,
 } from "@email-popup/editor-ui";
 import "@email-popup/editor-ui/tokens.css";
 import "@email-popup/editor-ui/components.css";
 import { Moon, Sun } from "@phosphor-icons/react";
 import { EditorProperties } from "./editor-properties";
+import { EditorThemeRail } from "./editor-theme";
 import { DeviceFrame } from "./editor-device-frame";
 import { EditorTriggers } from "./editor-triggers";
 import { KLAVIYO_LIST_HELP } from "../lib/klaviyo-sync";
@@ -99,7 +97,7 @@ export function EditorWorkspace({
 }: {
   data: EditorWorkspaceData;
   persist?: boolean;
-  contrastWarnings?: typeof themeTextContrastWarnings;
+  contrastWarnings?: typeof import("@email-popup/editor-ui").themeTextContrastWarnings;
   importLabels?: Record<string, string>;
   [key: string]: unknown;
 }) {
@@ -108,7 +106,7 @@ export function EditorWorkspace({
   const importFetcher = useFetcher();
   const [name, setName] = useState(data.name);
   const [doc, setDoc] = useState<PopupDocument>(data.document);
-  const [leftTab, setLeftTab] = useState<"theme" | "layers">("layers");
+  const [leftTab, setLeftTab] = useState<"theme" | "layers">("theme");
   const [rightTab, setRightTab] = useState<"properties" | "triggers" | "integration" | "embed">(
     "properties",
   );
@@ -556,30 +554,33 @@ export function EditorWorkspace({
             </button>
           </div>
           {leftTab === "theme" ? (
-            <>
-              <p className="ep-editor__muted">Colors, fonts, radius, text styles, button styles, input and card styles.</p>
-              <PanelSection title="Colors" defaultOpen>
-                {Object.entries(doc.theme.colors).map(([key, value]) => (
-                  <Field key={key} label={key}>
-                    <TextInput
-                      value={value}
-                      onChange={(event) =>
-                        pushDoc({
-                          ...doc,
-                          theme: {
-                            ...doc.theme,
-                            colors: { ...doc.theme.colors, [key]: event.currentTarget.value },
-                          },
-                        })
-                      }
-                    />
-                  </Field>
-                ))}
-                {themeTextContrastWarnings(doc.theme.colors).map((warning) => (
-                  <ErrorText key={warning.pair}>{warning.message}</ErrorText>
-                ))}
-              </PanelSection>
-            </>
+            <EditorThemeRail
+              doc={doc}
+              onChange={pushDoc}
+              brandSchemes={
+                fetcher.data && "brandSchemes" in fetcher.data && Array.isArray(fetcher.data.brandSchemes)
+                  ? fetcher.data.brandSchemes
+                  : []
+              }
+              onImportColors={() =>
+                fetcher.submit(JSON.stringify({ intent: "importStorefrontColors" }), {
+                  method: "post",
+                  encType: "application/json",
+                })
+              }
+              onImportFonts={() =>
+                fetcher.submit(JSON.stringify({ intent: "importStorefrontFonts" }), {
+                  method: "post",
+                  encType: "application/json",
+                })
+              }
+              onPickScheme={(schemeId) =>
+                fetcher.submit(JSON.stringify({ intent: "importStorefrontColors", schemeId }), {
+                  method: "post",
+                  encType: "application/json",
+                })
+              }
+            />
           ) : (
             <LayerList
               doc={doc}
@@ -1375,9 +1376,13 @@ const EDITOR_CSS = `
 }
 .ep-editor__bar-group .ep-ui-input { height:28px; min-width:88px; }
 .ep-editor__muted { color: var(--ep-muted); font-size: 12px; font-weight: 550; letter-spacing: 0.1px; }
+.ep-editor__color-head {
+  display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px;
+}
+.ep-editor__color-head .ep-ui-btn { height:28px; padding:0 8px; }
 .ep-editor__caption { color: var(--ep-muted); font-size: 11px; font-weight: 450; letter-spacing: 0.1px; line-height: 1.4; }
 .ep-editor__grow { flex:1; }
-.ep-editor__body { flex:1; display:grid; grid-template-columns: 232px 1fr 280px; min-height:0; }
+.ep-editor__body { flex:1; display:grid; grid-template-columns: 280px 1fr 300px; min-height:0; }
 .ep-editor__stage { display:flex; flex-direction:column; min-width:0; min-height:0; background:var(--ep-canvas); }
 .ep-editor__steps {
   display:flex; align-items:center; gap:6px; height:40px; padding:0 12px;

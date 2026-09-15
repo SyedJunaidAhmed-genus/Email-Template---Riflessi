@@ -6,7 +6,7 @@ import { z } from "zod";
 
 export const POPUP_DOCUMENT_VERSION = 2 as const;
 
-const REQUIRED_COLOR_TOKENS = [
+export const REQUIRED_COLOR_TOKENS = [
   "text",
   "background",
   "accent",

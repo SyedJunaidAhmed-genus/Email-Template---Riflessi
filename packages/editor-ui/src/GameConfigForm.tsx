@@ -1,22 +1,31 @@
 import type { ConfigField } from "@email-popup/games";
 import { OutcomeList } from "./OutcomeList";
+import { ColorTokenSelect } from "./ColorSwatch";
 import { Field, Select, TextInput } from "./Field";
 
 export type GameConfigFormProps = {
   schema: ConfigField[];
   value: Record<string, unknown>;
+  colors?: Record<string, string>;
   colorTokens?: string[];
   rewardOptions?: Array<{ value: string; label: string }>;
   onChange: (next: Record<string, unknown>) => void;
 };
 
+function colorMapFrom(props: { colors?: Record<string, string>; colorTokens?: string[] }): Record<string, string> {
+  if (props.colors && Object.keys(props.colors).length) return props.colors;
+  return Object.fromEntries((props.colorTokens || []).map((token) => [token, "#000000"]));
+}
+
 export function GameConfigForm({
   schema,
   value,
+  colors,
   colorTokens = [],
   rewardOptions = [],
   onChange,
 }: GameConfigFormProps) {
+  const colorMap = colorMapFrom({ colors, colorTokens });
   return (
     <div className="ep-ui-game-config">
       {schema.map((field) => (
@@ -24,7 +33,7 @@ export function GameConfigForm({
           key={field.key}
           field={field}
           value={value}
-          colorTokens={colorTokens}
+          colors={colorMap}
           rewardOptions={rewardOptions}
           onChange={onChange}
         />
@@ -36,13 +45,13 @@ export function GameConfigForm({
 function GameConfigField({
   field,
   value,
-  colorTokens,
+  colors,
   rewardOptions,
   onChange,
 }: {
   field: ConfigField;
   value: Record<string, unknown>;
-  colorTokens: string[];
+  colors: Record<string, string>;
   rewardOptions: Array<{ value: string; label: string }>;
   onChange: (next: Record<string, unknown>) => void;
 }) {
@@ -58,7 +67,7 @@ function GameConfigField({
         <GameConfigForm
           schema={field.fields}
           value={nested}
-          colorTokens={colorTokens}
+          colors={colors}
           rewardOptions={rewardOptions}
           onChange={set}
         />
@@ -116,15 +125,12 @@ function GameConfigField({
 
   if (field.type === "color_token") {
     return (
-      <Field label={field.label}>
-        <Select value={String(current ?? "")} onChange={(event) => set(event.target.value)}>
-          {colorTokens.map((token) => (
-            <option key={token} value={token}>
-              {token}
-            </option>
-          ))}
-        </Select>
-      </Field>
+      <ColorTokenSelect
+        label={field.label}
+        value={String(current ?? "")}
+        colors={colors}
+        onChange={(token) => set(token)}
+      />
     );
   }
 

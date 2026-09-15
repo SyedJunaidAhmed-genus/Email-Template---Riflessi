@@ -59,6 +59,13 @@ test("applying a scheme writes theme tokens used by the popup", () => {
   assert.equal(shopifyFontFamily("source_serif_4_n4"), "Source Serif 4");
 });
 
+test("editor import presents multiple storefront schemes instead of picking silently", () => {
+  const route = readFileSync(new URL("../routes/editor.$variantId.tsx", import.meta.url), "utf8");
+  assert.match(route, /brandSchemes: preview.schemes/);
+  assert.match(route, /importStorefrontFonts/);
+  assert.doesNotMatch(route, /applyBrandToDocument\(working, \{ colors: scheme.colors, fonts: preview.fonts \}\)/);
+});
+
 test("setup route is install then template then brand import then publish", () => {
   const page = readFileSync(new URL("../routes/app.setup.tsx", import.meta.url), "utf8");
   assert.match(page, /Use template/);

@@ -88,3 +88,19 @@ test("editor theme rail wires contrast warnings without blocking publish", () =>
   assert.match(route, /intent: "publish"/);
   assert.doesNotMatch(route, /themeTextContrastWarnings\([^)]+\)\.length/);
 });
+
+test("theme colours are swatch rows with a live colour chip, not hex-only fields", () => {
+  const theme = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../../../app/components/editor-theme.tsx"), "utf8");
+  const swatch = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "ColorSwatch.tsx"), "utf8");
+  const picker = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "FontPicker.tsx"), "utf8");
+  assert.match(theme, /ColorSwatchRow/);
+  assert.match(theme, /AddColorButton/);
+  assert.match(theme, /Reset to brand colors/);
+  assert.match(theme, /FontFamilySelect/);
+  assert.match(theme, /Border radius/);
+  assert.match(theme, /brandSchemes/);
+  assert.match(swatch, /type="color"/);
+  assert.match(picker, /Add custom font/);
+  const gameForm = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "GameConfigForm.tsx"), "utf8");
+  assert.match(gameForm, /ColorTokenSelect/);
+});

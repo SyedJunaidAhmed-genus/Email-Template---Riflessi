@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import type { ElementNode, Len, PopupDocument, StyleBlock } from "@email-popup/schema";
-import { Button, EmptyState, Field, GameConfigForm, PanelSection, Select as UiSelect, TextInput } from "@email-popup/editor-ui";
+import { Button, EmptyState, Field, GameConfigForm, PanelSection, Select as UiSelect, TextInput, ColorTokenSelect } from "@email-popup/editor-ui";
 import { editorGame, mergeGameConfig } from "@email-popup/games";
 import {
   activeStyle,
@@ -49,7 +49,8 @@ export function EditorProperties({
   const resolved = resolvedSharedStyle(node);
   const others = resolved ? sharedStyleOthers(doc, resolved.family, resolved.name, node.id) : 0;
   const names = sharedStyleNames(doc, node.type);
-  const colors = Object.keys(doc.theme.colors);
+  const colorMap = doc.theme.colors;
+  const colors = Object.keys(colorMap);
 
   const set = (patch: Partial<StyleBlock>) => onChange(patchStyle(doc, node.id, patch, scope));
 
@@ -309,10 +310,10 @@ export function EditorProperties({
                       }
                     />
                   </label>
-                  <Select
+                  <ColorTokenSelect
                     label="Color"
                     value={style.border?.token || colors[0] || "text"}
-                    options={colors}
+                    colors={colorMap}
                     onChange={(token) =>
                       set({
                         border: {
@@ -362,7 +363,7 @@ export function EditorProperties({
               {key === "background" ? (
                 <BackgroundFields
                   value={style.background}
-                  colors={colors}
+                  colors={colorMap}
                   library={documentAssetIds(doc)}
                   onChange={(background) => set({ background })}
                 />
@@ -597,7 +598,7 @@ function GameOutcomeFields({
     <GameConfigForm
       schema={game.configSchema}
       value={config}
-      colorTokens={Object.keys(doc.theme.colors)}
+      colors={doc.theme.colors}
       onChange={(next) => onChange(patchProps(doc, node.id, "config", next))}
     />
   );
@@ -692,11 +693,12 @@ function BackgroundFields({
   onChange,
 }: {
   value: StyleBlock["background"];
-  colors: string[];
+  colors: Record<string, string>;
   library: string[];
   onChange: (value: NonNullable<StyleBlock["background"]>) => void;
 }) {
   const kind = value?.kind || "none";
+  const tokens = Object.keys(colors);
   return (
     <>
       <div>
@@ -707,14 +709,14 @@ function BackgroundFields({
             className={kind === tab ? "is-on" : undefined}
             onClick={() => {
               if (tab === "none") onChange({ kind: "none" });
-              if (tab === "color") onChange({ kind: "color", token: colors[0] || "background" });
+              if (tab === "color") onChange({ kind: "color", token: tokens[0] || "background" });
               if (tab === "gradient") {
                 onChange({
                   kind: "gradient",
                   angle: 180,
                   stops: [
-                    { token: colors[0] || "background", at: 0 },
-                    { token: colors[1] || colors[0] || "text", at: 100 },
+                    { token: tokens[0] || "background", at: 0 },
+                    { token: tokens[1] || tokens[0] || "text", at: 100 },
                   ],
                 });
               }
@@ -727,7 +729,12 @@ function BackgroundFields({
       </div>
       {kind === "color" && value?.kind === "color" ? (
         <>
-          <Select label="Token" value={value.token} options={colors} onChange={(token) => onChange({ ...value, token })} />
+          <ColorTokenSelect
+            label="Color"
+            value={value.token}
+            colors={colors}
+            onChange={(token) => onChange({ ...value, token })}
+          />
           <label>
             Opacity
             <input
@@ -752,22 +759,17 @@ function BackgroundFields({
             />
           </label>
           {value.stops.map((stop, index) => (
-            <Field key={index} label={`Stop ${index + 1}`}>
-              <UiSelect
-                value={stop.token}
-                onChange={(event) => {
-                  const stops = value.stops.slice();
-                  stops[index] = { ...stop, token: event.target.value };
-                  onChange({ ...value, stops });
-                }}
-              >
-                {colors.map((token) => (
-                  <option key={token} value={token}>
-                    {token}
-                  </option>
-                ))}
-              </UiSelect>
-            </Field>
+            <ColorTokenSelect
+              key={index}
+              label={`Stop ${index + 1}`}
+              value={stop.token}
+              colors={colors}
+              onChange={(token) => {
+                const stops = value.stops.slice();
+                stops[index] = { ...stop, token };
+                onChange({ ...value, stops });
+              }}
+            />
           ))}
         </>
       ) : null}
@@ -855,7 +857,7 @@ function AssetPicker({
   );
 }
 
-function SharedStyleEditor({
+export function SharedStyleEditor({
   doc,
   family,
   name,
@@ -866,7 +868,7 @@ function SharedStyleEditor({
   name: string;
   onChange: (doc: PopupDocument) => void;
 }) {
-  const colors = Object.keys(doc.theme.colors);
+  const colorMap = doc.theme.colors;
   const textNames = Object.keys(doc.theme.textStyles);
   const patch = (next: Record<string, unknown>) => onChange(patchSharedStyle(doc, family, name, next));
   if (family === "textStyles") {
@@ -897,10 +899,10 @@ function SharedStyleEditor({
             onChange={(event) => patch({ lineHeight: Number(event.target.value) })}
           />
         </label>
-        <Select
+        <ColorTokenSelect
           label="Color"
           value={spec.colorToken}
-          options={colors}
+          colors={colorMap}
           onChange={(colorToken) => patch({ colorToken })}
         />
       </>
@@ -912,16 +914,16 @@ function SharedStyleEditor({
     return (
       <>
         <Select label="Text style" value={spec.textStyle} options={textNames} onChange={(textStyle) => patch({ textStyle })} />
-        <Select
+        <ColorTokenSelect
           label="Background"
           value={spec.backgroundToken}
-          options={colors}
+          colors={colorMap}
           onChange={(backgroundToken) => patch({ backgroundToken })}
         />
-        <Select
+        <ColorTokenSelect
           label="Foreground"
           value={spec.foregroundToken}
-          options={colors}
+          colors={colorMap}
           onChange={(foregroundToken) => patch({ foregroundToken })}
         />
         <label>
@@ -936,16 +938,16 @@ function SharedStyleEditor({
     if (!spec) return <p className="ep-editor__muted">Unknown input style.</p>;
     return (
       <>
-        <Select
+        <ColorTokenSelect
           label="Background"
           value={spec.backgroundToken}
-          options={colors}
+          colors={colorMap}
           onChange={(backgroundToken) => patch({ backgroundToken })}
         />
-        <Select
+        <ColorTokenSelect
           label="Border"
           value={spec.borderToken}
-          options={colors}
+          colors={colorMap}
           onChange={(borderToken) => patch({ borderToken })}
         />
       </>
@@ -955,10 +957,10 @@ function SharedStyleEditor({
   if (!spec) return <p className="ep-editor__muted">Unknown card style.</p>;
   return (
     <>
-      <Select
+      <ColorTokenSelect
         label="Background"
         value={spec.backgroundToken}
-        options={colors}
+        colors={colorMap}
         onChange={(backgroundToken) => patch({ backgroundToken })}
       />
       <label>

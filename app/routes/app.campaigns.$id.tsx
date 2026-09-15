@@ -5,6 +5,7 @@ import type {
 } from "react-router";
 import { Form, useActionData, useLoaderData, useNavigation } from "react-router";
 import { useEffect, useRef } from "react";
+import { openUnpatchedWindow } from "../lib/open-editor-window";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { requireShop } from "../lib/require-shop.server";
 import {
@@ -298,7 +299,7 @@ export default function CampaignEditor() {
         popup.focus();
         return;
       }
-      window.open(url, "_blank");
+      openUnpatchedWindow(url);
       return;
     }
     if (actionData && "error" in actionData && popup && !popup.closed) {
@@ -308,7 +309,7 @@ export default function CampaignEditor() {
   }, [actionData]);
 
   const captureEditorWindow = () => {
-    editorWindowRef.current = window.open("about:blank", "_blank");
+    editorWindowRef.current = openUnpatchedWindow("about:blank");
   };
 
   return (

@@ -56,10 +56,14 @@ test("open URL is absolute /editor/:id?t= and shop is never used as auth", () =>
 
 test("campaign openEditor mints an absolute URL and opens it in a new tab", () => {
   const route = readFileSync(new URL("../routes/app.campaigns.$id.tsx", import.meta.url), "utf8");
+  const opener = readFileSync(new URL("./open-editor-window.ts", import.meta.url), "utf8");
+  const auth = readFileSync(new URL("./editor-auth.server.ts", import.meta.url), "utf8");
   assert.match(route, /editorAppOrigin\(/);
   assert.match(route, /SHOPIFY_APP_URL/);
-  assert.match(route, /window\.open\("about:blank", "_blank"\)/);
+  assert.match(route, /openUnpatchedWindow\("about:blank"\)/);
   assert.match(route, /popup\.location\.replace\(url\)/);
+  assert.match(opener, /allow-popups-to-escape-sandbox/);
+  assert.match(auth, /requireShop/);
 });
 
 test("starter editor document validates", async () => {

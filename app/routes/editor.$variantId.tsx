@@ -1,5 +1,5 @@
-import type { ActionFunctionArgs, LoaderFunctionArgs } from "react-router";
-import { useLoaderData } from "react-router";
+import type { ActionFunctionArgs, HeadersFunction, LoaderFunctionArgs } from "react-router";
+import { useLoaderData, useRouteError } from "react-router";
 import { documentCollectsPhone, validatePopupDocument } from "@email-popup/schema";
 import { EditorWorkspace } from "../components/editor-workspace";
 import { requireEditorSession } from "../lib/editor-auth.server";
@@ -10,6 +10,7 @@ import { campaignTriggers, parseTriggers } from "../lib/triggers";
 import { generateStepFromImage, screenshotImportQuota } from "../lib/screenshot-import.server";
 import { IMPORT_BANNER, IMPORT_STARTING_POINT } from "../lib/screenshot-import";
 import { themeTextContrastWarnings } from "@email-popup/editor-ui";
+import { boundary } from "@shopify/shopify-app-react-router/server";
 import {
   editorDocumentForVariant,
   getVariant,
@@ -22,7 +23,7 @@ import {
 
 export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   const variantId = String(params.variantId || "");
-  const session = requireEditorSession(request, variantId);
+  const session = await requireEditorSession(request, variantId);
   const variant = await getVariant(session.shopId, variantId);
   if (!variant) throw new Response("Not found", { status: 404 });
   const document = await editorDocumentForVariant(variant.document, variant.id);
@@ -45,7 +46,7 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
 
 export const action = async ({ request, params }: ActionFunctionArgs) => {
   const variantId = String(params.variantId || "");
-  const session = requireEditorSession(request, variantId);
+  const session = await requireEditorSession(request, variantId);
   const variant = await getVariant(session.shopId, variantId);
   if (!variant) throw new Response("Not found", { status: 404 });
   const contentType = request.headers.get("content-type") || "";
@@ -151,3 +152,11 @@ export default function EditorShell() {
     />
   );
 }
+
+export function ErrorBoundary() {
+  return boundary.error(useRouteError());
+}
+
+export const headers: HeadersFunction = (headersArgs) => {
+  return boundary.headers(headersArgs);
+};

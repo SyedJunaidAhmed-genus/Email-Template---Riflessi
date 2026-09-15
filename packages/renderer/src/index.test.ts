@@ -600,3 +600,24 @@ test("button labels interpolate prize when expressions are on", () => {
   assert.equal(button?.textContent, "Get my 20% OFF");
   result.destroy();
 });
+
+test("storefront fills {{prize}} after a spin even when the checkbox is off", () => {
+  const document = page();
+  const doc = emailDocument();
+  const copy = doc.steps[0]?.content.children?.find((node) => node.id === "headline");
+  const go = doc.steps[0]?.content.children?.find((node) => node.id === "go");
+  assert.ok(copy);
+  assert.ok(go);
+  copy.props.content = "{{prize}} off your first order";
+  copy.props.expressionsEnabled = false;
+  go.props.label = "Get my {{prize}}";
+  go.props.expressionsEnabled = false;
+  const result = renderPopup(doc, { document, fillKnownExpressions: true });
+  assert.ok(result);
+  assert.match(result.root.textContent || "", /\{\{prize\}\} off your first order/);
+  result.setExpressions({ prize: "VIP 10%" });
+  assert.match(result.root.textContent || "", /VIP 10% off your first order/);
+  const button = result.root.querySelector("[data-ep-type='submit_button']");
+  assert.equal(button?.textContent, "Get my VIP 10%");
+  result.destroy();
+});

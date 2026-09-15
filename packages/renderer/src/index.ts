@@ -31,6 +31,11 @@ export type RenderPopupOptions = {
    * inside those iframes steals the caret from the properties panel.
    */
   manageFocus?: boolean;
+  /**
+   * Storefront: replace {{prize}} once a game has set a value, even if the
+   * merchant typed the token without flipping the editor checkbox.
+   */
+  fillKnownExpressions?: boolean;
 };
 
 export type RenderedPopup = {
@@ -108,6 +113,7 @@ export function renderPopup(
       smsConsentText: options.smsConsentText,
       emailConsentText: options.emailConsentText,
       expressionValues,
+      fillKnownExpressions: options.fillKnownExpressions === true,
     };
     if (!shellEl) {
       shellEl = renderNode(page, doc, doc.shell, step, viewport, reducedMotion, handlers, ctx);
@@ -223,6 +229,7 @@ type RenderCtx = {
   smsConsentText?: string;
   emailConsentText?: string;
   expressionValues: Record<string, string>;
+  fillKnownExpressions: boolean;
 };
 
 function renderNode(
@@ -325,6 +332,7 @@ function applyTypeProps(
       String(props.content ?? ""),
       Boolean(props.expressionsEnabled),
       ctx.expressionValues,
+      ctx.fillKnownExpressions,
     );
     return;
   }
@@ -349,6 +357,7 @@ function applyTypeProps(
       String(props.label ?? ""),
       Boolean(props.expressionsEnabled),
       ctx.expressionValues,
+      ctx.fillKnownExpressions,
     );
     return;
   }

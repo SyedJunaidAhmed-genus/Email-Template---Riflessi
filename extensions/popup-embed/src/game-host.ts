@@ -35,6 +35,7 @@ export async function mountPopupGames(input: {
         ...(extra && typeof extra === "object" ? extra : {}),
       };
       const valid = mod.validate(config);
+      host.style.minHeight = `${mod.meta.recommendedHeightPx}px`;
       const instance = mod.mount({
         root: host,
         config: valid.ok ? config : mod.defaultConfig,

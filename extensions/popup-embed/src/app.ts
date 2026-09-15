@@ -304,6 +304,7 @@ function showCampaign(campaign: LegacyCampaign, variantId: string): void {
     stepId: currentStepId || undefined,
     smsConsentText: smsConsentText || undefined,
     emailConsentText: emailConsentText || undefined,
+    fillKnownExpressions: true,
     onClose: () => {
       const now = Date.now();
       patchCampaign(campaign.id, { lastClosedAt: now }, { lastPopupAt: now, lastClosedAt: now });

@@ -39,7 +39,7 @@ export function mountSpinWheel(ctx: GameContext<SpinWheelConfig>): GameInstance 
   wheel.setAttribute("viewBox", "0 0 100 100");
   wheel.setAttribute("font-size", "3.4");
   wheel.style.cssText =
-    "width:100%;height:100%;transform-origin:50% 50%;display:block;overflow:visible;";
+    "width:100%;height:100%;transform-origin:50% 50%;display:block;overflow:visible;font-size:3.4px;";
   paintSlices(wheel, slices, ctx);
   stage.appendChild(wheel);
 
@@ -160,6 +160,7 @@ function paintSlices(
     const maxChars = n <= 6 ? 14 : n <= 8 ? 10 : 8;
     const size = label.length <= maxChars ? fontSize : Math.max(2.3, fontSize * (maxChars / label.length));
     const text = doc.createElementNS("http://www.w3.org/2000/svg", "text");
+    const fill = accent ? colors.accentForeground || colors.background : colors.text;
     text.setAttribute("x", String(pose.x));
     text.setAttribute("y", String(pose.y));
     text.setAttribute("text-anchor", "middle");
@@ -168,7 +169,13 @@ function paintSlices(
     text.setAttribute("font-family", `"${family}",system-ui,sans-serif`);
     text.setAttribute("font-weight", "700");
     text.setAttribute("transform", `rotate(${pose.rotate} ${pose.x} ${pose.y})`);
-    text.setAttribute("fill", accent ? colors.accentForeground || colors.background : colors.text);
+    text.setAttribute("fill", fill);
+    // Inline !important beats theme `svg text` rules and leftover `all: revert`
+    // on storefront pages. SVG px equals a user unit.
+    text.style.setProperty("font-size", `${size}px`, "important");
+    text.style.setProperty("font-family", `"${family}", system-ui, sans-serif`, "important");
+    text.style.setProperty("font-weight", "700", "important");
+    text.style.setProperty("fill", fill, "important");
     text.textContent = label;
     svg.appendChild(text);
   });

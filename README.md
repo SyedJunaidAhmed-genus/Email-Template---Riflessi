@@ -21,7 +21,7 @@ git checkout cursor/editor-flow-canvas-e5ce
 
 ## Run locally
 
-Needs **Node 22**, a Shopify Partner app + development store, and a Supabase project.
+Needs **Node 24 LTS** (24.21.0 or later), a Shopify Partner app + development store, and a Supabase project.
 
 1. `npm install`
 2. Copy `.env.example` to `.env` and fill values (Shopify API key/secret, app URL, Supabase URL + service role, `DATABASE_URL`, `ENCRYPTION_KEY` as 32-byte base64, `EDITOR_TOKEN_SECRET`, ops secrets if you use `/ops`).

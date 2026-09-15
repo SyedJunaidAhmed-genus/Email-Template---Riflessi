@@ -173,7 +173,7 @@ Use this as the task list. **Status** is for *this GitHub branch*, not `main`.
 
 ## How to run it locally
 
-Needs **Node 22**, a Shopify Partner app + development store, and a Supabase project.
+Needs **Node 24 LTS** (24.21.0 or later), a Shopify Partner app + development store, and a Supabase project.
 
 1. `git checkout cursor/editor-flow-canvas-e5ce` (after clone, as above).
 2. `npm install`

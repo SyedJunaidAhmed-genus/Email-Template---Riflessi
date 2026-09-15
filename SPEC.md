@@ -67,7 +67,7 @@ This section is an accurate inventory of the repository as supplied. **Read it f
 | Shopify glue | `@shopify/shopify-app-react-router` v2, `@shopify/shopify-api` v14, `@shopify/app-bridge-react` v4 |
 | UI | **Polaris web components** (`s-stack`, `s-select`, `s-date-field`, `s-option`) — not the Polaris React package |
 | Database | **Supabase Postgres**, accessed with `@supabase/supabase-js` using the **service role key**. No ORM. |
-| Runtime | Node 22, Vite 7, TypeScript 5.9 |
+| Runtime | Node 24 LTS (24.21.0+), Vite 7, TypeScript 5.9 |
 | Hosting | Heroku — `https://email-popup-05fef488e648.herokuapp.com` (Procfile + Dockerfile both present) |
 | Storefront | Shopify **theme app embed** extension, handle `popup-embed`, target `body` |
 | Admin API version | `2026-10` |

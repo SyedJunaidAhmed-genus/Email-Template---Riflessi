@@ -1,3 +1,4 @@
+import { editorGame, mergeGameConfig, parseOutcomeRows } from "@email-popup/games";
 import { isGameId, type GameId } from "@email-popup/games/ids";
 import {
   validatePopupDocument,
@@ -163,19 +164,34 @@ export function sameSetupFirstStep(a: SetupFirstStep, b: SetupFirstStep): boolea
   return true;
 }
 
+function gameNodeFromStep(step: Step | undefined): ElementNode | null {
+  if (!step) return null;
+  if (step.content.type === "game") return step.content;
+  return (step.content.children || []).find((node) => node.type === "game") ?? null;
+}
+
 function gameIdFromStep(step: Step | undefined): GameId | null {
   if (!step || step.type !== "game") return null;
-  const raw = step.content.type === "game" ? String(step.content.props.gameId || "") : "";
-  if (isGameId(raw)) return raw;
-  const nested = (step.content.children || []).find((node) => node.type === "game");
-  const nestedId = nested ? String(nested.props.gameId || "") : "";
-  return isGameId(nestedId) ? nestedId : null;
+  const raw = String(gameNodeFromStep(step)?.props.gameId || "");
+  return isGameId(raw) ? raw : null;
+}
+
+function cloneDefaultGameConfig(gameId: GameId): Record<string, unknown> {
+  const raw = editorGame(gameId)?.defaultConfig;
+  if (!raw || typeof raw !== "object") return {};
+  return JSON.parse(JSON.stringify(raw)) as Record<string, unknown>;
+}
+
+function configIsEmpty(config: unknown): boolean {
+  return !config || typeof config !== "object" || Object.keys(config as object).length === 0;
 }
 
 function patchStepGameId(step: Step, gameId: GameId): Step {
   const patchNode = (node: ElementNode): ElementNode => {
     if (node.type === "game") {
-      return { ...node, props: { ...node.props, gameId, config: {} } };
+      const same = String(node.props.gameId || "") === gameId;
+      const keep = same && !configIsEmpty(node.props.config) ? node.props.config : cloneDefaultGameConfig(gameId);
+      return { ...node, props: { ...node.props, gameId, config: keep } };
     }
     return {
       ...node,
@@ -184,7 +200,7 @@ function patchStepGameId(step: Step, gameId: GameId): Step {
   };
   return {
     ...step,
-    name: step.name,
+    name: editorGame(gameId)?.meta.name || step.name,
     content: patchNode(step.content),
   };
 }
@@ -198,11 +214,13 @@ export function readSetupFirstStep(doc: PopupDocument): SetupFirstStep {
 }
 
 export function applySetupFirstStep(doc: PopupDocument, choice: SetupFirstStep): PopupDocument {
-  if (sameSetupFirstStep(readSetupFirstStep(doc), choice)) return doc;
+  const current = readSetupFirstStep(doc);
+  if (sameSetupFirstStep(current, choice) && choice.kind !== "game") return doc;
   const rest = doc.steps.filter((step) => step.type !== "game" && step.type !== "question");
   const tail = rest.length > 0 ? rest : doc.steps;
   if (choice.kind === "email") return { ...doc, steps: tail };
   if (choice.kind === "quiz") {
+    if (sameSetupFirstStep(current, choice)) return doc;
     const existing = doc.steps.find((step) => step.type === "question");
     const question =
       existing ||
@@ -217,6 +235,74 @@ export function applySetupFirstStep(doc: PopupDocument, choice: SetupFirstStep):
   const game = existingGame || templateGame;
   if (!game) return doc;
   return { ...doc, steps: [patchStepGameId(game, choice.gameId), ...tail] };
+}
+
+export type SetupGameOptions = {
+  fieldKey: string;
+  fieldLabel: string;
+  minItems: number;
+  maxItems: number;
+  items: { key: string; label: string }[];
+};
+
+export function readSetupGameOptions(doc: PopupDocument): SetupGameOptions | null {
+  const first = doc.steps[0];
+  const gameId = gameIdFromStep(first);
+  const node = gameNodeFromStep(first);
+  if (!gameId || !node) return null;
+  const game = editorGame(gameId);
+  const field = game?.configSchema.find((item) => item.type === "outcome_list");
+  if (!game || !field || field.type !== "outcome_list") return null;
+  const config = mergeGameConfig(game.defaultConfig, node.props.config);
+  const rows = parseOutcomeRows(config[field.key]);
+  return {
+    fieldKey: field.key,
+    fieldLabel: field.label,
+    minItems: field.minItems,
+    maxItems: field.maxItems,
+    items: rows.map((row) => ({ key: row.key, label: row.label })),
+  };
+}
+
+export function patchSetupGameOptionLabels(
+  doc: PopupDocument,
+  items: { key: string; label: string }[],
+): PopupDocument {
+  const options = readSetupGameOptions(doc);
+  const first = doc.steps[0];
+  const gameId = gameIdFromStep(first);
+  const node = gameNodeFromStep(first);
+  if (!options || !gameId || !node) return doc;
+  const game = editorGame(gameId);
+  if (!game) return doc;
+  const config = mergeGameConfig(game.defaultConfig, node.props.config);
+  const current = parseOutcomeRows(config[options.fieldKey]);
+  const nextRows = items
+    .map((item, index) => {
+      const label = item.label.trim();
+      const prev = current.find((row) => row.key === item.key) ?? current[index];
+      return {
+        ...prev,
+        key: item.key || prev?.key || `o_${index + 1}`,
+        label,
+        weight: prev?.weight ?? (index === 0 ? 100 : 0),
+      };
+    })
+    .filter((row) => row.label);
+  if (nextRows.length < options.minItems) return doc;
+  const nextConfig = { ...config, [options.fieldKey]: nextRows };
+  const patchNode = (currentNode: ElementNode): ElementNode => {
+    if (currentNode.id === node.id && currentNode.type === "game") {
+      return { ...currentNode, props: { ...currentNode.props, config: nextConfig } };
+    }
+    return { ...currentNode, children: currentNode.children?.map(patchNode) };
+  };
+  return {
+    ...doc,
+    steps: doc.steps.map((step, index) =>
+      index === 0 ? { ...step, content: patchNode(step.content) } : step,
+    ),
+  };
 }
 
 function findChoiceGroup(node: ElementNode): ElementNode | null {

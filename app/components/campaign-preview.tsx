@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { renderPopup } from "@email-popup/renderer";
 import type { PopupDocument } from "@email-popup/schema";
+import { editorGame, mergeGameConfig } from "@email-popup/games";
 
 const MOBILE = { width: 390, height: 844 };
 const DESKTOP = { width: 1280, height: 800 };
@@ -161,7 +162,9 @@ function CampaignPreviewFrame({
       viewport: device,
       onClose: () => {},
     });
+    const unmountGames = rendered ? mountPreviewGames(rendered.root, document, device === "mobile") : () => {};
     return () => {
+      unmountGames();
       rendered?.destroy();
     };
   }, [document, device, loaded]);
@@ -192,4 +195,50 @@ function CampaignPreviewFrame({
       />
     </div>
   );
+}
+
+function readPreviewGameConfig(host: Element): unknown {
+  const raw = host.querySelector("script[data-ep-game-config]")?.textContent;
+  if (!raw) return {};
+  try {
+    return JSON.parse(raw) as unknown;
+  } catch {
+    return {};
+  }
+}
+
+function mountPreviewGames(root: HTMLElement, popup: PopupDocument, isMobile: boolean): () => void {
+  const instances: Array<{ destroy: () => void }> = [];
+  root.querySelectorAll("[data-ep-game]").forEach((host) => {
+    if (!(host instanceof HTMLElement)) return;
+    const gameId = host.getAttribute("data-ep-game")?.trim() || "";
+    const game = editorGame(gameId);
+    if (!game) return;
+    const config = mergeGameConfig(game.defaultConfig, readPreviewGameConfig(host));
+    const valid = game.validate(config);
+    try {
+      instances.push(
+        game.mount({
+          root: host,
+          config: valid.ok ? config : game.defaultConfig,
+          theme: popup.theme,
+          prefersReducedMotion: true,
+          isMobile,
+          emit: () => {},
+          t: (key) => key,
+        }),
+      );
+    } catch {
+      /* preview must not crash the wizard */
+    }
+  });
+  return () => {
+    for (const instance of instances) {
+      try {
+        instance.destroy();
+      } catch {
+        /* ignore */
+      }
+    }
+  };
 }

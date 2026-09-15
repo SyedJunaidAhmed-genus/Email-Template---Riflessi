@@ -13,14 +13,17 @@ import {
   applySetupCollection,
   applySetupFirstStep,
   patchQuizDraft,
+  patchSetupGameOptionLabels,
   readQuizDraft,
   readSetupFirstStep,
+  readSetupGameOptions,
   sameSetupFirstStep,
   SETUP_QUICK_TRIGGERS,
   SETUP_STEP_LABELS,
   SETUP_STEPS,
   triggerSummary,
   type SetupFirstStep,
+  type SetupGameOptions,
   type SetupQuizDraft,
   type SetupStep,
 } from "../lib/setup-document";
@@ -200,6 +203,7 @@ export function FirstStepPanel({
 }) {
   const current = readSetupFirstStep(doc);
   const quiz = readQuizDraft(doc);
+  const gameOptions = readSetupGameOptions(doc);
 
   const select = (choice: SetupFirstStep) => {
     onChange(applySetupFirstStep(doc, choice));
@@ -229,6 +233,12 @@ export function FirstStepPanel({
             >
               {selected && option.choice.kind === "quiz" && quiz ? (
                 <QuizEditor draft={quiz} onChange={updateQuiz} />
+              ) : null}
+              {selected && option.choice.kind === "game" && gameOptions ? (
+                <GameOptionsEditor
+                  options={gameOptions}
+                  onChange={(items) => onChange(patchSetupGameOptionLabels(doc, items))}
+                />
               ) : null}
             </ChoiceCard>
           );
@@ -294,6 +304,58 @@ function QuizEditor({
       >
         Add answer
       </s-button>
+    </s-stack>
+  );
+}
+
+function GameOptionsEditor({
+  options,
+  onChange,
+}: {
+  options: SetupGameOptions;
+  onChange: (items: { key: string; label: string }[]) => void;
+}) {
+  return (
+    <s-stack direction="block" gap="small">
+      <s-text>{options.fieldLabel}</s-text>
+      {options.items.map((item, index) => (
+        <s-stack key={item.key} direction="inline" gap="small" alignItems="end">
+          <s-text-field
+            label={`${options.fieldLabel} ${index + 1}`}
+            labelAccessibilityVisibility="exclusive"
+            value={item.label}
+            onInput={(event: Event) =>
+              onChange(
+                options.items.map((row) =>
+                  row.key === item.key ? { ...row, label: polarisString(event) } : row,
+                ),
+              )
+            }
+          />
+          {options.items.length > options.minItems ? (
+            <s-button
+              type="button"
+              tone="critical"
+              onClick={() => onChange(options.items.filter((row) => row.key !== item.key))}
+            >
+              Remove
+            </s-button>
+          ) : null}
+        </s-stack>
+      ))}
+      {options.items.length < options.maxItems ? (
+        <s-button
+          type="button"
+          onClick={() =>
+            onChange([
+              ...options.items,
+              { key: `o_${Date.now()}`, label: "10% OFF" },
+            ])
+          }
+        >
+          Add option
+        </s-button>
+      ) : null}
     </s-stack>
   );
 }

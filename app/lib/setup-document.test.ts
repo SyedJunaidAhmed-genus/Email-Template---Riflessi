@@ -19,6 +19,8 @@ import {
   previousSetupStep,
   readQuizDraft,
   readSetupFirstStep,
+  readSetupGameOptions,
+  patchSetupGameOptionLabels,
   resolveSetupStep,
   triggerSummary,
 } from "./setup-document.ts";
@@ -103,6 +105,18 @@ test("first step swaps the opener using in-app quiz and games", () => {
   const first = readSetupFirstStep(game);
   assert.equal(first.kind, "game");
   if (first.kind === "game") assert.equal(first.gameId, "mystery_box");
+  const options = readSetupGameOptions(game);
+  assert.ok(options && options.items.length >= 1);
+  assert.ok(options.items.some((item) => item.label));
+  const labeled = patchSetupGameOptionLabels(game, [
+    { key: options.items[0]!.key, label: "25% OFF" },
+    ...options.items.slice(1),
+  ]);
+  assert.equal(readSetupGameOptions(labeled)?.items[0]?.label, "25% OFF");
+  const wheel = applySetupFirstStep(email, { kind: "game", gameId: "spin_wheel" });
+  const slices = readSetupGameOptions(wheel);
+  assert.ok(slices && slices.fieldKey === "slices");
+  assert.ok(slices.items.some((item) => /off/i.test(item.label)));
   assert.ok(game.steps.some((step) => step.type === "capture_email"));
 });
 
@@ -146,8 +160,10 @@ test("setup route covers floating walls first step collection reward triggers an
   assert.match(flow, /Scroll depth/);
   assert.match(flow, /Build a trigger/);
   assert.match(flow, /aria-label="Create popup"/);
+  assert.match(flow, /Add option/);
   assert.match(preview, /FloatingButtonPreview/);
   assert.match(preview, /left-wall/);
+  assert.match(preview, /mountPreviewGames/);
   assert.doesNotMatch(page, /pixel-perfect/i);
   assert.doesNotMatch(wizard, /Not recommended/);
   assert.doesNotMatch(flow, /Not recommended/);

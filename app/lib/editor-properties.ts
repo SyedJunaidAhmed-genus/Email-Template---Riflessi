@@ -1,4 +1,5 @@
 import type { ElementNode, PopupDocument, StyleBlock } from "@email-popup/schema";
+import { editorGame, GAME_IDS } from "@email-popup/games";
 import { updateDocumentElement } from "./editor-tree.ts";
 
 export type StyleScope = "all" | "mobile";
@@ -153,6 +154,28 @@ export function patchProps(
     ...node,
     props: { ...node.props, [key]: value },
   }));
+}
+
+export function editorGameSelectOptions(currentId = ""): Array<{ value: string; label: string }> {
+  const ids = [...GAME_IDS] as string[];
+  if (currentId && !ids.includes(currentId)) ids.unshift(currentId);
+  return ids.map((id) => ({
+    value: id,
+    label: editorGame(id)?.meta.name || id,
+  }));
+}
+
+export function replaceGameId(doc: PopupDocument, id: string, gameId: string): PopupDocument {
+  return updateDocumentElement(doc, id, (node) => {
+    if (node.type !== "game") return node;
+    if (String(node.props.gameId || "") === gameId) return node;
+    const raw = editorGame(gameId)?.defaultConfig;
+    const config =
+      raw && typeof raw === "object"
+        ? (JSON.parse(JSON.stringify(raw)) as Record<string, unknown>)
+        : {};
+    return { ...node, props: { ...node.props, gameId, config } };
+  });
 }
 
 export function patchStyleRef(doc: PopupDocument, id: string, styleRef: string): PopupDocument {

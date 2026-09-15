@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { renderPopup } from "@email-popup/renderer";
 import type { PopupDocument } from "@email-popup/schema";
 import { mountPreviewGames } from "../lib/preview-games";
+import { previewExpressionValues } from "../lib/game-reward";
 
 const MOBILE = { width: 390, height: 844 };
 const DESKTOP = { width: 1280, height: 800 };
@@ -160,6 +161,7 @@ function CampaignPreviewFrame({
     const rendered = renderPopup(document, {
       document: page,
       viewport: device,
+      expressionValues: previewExpressionValues(document),
       onClose: () => {},
     });
     const unmountGames = rendered

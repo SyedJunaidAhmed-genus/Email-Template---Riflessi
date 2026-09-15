@@ -85,7 +85,10 @@ function cssFontStack(family: string): string {
 }
 
 export function isolationCss(rootId: string, reducedMotion = false): string {
-  const revert = "*:where(:not(html,body,svg,path)) { all: revert }";
+  // SVG graphics must keep presentation attributes (font-size in user units).
+  // Reverting <text> inherits ~16px and paints wheel labels as 16 viewBox units.
+  const revert =
+    "*:where(:not(html,body,svg,path,text,tspan,circle,g,line,rect,ellipse,polygon,polyline)) { all: revert }";
   const focus =
     `:host :focus-visible, #${rootId} :focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }`;
   const motionQuery =

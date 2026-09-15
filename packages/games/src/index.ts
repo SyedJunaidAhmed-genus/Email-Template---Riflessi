@@ -25,5 +25,9 @@ export {
   parseOutcomeRows,
   patchOutcome,
   removeOutcome,
+  labelForOutcomeKey,
+  rewardIdForOutcomeKey,
+  winningOutcome,
+  rowsFromGameConfig,
   type OutcomeRow,
 } from "./outcome-list.ts";

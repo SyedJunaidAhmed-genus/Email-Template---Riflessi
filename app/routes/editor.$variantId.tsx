@@ -5,6 +5,7 @@ import { EditorWorkspace } from "../components/editor-workspace";
 import { requireEditorSession } from "../lib/editor-auth.server";
 import { getCampaign, updateCampaign } from "../lib/campaigns.server";
 import { getShopById } from "../lib/shop.server";
+import { listRewards } from "../lib/rewards.server";
 import { parseLegalSettings, smsPublishBlocked } from "../lib/compliance";
 import { campaignTriggers, parseTriggers } from "../lib/triggers";
 import { generateStepFromImage, screenshotImportQuota } from "../lib/screenshot-import.server";
@@ -35,6 +36,7 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   const savedAt = await latestRevisionAt(variant.id);
   const revisions = await listVariantRevisions(variant.id);
   const quota = await screenshotImportQuota(session.shopId);
+  const rewards = await listRewards(session.shopId);
   return {
     variantId: variant.id,
     name: document.name,
@@ -45,6 +47,7 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
     campaignId: variant.campaign_id,
     triggers: campaign ? campaignTriggers(campaign) : [],
     importRemaining: quota.remaining,
+    rewards: rewards.map((reward) => ({ id: reward.id, name: reward.name })),
   };
 };
 

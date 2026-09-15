@@ -74,7 +74,10 @@ export function OutcomeList({
                     onChange(patchOutcome(rows, index, { rewardId: event.target.value }))
                   }
                 >
-                  <option value="">None</option>
+                  <option value="">Campaign reward</option>
+                  {row.rewardId && !rewardOptions.some((option) => option.value === row.rewardId) ? (
+                    <option value={row.rewardId}>{row.rewardId}</option>
+                  ) : null}
                   {rewardOptions.map((option) => (
                     <option key={option.value} value={option.value}>
                       {option.label}
@@ -118,6 +121,11 @@ export function OutcomeList({
           </li>
         ))}
       </ol>
+      <p className="ep-ui-field__hint">
+        {rewardOptions.length
+          ? "Pick the shop reward this slice should issue. Leave empty to use the campaign Reward."
+          : "Create a shop reward first, then pick it here. This field is not the discount text visitors see."}
+      </p>
       <Button
         variant="secondary"
         disabled={rows.length >= maxItems}

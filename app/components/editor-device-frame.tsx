@@ -3,6 +3,7 @@ import { renderPopup } from "@email-popup/renderer";
 import type { PopupDocument } from "@email-popup/schema";
 import { Button } from "@email-popup/editor-ui";
 import { mountPreviewGames } from "../lib/preview-games";
+import { previewExpressionValues } from "../lib/game-reward";
 import {
   elementLabel,
   findInDocument,
@@ -73,6 +74,7 @@ export function DeviceFrame(props: {
       document: page,
       stepId: props.stepId,
       viewport: props.label === "Mobile" ? "mobile" : "desktop",
+      expressionValues: previewExpressionValues(props.document),
       onClose: () => {},
     });
     const unmountGames = rendered

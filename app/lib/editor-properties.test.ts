@@ -1,13 +1,16 @@
 /* eslint-env node */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { GAME_IDS } from "@email-popup/games";
 import { starterPopupDocument } from "./editor-document.ts";
 import {
   countCssRules,
   documentAssetIds,
+  editorGameSelectOptions,
   patchProps,
   patchSharedStyle,
   patchStyle,
+  replaceGameId,
   sectionCounts,
   sharedStyleOthers,
   styleRefOthers,
@@ -100,4 +103,27 @@ test("game config patches keep outcome list rows on the selected game", () => {
   };
   assert.equal(config.slices.length, 2);
   assert.equal(config.buttonLabel, "SPIN TO WIN");
+});
+
+test("game picker lists every launch game by merchant name", () => {
+  const options = editorGameSelectOptions();
+  assert.deepEqual(options.map((row) => row.value), [...GAME_IDS]);
+  assert.equal(options[0]?.label, "Spin the Wheel");
+  assert.ok(options.some((row) => row.value === "plinko" && row.label === "Plinko Drop"));
+  assert.ok(editorGameSelectOptions("custom_game").some((row) => row.value === "custom_game"));
+});
+
+test("replacing the game loads that game's default config", () => {
+  const doc = starterPopupDocument("v1", "Classic");
+  const withGame = updateDocumentElement(doc, "email_copy", (node) => ({
+    ...node,
+    type: "game",
+    props: { gameId: "spin_wheel", config: { slices: [{ key: "win", label: "10% OFF", weight: 100 }] } },
+  }));
+  const next = replaceGameId(withGame, "email_copy", "scratch_card");
+  const node = findInDocument(next, "email_copy");
+  assert.equal(node?.props.gameId, "scratch_card");
+  const config = node?.props.config as { outcomes?: unknown[] };
+  assert.ok(Array.isArray(config.outcomes));
+  assert.equal(findInDocument(replaceGameId(withGame, "email_copy", "spin_wheel"), "email_copy")?.props.gameId, "spin_wheel");
 });

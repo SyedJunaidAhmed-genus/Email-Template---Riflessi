@@ -3,7 +3,7 @@ import { authenticateStorefrontProxy, jsonHeaders } from "../lib/proxy.server";
 import { getCampaign } from "../lib/campaigns.server";
 import { firstVariantForCampaign, getVariant } from "../lib/variants.server";
 import { captureSubscriber, mergeSubscriberExtra } from "../lib/subscribers.server";
-import { getReward, issueCodeForCapture } from "../lib/rewards.server";
+import { getReward, issueCodeForCapture, listRewards } from "../lib/rewards.server";
 import { PENDING_CODE_COPY } from "../lib/rewards";
 import { isKlaviyoConnected } from "../lib/klaviyo.server";
 import { enqueueJob, processPendingJobs } from "../lib/jobs.server";
@@ -35,6 +35,7 @@ import {
   composeSmsConsentText,
   parseLegalSettings,
 } from "../lib/compliance";
+import { pickCaptureRewardId, sliceRewardIdFromDocument } from "../lib/game-reward";
 
 export const action = async ({ request }: ActionFunctionArgs) => {
   const { shop, shopDomain } = await authenticateStorefrontProxy(request);
@@ -250,9 +251,17 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 
     let code: string | null = campaign.config.discountCode || null;
     let pendingCode = false;
-    if (campaign.config.rewardId) {
+    const outcomeKey = typeof answers.game_result === "string" ? answers.game_result : "";
+    const sliceRef = variantRow
+      ? sliceRewardIdFromDocument(variantRow.document, outcomeKey)
+      : "";
+    if (sliceRef || campaign.config.rewardId) {
       try {
-        const reward = await getReward(shop.id, campaign.config.rewardId);
+        const catalog = await listRewards(shop.id);
+        const rewardId = pickCaptureRewardId(catalog, sliceRef, campaign.config.rewardId || "");
+        const reward =
+          (rewardId ? catalog.find((row) => row.id === rewardId) : null) ||
+          (rewardId ? await getReward(shop.id, rewardId) : null);
         if (reward) {
           const { unauthenticated } = await import("../shopify.server");
           let admin = null;

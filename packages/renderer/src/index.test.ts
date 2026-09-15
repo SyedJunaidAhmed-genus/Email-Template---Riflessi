@@ -93,6 +93,7 @@ test("renders a document into a dialog with shell + step content", () => {
   assert.match(html, /data-ep-type="input_email"/);
   assert.match(html, /data-ep-close="true"/);
   assert.match(html, /all: revert/);
+  assert.match(html, /svg,path,text,tspan,circle/);
   assert.match(html, /:host \*:where/);
   assert.match(html, /#ep-root-var_1 \*:where/);
   assert.match(html, /--ep-color-text:#111111/);
@@ -472,6 +473,7 @@ test("isolation CSS shows focus rings and honors reduced motion", () => {
   assert.match(css, /:focus-visible/);
   assert.match(css, /prefers-reduced-motion: reduce/);
   assert.match(css, /animation: none !important/);
+  assert.match(css, /svg,path,text,tspan,circle,g,line,rect,ellipse,polygon,polyline/);
   result.destroy();
 });
 
@@ -499,4 +501,28 @@ test("game host carries gameId and JSON config for lazy mount", () => {
   const json = host.querySelector("script[data-ep-game-config]")?.textContent;
   assert.equal(JSON.parse(json || "{}").buttonLabel, "SPIN TO WIN");
   result.destroy();
+});
+
+test("expressions replace prize when enabled and stay literal when off", () => {
+  const document = page();
+  const enabled = emailDocument();
+  const heading = enabled.steps[0]?.content.children?.find((node) => node.id === "headline");
+  assert.ok(heading);
+  heading.props.content = "You won {{prize}}";
+  heading.props.expressionsEnabled = true;
+  const result = renderPopup(enabled, { document, expressionValues: { prize: "20% OFF" } });
+  assert.ok(result);
+  assert.match(result.root.textContent || "", /You won 20% OFF/);
+  result.setExpressions({ prize: "Free shipping" });
+  assert.match(result.root.textContent || "", /You won Free shipping/);
+  result.destroy();
+  const off = emailDocument();
+  const offHeading = off.steps[0]?.content.children?.find((node) => node.id === "headline");
+  assert.ok(offHeading);
+  offHeading.props.content = "You won {{prize}}";
+  offHeading.props.expressionsEnabled = false;
+  const again = renderPopup(off, { document, expressionValues: { prize: "20% OFF" } });
+  assert.ok(again);
+  assert.match(again.root.textContent || "", /You won \{\{prize\}\}/);
+  again.destroy();
 });

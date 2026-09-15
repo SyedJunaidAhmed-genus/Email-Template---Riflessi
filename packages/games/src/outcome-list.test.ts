@@ -1,7 +1,7 @@
 /* eslint-env node */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addOutcome, moveOutcome, parseOutcomeRows, patchOutcome, removeOutcome } from "./outcome-list.ts";
+import { addOutcome, moveOutcome, parseOutcomeRows, patchOutcome, removeOutcome, labelForOutcomeKey, rewardIdForOutcomeKey, winningOutcome, rowsFromGameConfig } from "./outcome-list.ts";
 import { resolveOutcome } from "./resolve-outcome.ts";
 
 test("parseOutcomeRows keeps extra fields like colorToken", () => {
@@ -61,4 +61,17 @@ test("resolveOutcome still reads the edited list as weighted config", () => {
   );
   assert.equal(result.outcomeKey, "win");
   assert.equal(result.result, "win");
+});
+
+test("winningOutcome and reward lookup read the heaviest slice", () => {
+  const config = {
+    slices: [
+      { key: "s1", label: "BOGO", weight: 0 },
+      { key: "s2", label: "20% OFF", weight: 100, rewardId: "20%" },
+    ],
+  };
+  assert.equal(rowsFromGameConfig(config).length, 2);
+  assert.equal(winningOutcome(config)?.label, "20% OFF");
+  assert.equal(labelForOutcomeKey(config, "s2"), "20% OFF");
+  assert.equal(rewardIdForOutcomeKey(config, "s2"), "20%");
 });

@@ -91,6 +91,7 @@ export type EditorWorkspaceData = {
   revisions: Array<{ id: string; created_at: string; label?: string | null }>;
   triggers: Trigger[];
   importRemaining: number;
+  rewards?: Array<{ id: string; name: string }>;
 };
 
 export function EditorWorkspace({
@@ -828,6 +829,10 @@ export function EditorWorkspace({
                 doc={doc}
                 node={findInDocument(doc, selectedId)!}
                 onChange={pushDoc}
+                rewardOptions={(data.rewards || []).map((reward) => ({
+                  value: reward.id,
+                  label: reward.name,
+                }))}
               />
             ) : (
               <EmptyState

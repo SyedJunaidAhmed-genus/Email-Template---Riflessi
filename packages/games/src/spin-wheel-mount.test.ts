@@ -45,6 +45,7 @@ test("spin button is a real button and reduced motion completes with aria-live",
     }),
   );
   assert.equal(host.querySelector("[data-ep-wheel-hub]") != null, true);
+  assert.equal(host.querySelector("svg")?.getAttribute("font-size"), "3.4");
   const slices = [...host.querySelectorAll("svg path")];
   assert.equal(slices.length, 8);
   assert.ok(slices.every((node) => node.getAttribute("stroke")));

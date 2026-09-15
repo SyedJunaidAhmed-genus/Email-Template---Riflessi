@@ -6,6 +6,31 @@ export type OutcomeRow = {
   rewardId?: string;
 };
 
+export function rowsFromGameConfig(config: unknown): OutcomeRow[] {
+  if (!config || typeof config !== "object") return [];
+  const rec = config as Record<string, unknown>;
+  for (const key of ["slices", "outcomes", "buckets", "tiers"] as const) {
+    const rows = parseOutcomeRows(rec[key]);
+    if (rows.length) return rows;
+  }
+  return [];
+}
+
+export function labelForOutcomeKey(config: unknown, outcomeKey: string): string {
+  const rows = rowsFromGameConfig(config);
+  return rows.find((row) => row.key === outcomeKey)?.label || outcomeKey;
+}
+
+export function rewardIdForOutcomeKey(config: unknown, outcomeKey: string): string {
+  return rowsFromGameConfig(config).find((row) => row.key === outcomeKey)?.rewardId?.trim() || "";
+}
+
+export function winningOutcome(config: unknown): OutcomeRow | null {
+  const rows = rowsFromGameConfig(config);
+  if (!rows.length) return null;
+  return [...rows].sort((a, b) => b.weight - a.weight || 0)[0] ?? null;
+}
+
 export function parseOutcomeRows(value: unknown): OutcomeRow[] {
   if (!Array.isArray(value)) return [];
   return value.map((row, index) => {

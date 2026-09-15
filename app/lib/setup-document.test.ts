@@ -168,7 +168,9 @@ test("setup route covers floating walls first step collection reward triggers an
   assert.match(preview, /FloatingButtonPreview/);
   assert.match(preview, /left-wall/);
   assert.match(preview, /mountPreviewGames/);
+  assert.match(preview, /previewExpressionValues/);
   assert.match(editorFrame, /mountPreviewGames/);
+  assert.match(editorFrame, /previewExpressionValues/);
   assert.doesNotMatch(page, /pixel-perfect/i);
   assert.doesNotMatch(wizard, /Not recommended/);
   assert.doesNotMatch(flow, /Not recommended/);

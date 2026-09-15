@@ -37,6 +37,7 @@ export function mountSpinWheel(ctx: GameContext<SpinWheelConfig>): GameInstance 
   const doc = root.ownerDocument;
   const wheel = doc.createElementNS("http://www.w3.org/2000/svg", "svg");
   wheel.setAttribute("viewBox", "0 0 100 100");
+  wheel.setAttribute("font-size", "3.4");
   wheel.style.cssText =
     "width:100%;height:100%;transform-origin:50% 50%;display:block;overflow:visible;";
   paintSlices(wheel, slices, ctx);

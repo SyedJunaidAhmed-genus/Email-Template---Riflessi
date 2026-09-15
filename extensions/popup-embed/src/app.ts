@@ -1,6 +1,7 @@
 /** Stage 2 app (SPEC 6.2). Loaded only if the launcher found a campaign. */
-import type { Action, PopupDocument } from "@email-popup/schema";
+import type { Action, ElementNode, PopupDocument } from "@email-popup/schema";
 import { renderPopup } from "@email-popup/renderer";
+import { labelForOutcomeKey } from "../../../packages/games/src/outcome-list.ts";
 import { createEventBatcher, sendTrackPayload, storefrontGameTrack } from "./events.ts";
 import type { WindowGlobals } from "./globals.ts";
 import {
@@ -43,6 +44,23 @@ import {
   resolveGoto,
   shouldAdvanceOnAnswer,
 } from "./step-flow.ts";
+
+function firstGameConfig(doc: PopupDocument): unknown {
+  const walk = (node: ElementNode | undefined): unknown => {
+    if (!node) return null;
+    if (node.type === "game") return node.props.config ?? {};
+    for (const child of node.children || []) {
+      const found = walk(child);
+      if (found != null) return found;
+    }
+    return null;
+  };
+  for (const step of doc.steps) {
+    const found = walk(step.content);
+    if (found != null) return found;
+  }
+  return null;
+}
 
 const w = window as Window & WindowGlobals;
 const shop = w.__EMAIL_POPUP_SHOP__;
@@ -310,6 +328,7 @@ function showCampaign(campaign: LegacyCampaign, variantId: string): void {
   const appSrc = w.__EMAIL_POPUP_APP_SRC__ || "";
   const gameStartedAt = new Map<string, number>();
   let lastGameId = collectGameId(rendered.root) || "";
+  let lastOutcomeKey = "";
   let destroyGames = () => {};
   let remountGames = () => {};
   goTo = (stepId: string) => {
@@ -359,6 +378,7 @@ function showCampaign(campaign: LegacyCampaign, variantId: string): void {
         }
         if (event.type === "complete") {
           lastGameId = gameId;
+          lastOutcomeKey = event.outcomeKey || "";
           const started = gameStartedAt.get(gameId);
           const { event: name, payload } = storefrontGameTrack(gameId, "complete", {
             result: event.result,
@@ -367,6 +387,13 @@ function showCampaign(campaign: LegacyCampaign, variantId: string): void {
             durationMs: started != null ? Date.now() - started : undefined,
           });
           track(campaign.id, name, { variantId, payload });
+          try {
+            rendered!.setExpressions({
+              prize: labelForOutcomeKey(firstGameConfig(doc), lastOutcomeKey),
+            });
+          } catch {
+            /* fail silent */
+          }
           try {
             const next = resolveGoto(doc, currentStepId, "next");
             if (next) goTo(next);
@@ -397,6 +424,7 @@ function showCampaign(campaign: LegacyCampaign, variantId: string): void {
     closePopup: () => rendered?.destroy(),
     getStepId: () => currentStepId,
     getGameId: () => lastGameId || collectGameId(rendered!.root) || "",
+    getOutcomeKey: () => lastOutcomeKey,
     goTo,
     doc,
   });
@@ -526,10 +554,11 @@ function bindCapture(input: {
   closePopup: () => void;
   getStepId: () => string;
   getGameId: () => string;
+  getOutcomeKey: () => string;
   goTo: (stepId: string) => void;
   doc: PopupDocument;
 }): void {
-  const { root, campaign, variantId, closePopup, getStepId, getGameId, goTo, doc } = input;
+  const { root, campaign, variantId, closePopup, getStepId, getGameId, getOutcomeKey, goTo, doc } = input;
   let savedEmail = "";
   let savedPhone = "";
   root.addEventListener("submit", (event) => {
@@ -549,6 +578,8 @@ function bindCapture(input: {
     const smsChecked = !!(smsBox && smsBox.checked);
     const emailChecked = emailBox ? emailBox.checked : true;
     const answers = collectPopupAnswers(root);
+    const outcomeKey = getOutcomeKey();
+    if (outcomeKey && !answers.game_result) answers.game_result = outcomeKey;
     const gameId = getGameId() || collectGameId(root);
     const email =
       (form.querySelector('input[type="email"]') as HTMLInputElement | null)?.value || savedEmail;

@@ -19,14 +19,22 @@ export function timezoneUtcLabel(zone: string, at = new Date()): string {
       timeZoneName: "longOffset",
     }).formatToParts(at);
     const raw = parts.find((part) => part.type === "timeZoneName")?.value || "UTC";
-    return raw.replace(/^GMT/, "UTC");
+    return raw.replace(/^GMT/, "UTC").replace("\u2212", "-");
   } catch {
     return "UTC";
   }
 }
 
-export function timezoneOptionLabel(zone: string, friendly?: string): string {
-  const utc = timezoneUtcLabel(zone);
+export function timezoneOffsetMinutes(zone: string, at = new Date()): number {
+  const label = timezoneUtcLabel(zone, at);
+  const match = label.match(/UTC([+-])(\d{1,2})(?::(\d{2}))?/);
+  if (!match) return 0;
+  const sign = match[1] === "-" ? -1 : 1;
+  return sign * (Number(match[2]) * 60 + Number(match[3] || 0));
+}
+
+export function timezoneOptionLabel(zone: string, friendly?: string, at = new Date()): string {
+  const utc = timezoneUtcLabel(zone, at);
   return friendly ? `${friendly} (${utc})` : `${zone} (${utc})`;
 }
 
@@ -42,23 +50,21 @@ export function listIanaTimezones(): string[] {
   return [...zones];
 }
 
-export function dashboardTimezoneOptions(selected = ""): TimezoneOption[] {
-  const zones = listIanaTimezones();
+export function dashboardTimezoneOptions(selected = "", at = new Date()): TimezoneOption[] {
+  const zones = new Set(listIanaTimezones());
+  if (selected && parseableZone(selected)) zones.add(selected);
   const commonIds = new Set<string>(COMMON_TIMEZONES.map((item) => item.id));
-  const options: TimezoneOption[] = COMMON_TIMEZONES.filter((item) => zones.includes(item.id)).map((item) => ({
-    id: item.id,
-    label: timezoneOptionLabel(item.id, item.label),
-    group: "common",
-  }));
-  const rest = zones.filter((id) => !commonIds.has(id));
-  if (selected && !zones.includes(selected) && parseableZone(selected)) {
-    rest.unshift(selected);
-  }
-  rest.sort((left, right) => left.localeCompare(right));
-  for (const id of rest) {
-    options.push({ id, label: timezoneOptionLabel(id), group: "all" });
-  }
-  return options;
+  const friendly = new Map<string, string>(COMMON_TIMEZONES.map((item) => [item.id, item.label]));
+  return [...zones]
+    .sort((left, right) => {
+      const diff = timezoneOffsetMinutes(left, at) - timezoneOffsetMinutes(right, at);
+      return diff !== 0 ? diff : left.localeCompare(right);
+    })
+    .map((id) => ({
+      id,
+      label: timezoneOptionLabel(id, friendly.get(id), at),
+      group: commonIds.has(id) ? "common" : "all",
+    }));
 }
 
 function parseableZone(zone: string): boolean {

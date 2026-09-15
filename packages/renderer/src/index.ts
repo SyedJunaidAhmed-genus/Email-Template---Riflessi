@@ -4,6 +4,7 @@
  */
 import type { Action, ElementNode, PopupDocument, Step } from "@email-popup/schema";
 import { isolationCss, styleBlockToCss, textStyleCss, themeCustomProperties, tokenVar } from "./css.ts";
+import { interpolateExpressions } from "./expressions.ts";
 
 export const POPUP_DOCUMENT_VERSION = 2;
 export function canRenderDocumentVersion(version: number, rendererVersion = POPUP_DOCUMENT_VERSION): boolean {
@@ -23,12 +24,14 @@ export type RenderPopupOptions = {
   onAction?: (action: Action) => void;
   smsConsentText?: string;
   emailConsentText?: string;
+  expressionValues?: Record<string, string>;
 };
 
 export type RenderedPopup = {
   root: HTMLElement;
   destroy: () => void;
   setStep: (stepId: string) => void;
+  setExpressions: (values: Record<string, string>) => void;
 };
 
 export function renderPopup(
@@ -80,6 +83,7 @@ export function renderPopup(
   overlay.appendChild(stage);
 
   let currentStepId = options.stepId ?? doc.steps[0]?.id;
+  let expressionValues: Record<string, string> = { ...(options.expressionValues || {}) };
   let bodyOverflow: string | null = null;
   let destroyed = false;
   let shellEl: HTMLElement | null = null;
@@ -96,6 +100,7 @@ export function renderPopup(
       eagerImagesRemaining: initial ? 1 : 0,
       smsConsentText: options.smsConsentText,
       emailConsentText: options.emailConsentText,
+      expressionValues,
     };
     if (!shellEl) {
       shellEl = renderNode(page, doc, doc.shell, step, viewport, reducedMotion, handlers, ctx);
@@ -192,6 +197,10 @@ export function renderPopup(
       currentStepId = stepId;
       mountStep(false);
     },
+    setExpressions(values: Record<string, string>) {
+      expressionValues = { ...expressionValues, ...values };
+      mountStep(false);
+    },
   };
 }
 
@@ -204,6 +213,7 @@ type RenderCtx = {
   eagerImagesRemaining: number;
   smsConsentText?: string;
   emailConsentText?: string;
+  expressionValues: Record<string, string>;
 };
 
 function renderNode(
@@ -302,7 +312,11 @@ function applyTypeProps(
     node.type === "text" ||
     node.type === "inline_text"
   ) {
-    el.textContent = String(props.content ?? "");
+    el.textContent = interpolateExpressions(
+      String(props.content ?? ""),
+      Boolean(props.expressionsEnabled),
+      ctx.expressionValues,
+    );
     return;
   }
   if (node.type === "image") {

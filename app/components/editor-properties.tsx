@@ -6,11 +6,13 @@ import {
   activeStyle,
   contentPropKeys,
   documentAssetIds,
+  editorGameSelectOptions,
   patchProps,
   patchSharedStyle,
   patchStyle,
   patchStyleRef,
   patchVisibility,
+  replaceGameId,
   resolvedSharedStyle,
   sectionCounts,
   sharedStyleNames,
@@ -37,10 +39,12 @@ export function EditorProperties({
   doc,
   node,
   onChange,
+  rewardOptions = [],
 }: {
   doc: PopupDocument;
   node: ElementNode;
   onChange: (doc: PopupDocument) => void;
+  rewardOptions?: Array<{ value: string; label: string }>;
 }) {
   const [scope, setScope] = useState<StyleScope>("all");
   const [editShared, setEditShared] = useState(false);
@@ -88,7 +92,12 @@ export function EditorProperties({
           defaultOpen={key === "content" || key === "styles"}
         >
               {key === "content" ? (
-                <ContentFields node={node} doc={doc} onChange={onChange} />
+                <ContentFields
+                  node={node}
+                  doc={doc}
+                  onChange={onChange}
+                  rewardOptions={rewardOptions}
+                />
               ) : null}
               {key === "styles" ? (
                 <>
@@ -470,10 +479,12 @@ function ContentFields({
   node,
   doc,
   onChange,
+  rewardOptions = [],
 }: {
   node: ElementNode;
   doc: PopupDocument;
   onChange: (doc: PopupDocument) => void;
+  rewardOptions?: Array<{ value: string; label: string }>;
 }) {
   const keys = contentPropKeys(node.type);
   const textType = keys.includes("content") && keys.includes("expressionsEnabled");
@@ -513,6 +524,23 @@ function ContentFields({
               library={documentAssetIds(doc)}
               onChange={(assetId) => onChange(patchProps(doc, node.id, key, assetId))}
             />
+          );
+        }
+        if (key === "gameId") {
+          const current = String(value || "");
+          return (
+            <Field key={key} label="Game">
+              <UiSelect
+                value={current}
+                onChange={(event) => onChange(replaceGameId(doc, node.id, event.target.value))}
+              >
+                {editorGameSelectOptions(current).map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </UiSelect>
+            </Field>
           );
         }
         if (key === "field") {
@@ -573,11 +601,19 @@ function ContentFields({
             <a href="#expressions">How to use expressions</a>
           </summary>
           <p id="expressions" className="ep-editor__muted">
-            Turn expressions on to insert values into this text when the popup shows.
+            Turn on {"<>"} expressions, then type {"{{prize}}"} where you want the winning slice
+            label. After someone spins, {"{{prize}}"} becomes that label, for example 20% OFF.
           </p>
         </details>
       ) : null}
-      {node.type === "game" ? <GameOutcomeFields node={node} doc={doc} onChange={onChange} /> : null}
+      {node.type === "game" ? (
+        <GameOutcomeFields
+          node={node}
+          doc={doc}
+          onChange={onChange}
+          rewardOptions={rewardOptions}
+        />
+      ) : null}
     </>
   );
 }
@@ -586,21 +622,31 @@ function GameOutcomeFields({
   node,
   doc,
   onChange,
+  rewardOptions = [],
 }: {
   node: ElementNode;
   doc: PopupDocument;
   onChange: (doc: PopupDocument) => void;
+  rewardOptions?: Array<{ value: string; label: string }>;
 }) {
   const game = editorGame(String(node.props.gameId || ""));
   if (!game) return null;
   const config = mergeGameConfig(game.defaultConfig, node.props.config);
   return (
-    <GameConfigForm
-      schema={game.configSchema}
-      value={config}
-      colors={doc.theme.colors}
-      onChange={(next) => onChange(patchProps(doc, node.id, "config", next))}
-    />
+    <>
+      <p className="ep-editor__muted">
+        Win probability controls which slice the wheel lands on. Visitors receive a code only when
+        that slice Reward is a saved shop reward, or when the campaign Reward step has one. Typing
+        20% as text does not issue a discount.
+      </p>
+      <GameConfigForm
+        schema={game.configSchema}
+        value={config}
+        colors={doc.theme.colors}
+        rewardOptions={rewardOptions}
+        onChange={(next) => onChange(patchProps(doc, node.id, "config", next))}
+      />
+    </>
   );
 }
 

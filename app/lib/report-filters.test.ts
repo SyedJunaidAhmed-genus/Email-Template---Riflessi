@@ -91,33 +91,32 @@ test("dashboard and every report expose the SPEC 15.8 filter set", () => {
   const files = [
     "../routes/app._index.tsx",
     "../routes/app.reports._index.tsx",
-    "../routes/app.reports.games.tsx",
-    "../routes/app.reports.funnel.tsx",
-    "../routes/app.reports.attributed.tsx",
-    "../routes/app.reports.driven.tsx",
-    "../routes/app.reports.ltv.tsx",
-    "../routes/app.reports.codes.tsx",
-    "../routes/app.reports.answers.tsx",
-    "../routes/app.reports.answer-performance.tsx",
+    "../lib/reports/games.server.ts",
+    "../lib/reports/funnel.server.ts",
+    "../lib/reports/orders.server.ts",
+    "../lib/reports/ltv.server.ts",
+    "../lib/reports/codes.server.ts",
+    "../lib/reports/answers.server.ts",
     "../components/report-filters.tsx",
+    "../components/reports/games-report.tsx",
   ];
   for (const file of files) {
     const src = readFileSync(new URL(file, import.meta.url), "utf8");
     assert.match(src, /ReportFilterBar|parseReportFilters|loadGamesReport/, file);
   }
-  const answers = readFileSync(new URL("../routes/app.reports.answers.tsx", import.meta.url), "utf8");
+  const answers = readFileSync(new URL("../lib/reports/answers.server.ts", import.meta.url), "utf8");
   assert.match(answers, /hasDimensionFilters/);
   assert.match(answers, /mergeAnswerQuestions/);
   assert.doesNotMatch(answers, /visible\[0\]/);
-  const codes = readFileSync(new URL("../routes/app.reports.codes.tsx", import.meta.url), "utf8");
+  const codes = readFileSync(new URL("../lib/reports/codes.server.ts", import.meta.url), "utf8");
   assert.match(codes, /hasCodeSliceFilters/);
-  const ltv = readFileSync(new URL("../routes/app.reports.ltv.tsx", import.meta.url), "utf8");
+  const ltv = readFileSync(new URL("../lib/reports/ltv.server.ts", import.meta.url), "utf8");
   assert.match(ltv, /sliceQuery/);
   assert.match(ltv, /mergeLtvFacts/);
-  const funnel = readFileSync(new URL("../routes/app.reports.funnel.tsx", import.meta.url), "utf8");
+  const funnel = readFileSync(new URL("../lib/reports/funnel.server.ts", import.meta.url), "utf8");
   assert.match(funnel, /variantsMatchingFilters/);
   assert.match(funnel, /hasDimensionFilters/);
-  const games = readFileSync(new URL("../routes/app.reports.games.tsx", import.meta.url), "utf8");
+  const games = readFileSync(new URL("../lib/reports/games.server.ts", import.meta.url), "utf8");
   assert.doesNotMatch(games, /moneyFacts/);
   const dashboard = readFileSync(new URL("../routes/app._index.tsx", import.meta.url), "utf8");
   assert.match(dashboard, /hasCodeSliceFilters/);

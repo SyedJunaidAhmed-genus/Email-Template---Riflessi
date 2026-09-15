@@ -4,16 +4,21 @@ import { boundary } from "@shopify/shopify-app-react-router/server";
 import { embeddedRedirect } from "../lib/embedded-app.server";
 import { parseReportType } from "../lib/report-types";
 import {
-  AnswerPerformanceReportView,
   loadAnswerPerformanceReport,
-} from "./app.reports.answer-performance";
-import { AnswersReportView, loadAnswersReport } from "./app.reports.answers";
-import { AttributedReportView, loadAttributedReport } from "./app.reports.attributed";
-import { CodesReportView, loadCodesReport } from "./app.reports.codes";
-import { DrivenReportView, loadDrivenReport } from "./app.reports.driven";
-import { FunnelReportView, loadFunnelReport } from "./app.reports.funnel";
-import { GamesReportView, loadGamesReport } from "./app.reports.games";
-import { LtvReportView, loadLtvReport } from "./app.reports.ltv";
+  loadAnswersReport,
+  loadAttributedReport,
+  loadCodesReport,
+  loadDrivenReport,
+  loadFunnelReport,
+  loadGamesReport,
+  loadLtvReport,
+} from "../lib/reports.server";
+import { AnswerPerformanceReportView, AnswersReportView } from "../components/reports/answers-report";
+import { AttributedReportView, DrivenReportView } from "../components/reports/orders-report";
+import { CodesReportView } from "../components/reports/codes-report";
+import { FunnelReportView } from "../components/reports/funnel-report";
+import { GamesReportView } from "../components/reports/games-report";
+import { LtvReportView } from "../components/reports/ltv-report";
 
 function typedSearch(request: Request) {
   const url = new URL(request.url);

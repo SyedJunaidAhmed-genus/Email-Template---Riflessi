@@ -566,7 +566,24 @@ function closeButton(
 function overlayCss(doc: PopupDocument): string {
   const overlay = doc.settings.overlay;
   const blur = overlay.blur > 0 ? `backdrop-filter:blur(${overlay.blur}px);` : "";
-  return `position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:${overlay.color};${blur}`;
+  return [
+    "position:absolute",
+    "inset:0",
+    "display:flex",
+    "flex-direction:column",
+    "align-items:center",
+    "overflow-x:hidden",
+    "overflow-y:auto",
+    "-webkit-overflow-scrolling:touch",
+    "overscroll-behavior:contain",
+    "touch-action:pan-y",
+    "padding:16px 0",
+    "box-sizing:border-box",
+    `background:${overlay.color}`,
+    blur,
+  ]
+    .filter(Boolean)
+    .join(";");
 }
 
 function applyShellChrome(el: HTMLElement, doc: PopupDocument): void {
@@ -598,9 +615,11 @@ function applyShellChrome(el: HTMLElement, doc: PopupDocument): void {
 function stageCss(layout: PopupDocument["settings"]["layout"]): string {
   if (layout === "banner_top") return "position:absolute;top:0;left:0;right:0;width:100%;";
   if (layout === "banner_bottom") return "position:absolute;bottom:0;left:0;right:0;width:100%;";
-  if (layout === "slide_in") return "position:absolute;right:0;top:0;bottom:0;width:min(360px,100%);";
-  if (layout === "fullscreen") return "position:absolute;inset:0;width:100%;height:100%;";
-  return "position:relative;width:min(var(--app-width), calc(100% - 32px));max-width:100%;";
+  if (layout === "slide_in") return "position:absolute;right:0;top:0;bottom:0;width:min(360px,100%);overflow-y:auto;-webkit-overflow-scrolling:touch;";
+  if (layout === "fullscreen") {
+    return "position:absolute;inset:0;width:100%;height:100%;overflow-y:auto;-webkit-overflow-scrolling:touch;";
+  }
+  return "position:relative;width:min(var(--app-width), calc(100% - 32px));max-width:100%;margin-top:auto;margin-bottom:auto;flex:none;";
 }
 
 function trapTargets(root: HTMLElement): HTMLElement[] {

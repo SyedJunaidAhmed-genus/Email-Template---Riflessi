@@ -104,6 +104,13 @@ test("renders a document into a dialog with shell + step content", () => {
   assert.ok(shell);
   assert.match(shell.getAttribute("style") ?? "", /background:var\(--ep-color-background\)/);
   assert.match(shell.getAttribute("style") ?? "", /padding:28px 24px/);
+  const overlay = result.root.querySelector("[data-ep-overlay]") as HTMLElement | null;
+  assert.ok(overlay);
+  assert.match(overlay.getAttribute("style") ?? "", /overflow-y:auto/);
+  assert.match(overlay.getAttribute("style") ?? "", /-webkit-overflow-scrolling:touch/);
+  const stage = result.root.querySelector("[data-ep-stage]") as HTMLElement | null;
+  assert.ok(stage);
+  assert.match(stage.getAttribute("style") ?? "", /margin-top:auto/);
   result.destroy();
   assert.equal(document.body.contains(result.root), false);
 });

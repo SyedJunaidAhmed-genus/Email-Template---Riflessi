@@ -97,18 +97,26 @@ export async function clearShopPlan(shopDomain: string) {
 }
 
 export async function markShopUninstalled(shopDomain: string) {
-  await supabase
+  const { error: shopError } = await supabase
     .from("shops")
     .update({ uninstalled_at: new Date().toISOString() })
     .eq("shop_domain", shopDomain);
-  await supabase.from("shopify_sessions").delete().eq("shop", shopDomain);
+  if (shopError) throw new Error(shopError.message);
+  const { error: sessionError } = await supabase
+    .from("shopify_sessions")
+    .delete()
+    .eq("shop", shopDomain);
+  if (sessionError) throw new Error(sessionError.message);
 }
 
 export async function deleteShopData(shopDomain: string) {
   const shop = await getShopByDomain(shopDomain);
-  if (!shop) return;
-  await supabase.from("shops").delete().eq("id", shop.id);
-  await supabase.from("shopify_sessions").delete().eq("shop", shopDomain);
+  if (shop) {
+    const { error } = await supabase.from("shops").delete().eq("id", shop.id);
+    if (error) throw new Error(error.message);
+  }
+  const { error } = await supabase.from("shopify_sessions").delete().eq("shop", shopDomain);
+  if (error) throw new Error(error.message);
 }
 
 export async function updateShopSettings(shopId: string, settings: ShopSettings): Promise<void> {

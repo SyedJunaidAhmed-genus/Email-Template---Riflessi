@@ -104,11 +104,15 @@ export async function redactCustomerByPayload(
       email: row.email,
       phone: row.phone,
       profileId: row.klaviyo_profile_id,
-    });
+    }).catch((error) => console.error("klaviyo redact", error));
     if (row.email) emails.add(String(row.email));
   }
   if (ids.email && subscribers.length === 0) {
-    await requestKlaviyoProfileDeletion(shopId, { email: ids.email, phone: ids.phone, profileId: null });
+    await requestKlaviyoProfileDeletion(shopId, {
+      email: ids.email,
+      phone: ids.phone,
+      profileId: null,
+    }).catch((error) => console.error("klaviyo redact", error));
   }
 
   const subscriberIds = subscribers.map((row) => String(row.id));

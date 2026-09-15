@@ -73,6 +73,17 @@ test("shop redact still deletes shop data", () => {
   assert.match(route, /deleteShopData/);
 });
 
+test("mandatory webhooks ack after HMAC even when the Shopify session cannot refresh", () => {
+  const webhooks = readFileSync(new URL("./webhooks.server.ts", import.meta.url), "utf8");
+  const uninstall = readFileSync(new URL("../routes/webhooks.app.uninstalled.tsx", import.meta.url), "utf8");
+  const redact = readFileSync(new URL("../routes/webhooks.shop.redact.tsx", import.meta.url), "utf8");
+  assert.match(webhooks, /recoverWebhookContext/);
+  assert.match(webhooks, /webhookAlreadyProcessed/);
+  assert.match(webhooks, /markWebhookProcessed/);
+  assert.match(uninstall, /markShopUninstalled/);
+  assert.match(redact, /deleteShopData/);
+});
+
 test("delete all subscribers also clears report emails", () => {
   const settings = readFileSync(new URL("./shop-settings.server.ts", import.meta.url), "utf8");
   assert.match(settings, /clearAllReportEmails/);

@@ -3,6 +3,8 @@ import { handleWebhook } from "../lib/webhooks.server";
 import { getShopByDomain } from "../lib/shop.server";
 import { redactCustomerByPayload } from "../lib/gdpr.server";
 
+export const loader = () => new Response(null, { status: 405 });
+
 export const action = async ({ request }: ActionFunctionArgs) =>
   handleWebhook(request, async ({ shop, payload }) => {
     const shopRow = await getShopByDomain(shop);

@@ -19,17 +19,20 @@ import {
 } from "../lib/brand-import.server";
 import { EMPTY_BRAND_IMPORT } from "../lib/brand-import";
 import { getOrCreateDefaultVariant, saveVariantDocument } from "../lib/variants.server";
-import { parseLegalSettings, smsPublishBlocked } from "../lib/compliance";
+import { parseLegalSettings, legalSettingsPatch, smsPublishBlocked } from "../lib/compliance";
 import { themeAppEmbedDeepLinkUrl } from "../lib/theme-urls";
 import { AppEmbedSetupBanner } from "../components/ui";
 import { SetupWizard } from "../components/setup-wizard";
+import { SetupStepper } from "../components/setup-flow-steps";
 import { CampaignPreview } from "../components/campaign-preview";
+import { SHOP_POLICIES_QUERY } from "../graphql/admin";
+import { updateShopSettings } from "../lib/shop.server";
+import { createReward, listRewards } from "../lib/rewards.server";
+import { REWARD_KINDS } from "../lib/rewards";
+import { triggersFromForm } from "../components/campaign-triggers";
 import {
   parsePopupDocumentJson,
   resolveSetupStep,
-  SETUP_STEP_LABELS,
-  SETUP_STEPS,
-  type SetupStep,
 } from "../lib/setup-document";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
@@ -50,12 +53,15 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
         name: campaign.name,
       })
     : null;
-  const needsBrand = step === "theme" || step === "logo" || step === "button";
-  const [brand, shopLogoUrl, library, templates] = await Promise.all([
+  const needsBrand = step === "theme";
+  const needsLogo = step === "logo";
+  const needsRewards = step === "reward";
+  const [brand, shopLogoUrl, library, templates, rewards] = await Promise.all([
     needsBrand ? loadStorefrontBrand(admin) : Promise.resolve(EMPTY_BRAND_IMPORT),
-    step === "logo" ? loadShopBrandLogo(admin) : Promise.resolve(""),
-    step === "logo" ? listShopImageLibrary(shop.id) : Promise.resolve([]),
+    needsLogo ? loadShopBrandLogo(admin) : Promise.resolve(""),
+    needsLogo ? listShopImageLibrary(shop.id) : Promise.resolve([]),
     step === "template" ? listTemplates() : Promise.resolve([]),
+    needsRewards ? listRewards(shop.id) : Promise.resolve([]),
   ]);
   return {
     step,
@@ -66,6 +72,8 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     shopLogoUrl,
     library,
     templates,
+    rewards,
+    legal: parseLegalSettings(shop.settings),
     shopDomain: shop.shop_domain,
     embedUrl: themeAppEmbedDeepLinkUrl(session.shop, process.env.SHOPIFY_API_KEY || ""),
     gallery: galleryItems(),
@@ -73,7 +81,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
 };
 
 export const action = async ({ request }: ActionFunctionArgs) => {
-  const { shop, session } = await requireShop(request);
+  const { shop, session, admin } = await requireShop(request);
   const form = await request.formData();
   const intent = String(form.get("intent") || "");
 
@@ -93,6 +101,93 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     throw embeddedRedirect(request, `/app/setup?campaign=${campaign.id}&step=theme`);
   }
 
+  if (intent === "import_storefront") {
+    const campaignId = String(form.get("campaignId") || "");
+    const campaign = campaignId ? await getCampaign(shop.id, campaignId) : null;
+    if (campaign) {
+      const variant = await getOrCreateDefaultVariant({
+        shopId: shop.id,
+        campaignId: campaign.id,
+        name: campaign.name,
+      });
+      const document = parsePopupDocumentJson(String(form.get("document") || ""), variant.document);
+      await saveVariantDocument({
+        shopId: shop.id,
+        variantId: variant.id,
+        document,
+        createdBy: session.shop,
+        label: "Setup",
+      });
+      await updateCampaign(shop.id, campaign.id, {
+        config: {
+          ...campaign.config,
+          collectEmail: form.get("collectEmail") === "on",
+          collectSms: form.get("collectSms") === "on",
+        },
+      });
+    }
+    try {
+      const response = await admin.graphql(SHOP_POLICIES_QUERY);
+      const json = (await response.json()) as {
+        data?: {
+          shop?: {
+            name?: string;
+            shopPolicies?: Array<{ type?: string; url?: string }>;
+          };
+        };
+      };
+      const policies = json.data?.shop?.shopPolicies ?? [];
+      const terms =
+        policies.find((item) => String(item.type).toLowerCase().includes("terms"))?.url || "";
+      const privacy =
+        policies.find((item) => String(item.type).toLowerCase().includes("privacy"))?.url || "";
+      const current = parseLegalSettings(shop.settings);
+      await updateShopSettings(shop.id, {
+        ...shop.settings,
+        ...legalSettingsPatch({
+          ...current,
+          legalName: json.data?.shop?.name || current.legalName,
+          termsUrl: terms || current.termsUrl,
+          privacyUrl: privacy || current.privacyUrl,
+          complianceConfirmed: false,
+        }),
+      });
+    } catch {
+      /* keep existing fields */
+    }
+    throw embeddedRedirect(request, `/app/setup?campaign=${campaignId}&step=collection`);
+  }
+
+  if (intent === "saveReward") {
+    const campaignId = String(form.get("campaignId") || "");
+    const kindRaw = String(form.get("kind") || "percentage");
+    const kind = REWARD_KINDS.includes(kindRaw as (typeof REWARD_KINDS)[number])
+      ? (kindRaw as (typeof REWARD_KINDS)[number])
+      : "percentage";
+    const reward = await createReward({
+      shopId: shop.id,
+      shopDomain: shop.shop_domain,
+      currency: shop.currency_code || "USD",
+      name: String(form.get("rewardName") || "Welcome discount"),
+      kind,
+      value: kind === "message_only" || kind === "free_shipping" ? null : Number(form.get("value") || 10),
+      codeMode: form.get("codeMode") === "shared" ? "shared" : "unique",
+      sharedCode: String(form.get("sharedCode") || "") || null,
+      codePrefix: String(form.get("codePrefix") || "WELCOME"),
+      expiresAfterHours: form.get("expiresAfterHours")
+        ? Number(form.get("expiresAfterHours"))
+        : null,
+      admin,
+    });
+    const campaign = await getCampaign(shop.id, campaignId);
+    if (campaign) {
+      await updateCampaign(shop.id, campaignId, {
+        config: { ...campaign.config, rewardId: reward.id },
+      });
+    }
+    throw embeddedRedirect(request, `/app/setup?campaign=${campaignId}&step=reward`);
+  }
+
   if (intent === "save") {
     const campaignId = String(form.get("campaignId") || "");
     const campaign = await getCampaign(shop.id, campaignId);
@@ -110,6 +205,33 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       createdBy: session.shop,
       label: "Setup",
     });
+    const flow = String(form.get("flow") || "document");
+    if (flow === "collection") {
+      await updateCampaign(shop.id, campaign.id, {
+        config: {
+          ...campaign.config,
+          collectEmail: form.get("collectEmail") === "on",
+          collectSms: form.get("collectSms") === "on",
+        },
+      });
+      await updateShopSettings(shop.id, {
+        ...shop.settings,
+        ...legalSettingsPatch({
+          legalName: String(form.get("legalName") || "").trim(),
+          termsUrl: String(form.get("termsUrl") || "").trim(),
+          privacyUrl: String(form.get("privacyUrl") || "").trim(),
+          complianceConfirmed: form.get("complianceConfirmed") === "on",
+        }),
+      });
+    }
+    if (flow === "reward") {
+      await updateCampaign(shop.id, campaign.id, {
+        config: { ...campaign.config, rewardId: String(form.get("rewardId") || "") },
+      });
+    }
+    if (flow === "triggers") {
+      await updateCampaign(shop.id, campaign.id, { triggers: triggersFromForm(form) });
+    }
     const nextStep = String(form.get("nextStep") || "publish");
     throw embeddedRedirect(request, `/app/setup?campaign=${campaign.id}&step=${nextStep}`);
   }
@@ -128,7 +250,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     if (smsCapable) {
       const blocked = smsPublishBlocked(parseLegalSettings(shop.settings));
       if (blocked) {
-        throw embeddedRedirect(request, `/app/settings`);
+        throw embeddedRedirect(request, `/app/setup?campaign=${campaign.id}&step=collection`);
       }
     }
     await updateCampaign(shop.id, campaign.id, { status: "published" });
@@ -148,22 +270,21 @@ export default function SetupPage() {
     library,
     gallery,
     templates,
+    rewards,
+    legal,
     embedUrl,
     campaignsCount,
   } = useLoaderData<typeof loader>();
   const navigation = useNavigation();
   const busy = navigation.state !== "idle";
   const first = campaignsCount <= (campaign ? 1 : 0);
-  const heading = first ? "Set up your first popup" : "Create a popup";
+  const heading = first ? "Set up your first popup" : "Build a popup";
 
   return (
     <s-page heading={heading}>
       <s-stack direction="block" gap="large">
         <AppEmbedSetupBanner />
-        <SetupStepper current={step} />
-        <s-paragraph color="subdued">
-          Template, then customize theme, logo, and floating button, then publish.
-        </s-paragraph>
+        <SetupStepper current={step} campaignId={campaign?.id} />
 
         {step === "template" ? (
           <s-section heading="Start from a template">
@@ -225,7 +346,7 @@ export default function SetupPage() {
           </s-section>
         ) : null}
 
-        {campaign && document && (step === "theme" || step === "logo" || step === "button") ? (
+        {campaign && document && step !== "template" && step !== "publish" ? (
           <SetupWizard
             key={`${campaign.id}-${step}`}
             step={step}
@@ -236,6 +357,12 @@ export default function SetupPage() {
             shopLogoUrl={shopLogoUrl}
             library={library}
             busy={busy}
+            collectEmail={campaign.config.collectEmail}
+            collectSms={campaign.config.collectSms}
+            legal={legal}
+            rewards={rewards}
+            rewardId={campaign.config.rewardId}
+            triggers={campaign.triggers}
           />
         ) : null}
 
@@ -252,7 +379,7 @@ export default function SetupPage() {
                 </s-link>
               ) : null}
               <s-stack direction="inline" gap="base">
-                <s-button href={`/app/setup?campaign=${campaign.id}&step=button`}>Previous</s-button>
+                <s-button href={`/app/setup?campaign=${campaign.id}&step=triggers`}>Previous</s-button>
                 <Form method="post">
                   <input type="hidden" name="intent" value="publish" />
                   <input type="hidden" name="campaignId" value={campaign.id} />
@@ -267,23 +394,6 @@ export default function SetupPage() {
         ) : null}
       </s-stack>
     </s-page>
-  );
-}
-
-function SetupStepper({ current }: { current: SetupStep }) {
-  const index = SETUP_STEPS.indexOf(current);
-  return (
-    <s-stack direction="inline" gap="small">
-      {SETUP_STEPS.map((step, stepIndex) => (
-        <s-stack key={step} direction="inline" gap="small">
-          <s-badge
-            tone={stepIndex < index ? "success" : stepIndex === index ? "info" : "neutral"}
-          >
-            {stepIndex + 1}. {SETUP_STEP_LABELS[step]}
-          </s-badge>
-        </s-stack>
-      ))}
-    </s-stack>
   );
 }
 

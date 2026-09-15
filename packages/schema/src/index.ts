@@ -269,7 +269,7 @@ export type DocumentSettings = {
   floatingButton: {
     enabled: boolean;
     label: string;
-    position: "bottom-left" | "bottom-right";
+    position: "bottom-left" | "bottom-right" | "left-wall" | "right-wall";
   };
   a11yLabel: string;
   klaviyo?: {
@@ -976,7 +976,7 @@ const documentSettingsSchema = z
     floatingButton: z.object({
       enabled: z.boolean(),
       label: z.string(),
-      position: z.enum(["bottom-left", "bottom-right"]),
+      position: z.enum(["bottom-left", "bottom-right", "left-wall", "right-wall"]),
     }),
     a11yLabel: z.string().min(1),
     klaviyo: z

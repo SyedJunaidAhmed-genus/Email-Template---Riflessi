@@ -266,6 +266,21 @@ test("validateElementNode accepts a flex container and rejects empty image alt",
   assert.equal(bad.ok, false);
 });
 
+test("floating button accepts left and right wall positions", () => {
+  const base = validDocument();
+  for (const position of ["left-wall", "right-wall"] as const) {
+    const result = validatePopupDocument(
+      validDocument({
+        settings: {
+          ...base.settings,
+          floatingButton: { enabled: true, label: "Open", position },
+        },
+      }),
+    );
+    assert.equal(result.ok, true, position);
+  }
+});
+
 test("generatedFromImage on a step still validates the document", () => {
   const result = validatePopupDocument(
     validDocument({

@@ -15,6 +15,8 @@ import {
   sortThemeColorEntries,
 } from "@email-popup/editor-ui";
 import { applyBrandToDocument, type BrandImportPreview } from "../lib/brand-import";
+import type { LegalSettings } from "../lib/compliance";
+import type { RewardRecord } from "../lib/rewards";
 import {
   LOGO_ACCEPT,
   LOGO_MAX_BYTES,
@@ -27,7 +29,15 @@ import {
   type SetupStep,
 } from "../lib/setup-document";
 import { setShellLogo, shellLogoUrl } from "../lib/shop-settings";
+import type { Trigger } from "../lib/triggers";
 import { CampaignPreview } from "./campaign-preview";
+import {
+  ChoiceCard,
+  CollectionStepPanel,
+  FirstStepPanel,
+  RewardStepPanel,
+  TriggersStepPanel,
+} from "./setup-flow-steps";
 
 export function SetupWizard({
   step,
@@ -38,6 +48,12 @@ export function SetupWizard({
   shopLogoUrl,
   library,
   busy,
+  collectEmail,
+  collectSms,
+  legal,
+  rewards,
+  rewardId,
+  triggers,
 }: {
   step: Exclude<SetupStep, "template" | "publish">;
   campaignId: string;
@@ -47,15 +63,32 @@ export function SetupWizard({
   shopLogoUrl: string;
   library: SetupLibraryImage[];
   busy: boolean;
+  collectEmail: boolean;
+  collectSms: boolean;
+  legal: LegalSettings;
+  rewards: RewardRecord[];
+  rewardId: string;
+  triggers: Trigger[];
 }) {
   const [working, setWorking] = useState(document);
+  const [emailOn, setEmailOn] = useState(collectEmail);
+  const [smsOn, setSmsOn] = useState(collectSms);
+  const [legalFields, setLegalFields] = useState(legal);
+  const [selectedReward, setSelectedReward] = useState(rewardId);
+  const [triggerItems, setTriggerItems] = useState(triggers);
 
   const next = nextSetupStep(step);
   const previous = previousSetupStep(step);
+  const showPreview = step !== "triggers";
+  const flow =
+    step === "collection" ? "collection" : step === "reward" ? "reward" : step === "triggers" ? "triggers" : "document";
 
   return (
     <s-stack direction="block" gap="large">
-      <s-grid gridTemplateColumns="minmax(280px, 1fr) minmax(280px, 1fr)" gap="large">
+      <s-grid
+        gridTemplateColumns={showPreview ? "minmax(280px, 1fr) minmax(280px, 1fr)" : "1fr"}
+        gap="large"
+      >
         {step === "theme" ? (
           <ThemeStep document={working} brand={brand} onChange={setWorking} />
         ) : null}
@@ -70,11 +103,39 @@ export function SetupWizard({
         {step === "button" ? (
           <ButtonStep document={working} onChange={setWorking} />
         ) : null}
-        <CampaignPreview
-          document={working}
-          name={campaignName}
-          mode={step === "button" ? "floating" : "popup"}
-        />
+        {step === "first" ? <FirstStepPanel document={working} onChange={setWorking} /> : null}
+        {step === "collection" ? (
+          <CollectionStepPanel
+            document={working}
+            collectEmail={emailOn}
+            collectSms={smsOn}
+            legal={legalFields}
+            campaignId={campaignId}
+            onDocument={setWorking}
+            onCollectEmail={setEmailOn}
+            onCollectSms={setSmsOn}
+            onLegal={setLegalFields}
+          />
+        ) : null}
+        {step === "reward" ? (
+          <RewardStepPanel
+            rewards={rewards}
+            rewardId={selectedReward}
+            campaignId={campaignId}
+            busy={busy}
+            onRewardId={setSelectedReward}
+          />
+        ) : null}
+        {step === "triggers" ? (
+          <TriggersStepPanel triggers={triggerItems} onChange={setTriggerItems} />
+        ) : null}
+        {showPreview ? (
+          <CampaignPreview
+            document={working}
+            name={campaignName}
+            mode={step === "button" ? "floating" : "popup"}
+          />
+        ) : null}
       </s-grid>
       <s-stack direction="inline" gap="base" justifyContent="end">
         {previous ? (
@@ -84,9 +145,18 @@ export function SetupWizard({
         )}
         <Form method="post">
           <input type="hidden" name="intent" value="save" />
+          <input type="hidden" name="flow" value={flow} />
           <input type="hidden" name="campaignId" value={campaignId} />
           <input type="hidden" name="nextStep" value={next || "publish"} />
           <input type="hidden" name="document" value={JSON.stringify(working)} />
+          <input type="hidden" name="collectEmail" value={emailOn ? "on" : ""} />
+          <input type="hidden" name="collectSms" value={smsOn ? "on" : ""} />
+          <input type="hidden" name="legalName" value={legalFields.legalName} />
+          <input type="hidden" name="termsUrl" value={legalFields.termsUrl} />
+          <input type="hidden" name="privacyUrl" value={legalFields.privacyUrl} />
+          <input type="hidden" name="complianceConfirmed" value={legalFields.complianceConfirmed ? "on" : ""} />
+          <input type="hidden" name="rewardId" value={selectedReward} />
+          <input type="hidden" name="triggersJson" value={JSON.stringify(triggerItems)} />
           <s-button type="submit" variant="primary" {...(busy ? { loading: true } : {})}>
             Next
           </s-button>
@@ -424,7 +494,7 @@ function ButtonStep({
   onChange: (doc: PopupDocument) => void;
 }) {
   const button = doc.settings.floatingButton;
-  const setPosition = (position: "bottom-left" | "bottom-right") => {
+  const setPosition = (position: PopupDocument["settings"]["floatingButton"]["position"]) => {
     onChange(patchFloatingButton(doc, { enabled: true, position }));
   };
 
@@ -445,6 +515,16 @@ function ButtonStep({
           onClick={() => setPosition("bottom-right")}
         />
         <ChoiceCard
+          selected={button.enabled && button.position === "left-wall"}
+          title="Left wall"
+          onClick={() => setPosition("left-wall")}
+        />
+        <ChoiceCard
+          selected={button.enabled && button.position === "right-wall"}
+          title="Right wall"
+          onClick={() => setPosition("right-wall")}
+        />
+        <ChoiceCard
           selected={!button.enabled}
           title="No floating button"
           help="Once closed, visitors will not be able to reopen the popup."
@@ -452,29 +532,6 @@ function ButtonStep({
         />
       </s-stack>
     </s-section>
-  );
-}
-
-function ChoiceCard({
-  selected,
-  title,
-  help,
-  onClick,
-}: {
-  selected: boolean;
-  title: string;
-  help?: string;
-  onClick: () => void;
-}) {
-  return (
-    <s-box padding="base" border="base" borderRadius="base" background={selected ? "subdued" : undefined}>
-      <s-stack direction="block" gap="small">
-        <s-button type="button" variant={selected ? "primary" : "secondary"} onClick={onClick}>
-          {title}
-        </s-button>
-        {help ? <s-text color="subdued">{help}</s-text> : null}
-      </s-stack>
-    </s-box>
   );
 }
 

@@ -1,10 +1,25 @@
+import { isGameId, type GameId } from "@email-popup/games/ids";
 import {
   validatePopupDocument,
+  type ElementNode,
   type PopupDocument,
+  type Step,
 } from "@email-popup/schema";
 import { documentAssetIds } from "./editor-properties.ts";
+import { skeletonDocument } from "./skeletons.ts";
+import type { Trigger } from "./triggers.ts";
 
-export const SETUP_STEPS = ["template", "theme", "logo", "button", "publish"] as const;
+export const SETUP_STEPS = [
+  "template",
+  "theme",
+  "logo",
+  "button",
+  "first",
+  "collection",
+  "reward",
+  "triggers",
+  "publish",
+] as const;
 export type SetupStep = (typeof SETUP_STEPS)[number];
 
 export type SetupLibraryImage = {
@@ -17,7 +32,25 @@ export const SETUP_STEP_LABELS: Record<SetupStep, string> = {
   theme: "Theme",
   logo: "Logo",
   button: "Floating button",
+  first: "First step",
+  collection: "Collection",
+  reward: "Reward",
+  triggers: "Triggers",
   publish: "Publish",
+};
+
+export const SETUP_QUICK_TRIGGERS = ["time_delay", "exit_intent", "scroll_depth"] as const;
+
+export type SetupFirstStep =
+  | { kind: "quiz" }
+  | { kind: "game"; gameId: GameId }
+  | { kind: "email" };
+
+export type SetupQuizAnswer = { id: string; label: string };
+
+export type SetupQuizDraft = {
+  questionText: string;
+  answers: SetupQuizAnswer[];
 };
 
 export const LOGO_MAX_BYTES = 2 * 1024 * 1024;
@@ -122,4 +155,183 @@ export function filterLibraryImages(items: SetupLibraryImage[], query: string): 
   const needle = query.trim().toLowerCase();
   if (!needle) return items;
   return items.filter((item) => item.label.toLowerCase().includes(needle));
+}
+
+export function sameSetupFirstStep(a: SetupFirstStep, b: SetupFirstStep): boolean {
+  if (a.kind !== b.kind) return false;
+  if (a.kind === "game" && b.kind === "game") return a.gameId === b.gameId;
+  return true;
+}
+
+function gameIdFromStep(step: Step | undefined): GameId | null {
+  if (!step || step.type !== "game") return null;
+  const raw = step.content.type === "game" ? String(step.content.props.gameId || "") : "";
+  if (isGameId(raw)) return raw;
+  const nested = (step.content.children || []).find((node) => node.type === "game");
+  const nestedId = nested ? String(nested.props.gameId || "") : "";
+  return isGameId(nestedId) ? nestedId : null;
+}
+
+function patchStepGameId(step: Step, gameId: GameId): Step {
+  const patchNode = (node: ElementNode): ElementNode => {
+    if (node.type === "game") {
+      return { ...node, props: { ...node.props, gameId, config: {} } };
+    }
+    return {
+      ...node,
+      children: node.children?.map(patchNode),
+    };
+  };
+  return {
+    ...step,
+    name: step.name,
+    content: patchNode(step.content),
+  };
+}
+
+export function readSetupFirstStep(doc: PopupDocument): SetupFirstStep {
+  const first = doc.steps[0];
+  const gameId = gameIdFromStep(first);
+  if (gameId) return { kind: "game", gameId };
+  if (first?.type === "question") return { kind: "quiz" };
+  return { kind: "email" };
+}
+
+export function applySetupFirstStep(doc: PopupDocument, choice: SetupFirstStep): PopupDocument {
+  if (sameSetupFirstStep(readSetupFirstStep(doc), choice)) return doc;
+  const rest = doc.steps.filter((step) => step.type !== "game" && step.type !== "question");
+  const tail = rest.length > 0 ? rest : doc.steps;
+  if (choice.kind === "email") return { ...doc, steps: tail };
+  if (choice.kind === "quiz") {
+    const existing = doc.steps.find((step) => step.type === "question");
+    const question =
+      existing ||
+      skeletonDocument("quiz_email", doc.id, doc.name).steps.find((step) => step.type === "question");
+    if (!question) return doc;
+    return { ...doc, steps: [question, ...tail] };
+  }
+  const existingGame = doc.steps.find((step) => step.type === "game");
+  const templateGame = skeletonDocument("game_email", doc.id, doc.name).steps.find(
+    (step) => step.type === "game",
+  );
+  const game = existingGame || templateGame;
+  if (!game) return doc;
+  return { ...doc, steps: [patchStepGameId(game, choice.gameId), ...tail] };
+}
+
+function findChoiceGroup(node: ElementNode): ElementNode | null {
+  if (node.type === "choice_group") return node;
+  for (const child of node.children || []) {
+    const found = findChoiceGroup(child);
+    if (found) return found;
+  }
+  return null;
+}
+
+function mapNode(node: ElementNode, fn: (current: ElementNode) => ElementNode): ElementNode {
+  const next = fn(node);
+  return {
+    ...next,
+    children: next.children?.map((child) => mapNode(child, fn)),
+  };
+}
+
+export function readQuizDraft(doc: PopupDocument): SetupQuizDraft | null {
+  const question = doc.steps.find((step) => step.type === "question");
+  if (!question) return null;
+  const group = findChoiceGroup(question.content);
+  if (!group) return null;
+  const answers = (group.children || [])
+    .filter((child) => child.type === "choice")
+    .map((child) => ({
+      id: child.id,
+      label: String(child.props.label || ""),
+    }));
+  return {
+    questionText: String(group.props.questionText || ""),
+    answers,
+  };
+}
+
+function slugValue(label: string, index: number): string {
+  const slug = label
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_|_$/g, "");
+  return slug || `answer_${index + 1}`;
+}
+
+export function patchQuizDraft(doc: PopupDocument, draft: SetupQuizDraft): PopupDocument {
+  const answers = draft.answers
+    .map((answer) => ({ ...answer, label: answer.label.trim() }))
+    .filter((answer) => answer.label);
+  if (answers.length < 2) return doc;
+  return {
+    ...doc,
+    steps: doc.steps.map((step) => {
+      if (step.type !== "question") return step;
+      return {
+        ...step,
+        content: mapNode(step.content, (node) => {
+          if (node.type !== "choice_group") return node;
+          return {
+            ...node,
+            props: {
+              ...node.props,
+              questionText: draft.questionText.trim() || String(node.props.questionText || ""),
+            },
+            children: answers.map((answer, index) => ({
+              id: answer.id || `choice_${index + 1}`,
+              type: "choice" as const,
+              props: { label: answer.label, value: slugValue(answer.label, index) },
+              style: {},
+            })),
+          };
+        }),
+      };
+    }),
+  };
+}
+
+export function applySetupCollection(doc: PopupDocument, collectSms: boolean): PopupDocument {
+  const existingPhone = doc.steps.find((step) => step.type === "capture_phone");
+  const withoutPhone = doc.steps.filter((step) => step.type !== "capture_phone");
+  if (!collectSms) return { ...doc, steps: withoutPhone };
+  const phone =
+    existingPhone ||
+    skeletonDocument("email_sms", doc.id, doc.name).steps.find((step) => step.type === "capture_phone");
+  if (!phone) return doc;
+  const emailIndex = withoutPhone.findIndex((step) => step.type === "capture_email");
+  const rewardIndex = withoutPhone.findIndex((step) => step.type === "reward");
+  const insertAt =
+    emailIndex >= 0 ? emailIndex + 1 : rewardIndex >= 0 ? rewardIndex : withoutPhone.length;
+  const next = [...withoutPhone];
+  next.splice(insertAt, 0, phone);
+  return { ...doc, steps: next };
+}
+
+export function triggerSummary(trigger: Trigger): string {
+  switch (trigger.kind) {
+    case "time_delay":
+      return `After ${trigger.seconds} seconds`;
+    case "scroll_depth":
+      return `Scroll ${trigger.percent}%`;
+    case "exit_intent":
+      return "Exit intent";
+    case "fast_scroll_up":
+      return "Fast scroll up";
+    case "idle":
+      return `After ${trigger.seconds}s idle`;
+    case "element_click":
+      return trigger.selector ? `Click ${trigger.selector}` : "Element click";
+    case "page_count":
+      return `After ${trigger.pages} pages`;
+    case "cart_value":
+      return `Cart ${trigger.comparator} ${trigger.amount}`;
+    case "add_to_cart":
+      return "Add to cart";
+    default:
+      return trigger.eventName ? `Event ${trigger.eventName}` : "Custom event";
+  }
 }

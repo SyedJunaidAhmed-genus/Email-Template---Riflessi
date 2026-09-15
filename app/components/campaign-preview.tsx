@@ -83,7 +83,9 @@ export function FloatingButtonPreview({
   const accent = document.theme.colors.accent || "#111111";
   const ink = document.theme.colors.accentForeground || "#FFFFFF";
   const inset = 20 * scale;
-  const left = button.position === "bottom-left";
+  const radius = document.theme.radius.base;
+  const wall = button.position === "left-wall" || button.position === "right-wall";
+  const leftEdge = button.position === "bottom-left" || button.position === "left-wall";
 
   return (
     <div
@@ -100,17 +102,28 @@ export function FloatingButtonPreview({
         <div
           style={{
             position: "absolute",
-            bottom: inset,
-            left: left ? inset : "auto",
-            right: left ? "auto" : inset,
+            ...(wall
+              ? {
+                  top: "50%",
+                  left: leftEdge ? 0 : "auto",
+                  right: leftEdge ? "auto" : 0,
+                  transform: leftEdge ? "translateY(-50%) rotate(180deg)" : "translateY(-50%)",
+                  writingMode: "vertical-rl" as const,
+                  borderRadius: leftEdge ? `0 ${radius}px ${radius}px 0` : `${radius}px 0 0 ${radius}px`,
+                }
+              : {
+                  bottom: inset,
+                  left: leftEdge ? inset : "auto",
+                  right: leftEdge ? "auto" : inset,
+                  borderRadius: radius,
+                }),
             display: "inline-flex",
             alignItems: "center",
             gap: 8,
             minHeight: 36,
-            padding: "8px 14px",
+            padding: wall ? "14px 10px" : "8px 14px",
             background: accent,
             color: ink,
-            borderRadius: document.theme.radius.base,
             fontFamily: document.theme.fonts.body.family,
             fontSize: 13,
             fontWeight: 650,
@@ -118,6 +131,9 @@ export function FloatingButtonPreview({
           }}
         >
           {button.label}
+          <span aria-hidden="true" style={{ fontWeight: 500, opacity: 0.85 }}>
+            ×
+          </span>
         </div>
       ) : null}
     </div>

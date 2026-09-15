@@ -735,7 +735,7 @@ type DocumentSettings = {
   };
   dismissOnOverlayClick: boolean;
   dismissOnEscape: boolean;     // must default true — accessibility
-  floatingButton: { enabled: boolean; label: string; position: "bottom-left" | "bottom-right" };
+  floatingButton: { enabled: boolean; label: string; position: "bottom-left" | "bottom-right" | "left-wall" | "right-wall" };
   a11yLabel: string;
 };
 ```

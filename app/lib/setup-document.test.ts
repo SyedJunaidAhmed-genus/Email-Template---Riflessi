@@ -4,30 +4,45 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { starterPopupDocument } from "./editor-document.ts";
 import { setShellLogo, shellLogoUrl } from "./shop-settings.ts";
+import { skeletonDocument } from "./skeletons.ts";
 import {
   allowedLogoType,
+  applySetupCollection,
+  applySetupFirstStep,
   collectLibraryImages,
   filterLibraryImages,
   libraryImagesFromDocuments,
   nextSetupStep,
   parseSetupStep,
   patchFloatingButton,
+  patchQuizDraft,
   previousSetupStep,
+  readQuizDraft,
+  readSetupFirstStep,
   resolveSetupStep,
+  triggerSummary,
 } from "./setup-document.ts";
 import { patchStyle } from "./editor-properties.ts";
 
-test("setup steps run template then theme logo button then publish", () => {
+test("setup steps run template through first collection reward triggers then publish", () => {
   assert.equal(resolveSetupStep({ hasCampaign: false, step: null }), "template");
   assert.equal(resolveSetupStep({ hasCampaign: true, step: null }), "theme");
   assert.equal(resolveSetupStep({ hasCampaign: true, step: "template" }), "theme");
   assert.equal(resolveSetupStep({ hasCampaign: true, step: "logo" }), "logo");
   assert.equal(resolveSetupStep({ hasCampaign: true, step: "button" }), "button");
+  assert.equal(resolveSetupStep({ hasCampaign: true, step: "first" }), "first");
+  assert.equal(resolveSetupStep({ hasCampaign: true, step: "collection" }), "collection");
+  assert.equal(resolveSetupStep({ hasCampaign: true, step: "reward" }), "reward");
+  assert.equal(resolveSetupStep({ hasCampaign: true, step: "triggers" }), "triggers");
   assert.equal(resolveSetupStep({ hasCampaign: true, step: null, brandDone: true }), "publish");
-  assert.equal(parseSetupStep("button"), "button");
+  assert.equal(parseSetupStep("triggers"), "triggers");
   assert.equal(nextSetupStep("theme"), "logo");
   assert.equal(nextSetupStep("logo"), "button");
-  assert.equal(nextSetupStep("button"), "publish");
+  assert.equal(nextSetupStep("button"), "first");
+  assert.equal(nextSetupStep("first"), "collection");
+  assert.equal(nextSetupStep("collection"), "reward");
+  assert.equal(nextSetupStep("reward"), "triggers");
+  assert.equal(nextSetupStep("triggers"), "publish");
   assert.equal(previousSetupStep("logo"), "theme");
   assert.equal(previousSetupStep("theme"), null);
 });
@@ -61,14 +76,50 @@ test("floating button position can be turned on for live preview", () => {
   const left = patchFloatingButton(doc, { enabled: true, position: "bottom-left" });
   assert.equal(left.settings.floatingButton.enabled, true);
   assert.equal(left.settings.floatingButton.position, "bottom-left");
+  const wall = patchFloatingButton(doc, { enabled: true, position: "right-wall" });
+  assert.equal(wall.settings.floatingButton.position, "right-wall");
   const off = patchFloatingButton(left, { enabled: false });
   assert.equal(off.settings.floatingButton.enabled, false);
   assert.equal(off.settings.floatingButton.position, "bottom-left");
 });
 
-test("setup route covers template theme logo floating button and publish", () => {
+test("first step swaps the opener using in-app quiz and games", () => {
+  const email = skeletonDocument("plain_email", "d1", "Email");
+  assert.equal(readSetupFirstStep(email).kind, "email");
+  const quiz = applySetupFirstStep(email, { kind: "quiz" });
+  assert.equal(quiz.steps[0]?.type, "question");
+  const draft = readQuizDraft(quiz);
+  assert.ok(draft && draft.answers.length >= 2);
+  const renamed = patchQuizDraft(quiz, {
+    questionText: "Who is this for?",
+    answers: [
+      { id: "a", label: "Myself" },
+      { id: "b", label: "Someone else" },
+    ],
+  });
+  assert.equal(readQuizDraft(renamed)?.questionText, "Who is this for?");
+  const game = applySetupFirstStep(renamed, { kind: "game", gameId: "mystery_box" });
+  assert.equal(game.steps[0]?.type, "game");
+  const first = readSetupFirstStep(game);
+  assert.equal(first.kind, "game");
+  if (first.kind === "game") assert.equal(first.gameId, "mystery_box");
+  assert.ok(game.steps.some((step) => step.type === "capture_email"));
+});
+
+test("collection keeps phone after email when SMS is on", () => {
+  const doc = skeletonDocument("plain_email", "d1", "Email");
+  const withSms = applySetupCollection(doc, true);
+  const types = withSms.steps.map((step) => step.type);
+  assert.ok(types.indexOf("capture_email") < types.indexOf("capture_phone"));
+  const off = applySetupCollection(withSms, false);
+  assert.equal(off.steps.some((step) => step.type === "capture_phone"), false);
+  assert.match(triggerSummary({ kind: "time_delay", seconds: 4, devices: "all" }), /After 4 seconds/);
+});
+
+test("setup route covers floating walls first step collection reward triggers and stepper", () => {
   const page = readFileSync(new URL("../routes/app.setup.tsx", import.meta.url), "utf8");
   const wizard = readFileSync(new URL("../components/setup-wizard.tsx", import.meta.url), "utf8");
+  const flow = readFileSync(new URL("../components/setup-flow-steps.tsx", import.meta.url), "utf8");
   const preview = readFileSync(new URL("../components/campaign-preview.tsx", import.meta.url), "utf8");
   assert.match(page, /Use template/);
   assert.match(page, /Publish/);
@@ -78,10 +129,29 @@ test("setup route covers template theme logo floating button and publish", () =>
   assert.match(wizard, /Library/);
   assert.match(wizard, /Use selected/);
   assert.match(wizard, /Bottom left/);
+  assert.match(wizard, /Left wall/);
+  assert.match(wizard, /Right wall/);
   assert.match(wizard, /No floating button/);
   assert.match(wizard, />px</);
+  assert.match(flow, /Select a first step/);
+  assert.match(flow, /Highest signup rate/);
+  assert.match(flow, /editorGame/);
+  assert.match(flow, /spin_wheel/);
+  assert.match(flow, /Email and phone collection/);
+  assert.match(flow, /Import from storefront/);
+  assert.match(flow, /Configure your offer/);
+  assert.match(flow, /Create a reward/);
+  assert.match(flow, /Time delay/);
+  assert.match(flow, /Exit intent/);
+  assert.match(flow, /Scroll depth/);
+  assert.match(flow, /Build a trigger/);
+  assert.match(flow, /aria-label="Create popup"/);
   assert.match(preview, /FloatingButtonPreview/);
+  assert.match(preview, /left-wall/);
   assert.doesNotMatch(page, /pixel-perfect/i);
   assert.doesNotMatch(wizard, /Not recommended/);
-  assert.doesNotMatch(wizard, /left wall/i);
+  assert.doesNotMatch(flow, /Not recommended/);
+  assert.doesNotMatch(flow, /Smart [Tt]rigger/);
+  assert.doesNotMatch(flow, /Smart reward/);
+  assert.doesNotMatch(flow, /Opt-in type/);
 });

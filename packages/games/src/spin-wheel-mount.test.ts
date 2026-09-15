@@ -35,6 +35,22 @@ test("spin button is a real button and reduced motion completes with aria-live",
   assert.match(button.style.minHeight || button.getAttribute("style") || "", /44px/);
   assert.equal(host.querySelector("[aria-live='polite']") != null, true);
   assert.equal(host.querySelector("svg") != null, true);
+  const labels = [...host.querySelectorAll("svg text")];
+  assert.equal(labels.length, 8);
+  assert.ok(labels.every((node) => (node.getAttribute("transform") || "").includes("rotate(")));
+  assert.ok(
+    labels.every((node) => {
+      const match = /rotate\(([-\d.]+)/.exec(node.getAttribute("transform") || "");
+      return match ? Math.abs(Number(match[1])) <= 90 : false;
+    }),
+  );
+  assert.equal(host.querySelector("[data-ep-wheel-hub]") != null, true);
+  const slices = [...host.querySelectorAll("svg path")];
+  assert.equal(slices.length, 8);
+  assert.ok(slices.every((node) => node.getAttribute("stroke")));
+  assert.ok(slices.some((node) => node.getAttribute("fill-opacity") === "0.12"));
+  assert.equal(labels.some((node) => node.textContent === "Free shipping"), true);
+  assert.equal(labels.some((node) => node.textContent === "10% OFF"), true);
   button.click();
   assert.equal(events.some((event) => event.type === "start"), true);
   await new Promise((resolve) => setTimeout(resolve, 250));

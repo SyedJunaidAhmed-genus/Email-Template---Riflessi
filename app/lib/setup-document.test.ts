@@ -135,6 +135,7 @@ test("setup route covers floating walls first step collection reward triggers an
   const wizard = readFileSync(new URL("../components/setup-wizard.tsx", import.meta.url), "utf8");
   const flow = readFileSync(new URL("../components/setup-flow-steps.tsx", import.meta.url), "utf8");
   const preview = readFileSync(new URL("../components/campaign-preview.tsx", import.meta.url), "utf8");
+  const editorFrame = readFileSync(new URL("../components/editor-device-frame.tsx", import.meta.url), "utf8");
   assert.match(page, /Use template/);
   assert.match(page, /Publish/);
   assert.match(wizard, /Import from storefront/);
@@ -161,9 +162,13 @@ test("setup route covers floating walls first step collection reward triggers an
   assert.match(flow, /Build a trigger/);
   assert.match(flow, /aria-label="Create popup"/);
   assert.match(flow, /Add option/);
+  assert.match(flow, /Every visitor wins the first prize/);
+  assert.match(flow, /Winning prize/);
+  assert.match(flow, /even when the wheel shows other prizes/);
   assert.match(preview, /FloatingButtonPreview/);
   assert.match(preview, /left-wall/);
   assert.match(preview, /mountPreviewGames/);
+  assert.match(editorFrame, /mountPreviewGames/);
   assert.doesNotMatch(page, /pixel-perfect/i);
   assert.doesNotMatch(wizard, /Not recommended/);
   assert.doesNotMatch(flow, /Not recommended/);

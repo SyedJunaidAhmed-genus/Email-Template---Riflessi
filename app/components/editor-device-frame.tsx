@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { renderPopup } from "@email-popup/renderer";
 import type { PopupDocument } from "@email-popup/schema";
 import { Button } from "@email-popup/editor-ui";
+import { mountPreviewGames } from "../lib/preview-games";
 import {
   elementLabel,
   findInDocument,
@@ -74,6 +75,12 @@ export function DeviceFrame(props: {
       viewport: props.label === "Mobile" ? "mobile" : "desktop",
       onClose: () => {},
     });
+    const unmountGames = rendered
+      ? mountPreviewGames(rendered.root, props.document, {
+          isMobile: props.label === "Mobile",
+          prefersReducedMotion: false,
+        })
+      : () => {};
     let overlay = page.getElementById("ep-chrome");
     if (!overlay) {
       overlay = page.createElement("div");
@@ -222,6 +229,7 @@ export function DeviceFrame(props: {
       page.removeEventListener("mouseup", onUp);
       page.removeEventListener("dblclick", onDbl);
       page.removeEventListener("wheel", onWheel);
+      unmountGames();
       rendered?.destroy();
     };
   }, [props.document, props.stepId, props.label, loaded, props.playNonce, localPlay]);

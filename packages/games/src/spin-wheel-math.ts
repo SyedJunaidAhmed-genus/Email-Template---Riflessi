@@ -37,3 +37,32 @@ export function jitterUnitFromSeed(seed: number): number {
   const u = ((seed >>> 0) * 1103515245 + 12345) >>> 0;
   return (u % 2000) / 1000 - 1;
 }
+
+function normalizeDeg(deg: number): number {
+  let value = deg % 360;
+  if (value > 180) value -= 360;
+  if (value <= -180) value += 360;
+  return value;
+}
+
+/** Place a slice label across the wedge, kept upright so it never reads upside-down. */
+export function sliceLabelPose(
+  index: number,
+  count: number,
+  cx = 50,
+  cy = 50,
+  radius = 30,
+): { x: number; y: number; rotate: number } {
+  const n = Math.max(1, count);
+  const a0 = (index / n) * Math.PI * 2 - Math.PI / 2;
+  const a1 = ((index + 1) / n) * Math.PI * 2 - Math.PI / 2;
+  const mid = (a0 + a1) / 2;
+  let rotate = normalizeDeg((mid * 180) / Math.PI + 90);
+  if (rotate > 90) rotate -= 180;
+  if (rotate < -90) rotate += 180;
+  return {
+    x: cx + Math.cos(mid) * radius,
+    y: cy + Math.sin(mid) * radius,
+    rotate,
+  };
+}

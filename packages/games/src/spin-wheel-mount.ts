@@ -4,6 +4,7 @@ import {
   easeOutCubic,
   jitterUnitFromSeed,
   sliceIndexForKey,
+  sliceLabelPose,
   targetRotationDeg,
 } from "./spin-wheel-math.ts";
 import type { SpinWheelConfig, WheelSlice } from "./spin-wheel.ts";
@@ -37,7 +38,7 @@ export function mountSpinWheel(ctx: GameContext<SpinWheelConfig>): GameInstance 
   const wheel = doc.createElementNS("http://www.w3.org/2000/svg", "svg");
   wheel.setAttribute("viewBox", "0 0 100 100");
   wheel.style.cssText =
-    "width:100%;height:100%;transform-origin:50% 50%;display:block;";
+    "width:100%;height:100%;transform-origin:50% 50%;display:block;overflow:visible;";
   paintSlices(wheel, slices, ctx);
   stage.appendChild(wheel);
 
@@ -139,31 +140,57 @@ function paintSlices(
   const n = Math.max(slices.length, 1);
   const colors = ctx.theme.colors;
   const doc = svg.ownerDocument;
+  const family = ctx.theme.fonts.body.family;
+  const fontSize = n <= 6 ? 4.2 : n <= 8 ? 3.4 : 2.8;
   slices.forEach((slice, index) => {
     const a0 = (index / n) * Math.PI * 2 - Math.PI / 2;
     const a1 = ((index + 1) / n) * Math.PI * 2 - Math.PI / 2;
     const path = doc.createElementNS("http://www.w3.org/2000/svg", "path");
-    path.setAttribute("d", donutSlice(50, 50, 48, a0, a1));
-    const fill = colors[slice.colorToken] || colors.background || colors.accent;
-    path.setAttribute("fill", fill);
+    path.setAttribute("d", pieSlice(50, 50, 48, a0, a1));
+    const accent = slice.colorToken === "accent";
+    path.setAttribute("fill", accent ? colors.accent || colors.text : colors.text);
+    if (!accent) path.setAttribute("fill-opacity", "0.12");
+    path.setAttribute("stroke", colors.text);
+    path.setAttribute("stroke-width", "0.7");
+    path.setAttribute("stroke-linejoin", "round");
     svg.appendChild(path);
-    const mid = (a0 + a1) / 2;
+    const pose = sliceLabelPose(index, n, 50, 50, 31);
+    const label = slice.label.trim();
+    const maxChars = n <= 6 ? 14 : n <= 8 ? 10 : 8;
+    const size = label.length <= maxChars ? fontSize : Math.max(2.3, fontSize * (maxChars / label.length));
     const text = doc.createElementNS("http://www.w3.org/2000/svg", "text");
-    text.setAttribute("x", String(50 + Math.cos(mid) * 28));
-    text.setAttribute("y", String(50 + Math.sin(mid) * 28));
+    text.setAttribute("x", String(pose.x));
+    text.setAttribute("y", String(pose.y));
     text.setAttribute("text-anchor", "middle");
     text.setAttribute("dominant-baseline", "middle");
-    text.setAttribute("font-size", "5");
-    text.setAttribute(
-      "fill",
-      slice.colorToken === "accent" ? colors.accentForeground || colors.background : colors.text,
-    );
-    text.textContent = slice.label;
+    text.setAttribute("font-size", String(size));
+    text.setAttribute("font-family", `"${family}",system-ui,sans-serif`);
+    text.setAttribute("font-weight", "700");
+    text.setAttribute("transform", `rotate(${pose.rotate} ${pose.x} ${pose.y})`);
+    text.setAttribute("fill", accent ? colors.accentForeground || colors.background : colors.text);
+    text.textContent = label;
     svg.appendChild(text);
   });
+  const rim = doc.createElementNS("http://www.w3.org/2000/svg", "circle");
+  rim.setAttribute("cx", "50");
+  rim.setAttribute("cy", "50");
+  rim.setAttribute("r", "48");
+  rim.setAttribute("fill", "none");
+  rim.setAttribute("stroke", colors.text);
+  rim.setAttribute("stroke-width", "1.2");
+  svg.appendChild(rim);
+  const hub = doc.createElementNS("http://www.w3.org/2000/svg", "circle");
+  hub.setAttribute("cx", "50");
+  hub.setAttribute("cy", "50");
+  hub.setAttribute("r", "8");
+  hub.setAttribute("fill", colors.background);
+  hub.setAttribute("stroke", colors.text);
+  hub.setAttribute("stroke-width", "1");
+  hub.setAttribute("data-ep-wheel-hub", "true");
+  svg.appendChild(hub);
 }
 
-function donutSlice(cx: number, cy: number, r: number, a0: number, a1: number): string {
+function pieSlice(cx: number, cy: number, r: number, a0: number, a1: number): string {
   const x0 = cx + r * Math.cos(a0);
   const y0 = cy + r * Math.sin(a0);
   const x1 = cx + r * Math.cos(a1);

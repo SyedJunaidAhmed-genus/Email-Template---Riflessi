@@ -318,10 +318,14 @@ function GameOptionsEditor({
   return (
     <s-stack direction="block" gap="small">
       <s-text>{options.fieldLabel}</s-text>
+      <s-text color="subdued">
+        Every visitor wins the first prize and receives the same offer. Other slices are for show.
+        Set that offer on the Reward step, and rename the first prize to match it.
+      </s-text>
       {options.items.map((item, index) => (
         <s-stack key={item.key} direction="inline" gap="small" alignItems="end">
           <s-text-field
-            label={`${options.fieldLabel} ${index + 1}`}
+            label={index === 0 ? "Winning prize" : `${options.fieldLabel} ${index + 1}`}
             labelAccessibilityVisibility="exclusive"
             value={item.label}
             onInput={(event: Event) =>
@@ -480,7 +484,10 @@ export function RewardStepPanel({
 
   return (
     <s-section heading="Configure your offer">
-      <s-paragraph color="subdued">Offer a reward to customers who sign up.</s-paragraph>
+      <s-paragraph color="subdued">
+        Offer a reward to customers who sign up. This is the offer everyone receives after the game,
+        even when the wheel shows other prizes.
+      </s-paragraph>
       <s-stack direction="block" gap="small">
         <s-box padding="base" border="base" borderRadius="base" background={rewardId ? "subdued" : undefined}>
           <s-stack direction="block" gap="small">

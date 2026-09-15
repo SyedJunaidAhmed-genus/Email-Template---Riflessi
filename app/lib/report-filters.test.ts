@@ -78,6 +78,22 @@ test("matchesReportSlice keeps rows that match every set filter", () => {
   );
 });
 
+test("Polaris empty options post as all, not as labels into Postgres", () => {
+  const leaked = parseReportFilters(
+    new URLSearchParams(
+      "campaign=All+campaigns&variant=All+variants&game=All+games&device=all&visitor=all",
+    ),
+  );
+  assert.equal(leaked.campaignId, "");
+  assert.equal(leaked.variantId, "");
+  assert.equal(leaked.gameId, "");
+  assert.equal(hasCodeSliceFilters(leaked), false);
+  const sentinel = parseReportFilters(new URLSearchParams("campaign=all&variant=all&game=all"));
+  assert.equal(sentinel.campaignId, "");
+  assert.equal(sentinel.variantId, "");
+  assert.equal(sentinel.gameId, "");
+});
+
 test("CSV query keeps the same filter set", () => {
   const filters = parseReportFilters(new URLSearchParams("country=gb&device=tablet&compare=0"));
   const params = reportFilterParams(filters, { export: "csv" });

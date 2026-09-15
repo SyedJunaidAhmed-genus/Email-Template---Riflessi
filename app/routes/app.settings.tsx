@@ -386,39 +386,45 @@ export default function SettingsPage() {
           </Form>
         </s-section>
         <s-section heading="Data">
-          <Form method="post">
-            <input type="hidden" name="intent" value="data" />
-            <s-stack direction="block" gap="base">
-              <s-text-field
-                name="subscriberRetentionDays"
-                label="Subscriber retention (days)"
-                value={extra.subscriberRetentionDays == null ? "" : String(extra.subscriberRetentionDays)}
-              />
-              <s-paragraph color="subdued">
-                Leave blank to keep subscribers until you delete them.
-              </s-paragraph>
-              <s-button type="submit" variant="primary" {...(busy ? { loading: true } : {})}>
-                Save
-              </s-button>
+          <s-box padding="base">
+            <s-stack direction="block" gap="large">
+              <Form method="post">
+                <input type="hidden" name="intent" value="data" />
+                <s-stack direction="block" gap="base">
+                  <s-text-field
+                    name="subscriberRetentionDays"
+                    label="Subscriber retention (days)"
+                    value={extra.subscriberRetentionDays == null ? "" : String(extra.subscriberRetentionDays)}
+                  />
+                  <s-paragraph color="subdued">
+                    Leave blank to keep subscribers until you delete them.
+                  </s-paragraph>
+                  <s-button type="submit" variant="primary" {...(busy ? { loading: true } : {})}>
+                    Save
+                  </s-button>
+                </s-stack>
+              </Form>
+              <s-stack direction="block" gap="base">
+                <s-link href="?export=subscribers">Export all subscribers</s-link>
+                {queued ? (
+                  <s-banner tone="info" heading="Export started">
+                    This export is over 5,000 rows. A download link will be emailed to the shop email on file.
+                  </s-banner>
+                ) : null}
+              </s-stack>
+              <Form method="post">
+                <input type="hidden" name="intent" value="delete_all" />
+                <s-stack direction="block" gap="base">
+                  <s-heading>Delete all subscriber data</s-heading>
+                  <s-paragraph color="subdued">{DELETE_ALL_CONFIRM_HINT}</s-paragraph>
+                  <s-text-field name="confirmDomain" label="Shop domain" value="" />
+                  <s-button type="submit" tone="critical" {...(busy ? { loading: true } : {})}>
+                    Delete all subscriber data
+                  </s-button>
+                </s-stack>
+              </Form>
             </s-stack>
-          </Form>
-          <s-link href="?export=subscribers">Export all subscribers</s-link>
-          {queued ? (
-            <s-banner tone="info" heading="Export started">
-              This export is over 5,000 rows. A download link will be emailed to the shop email on file.
-            </s-banner>
-          ) : null}
-          <Form method="post">
-            <input type="hidden" name="intent" value="delete_all" />
-            <s-stack direction="block" gap="base">
-              <s-heading>Delete all subscriber data</s-heading>
-              <s-paragraph color="subdued">{DELETE_ALL_CONFIRM_HINT}</s-paragraph>
-              <s-text-field name="confirmDomain" label="Shop domain" value="" />
-              <s-button type="submit" tone="critical" {...(busy ? { loading: true } : {})}>
-                Delete all subscriber data
-              </s-button>
-            </s-stack>
-          </Form>
+          </s-box>
         </s-section>
         <s-section heading="Housekeeping">
           <Form method="post">

@@ -66,24 +66,24 @@ export function ReportFilterBar({
                 <s-option value="0">No</s-option>
               </s-select>
             ) : null}
-            <s-select name="campaign" label="Campaign" value={filters.campaignId}>
-              <s-option value="">All campaigns</s-option>
+            <s-select name="campaign" label="Campaign" value={filters.campaignId || "all"}>
+              <s-option value="all">All campaigns</s-option>
               {campaigns.map((campaign) => (
                 <s-option key={campaign.id} value={campaign.id}>
                   {campaign.name}
                 </s-option>
               ))}
             </s-select>
-            <s-select name="variant" label="Variant" value={filters.variantId}>
-              <s-option value="">All variants</s-option>
+            <s-select name="variant" label="Variant" value={filters.variantId || "all"}>
+              <s-option value="all">All variants</s-option>
               {visibleVariants.map((variant) => (
                 <s-option key={variant.id} value={variant.id}>
                   {variant.name}
                 </s-option>
               ))}
             </s-select>
-            <s-select name="game" label="Game" value={filters.gameId}>
-              <s-option value="">All games</s-option>
+            <s-select name="game" label="Game" value={filters.gameId || "all"}>
+              <s-option value="all">All games</s-option>
               {games.map((game) => (
                 <s-option key={game} value={game}>
                   {game}
@@ -106,12 +106,12 @@ export function ReportFilterBar({
             <s-text-field name="utm_medium" label="UTM medium" value={filters.utmMedium}></s-text-field>
             <s-text-field name="utm_campaign" label="UTM campaign" value={filters.utmCampaign}></s-text-field>
             <s-text-field name="page_type" label="Page type" value={filters.pageType} placeholder="product"></s-text-field>
-            <s-stack direction="block" alignItems="end">
-              <s-button type="submit" variant="primary">
-                Apply
-              </s-button>
-            </s-stack>
           </s-grid>
+          <s-stack direction="inline" gap="base" justifyContent="end">
+            <s-button type="submit" variant="primary">
+              Apply
+            </s-button>
+          </s-stack>
           {queued ? (
             <s-banner tone="info" heading="Export started">
               {exportQueuedCopy(shopEmail)}

@@ -4,7 +4,7 @@ import type {
   HeadersFunction,
   LoaderFunctionArgs,
 } from "react-router";
-import { Form, useActionData, useLoaderData, useNavigation } from "react-router";
+import { Form, useActionData, useLoaderData, useNavigation, useSubmit } from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { requireShop } from "../lib/require-shop.server";
 import { updateShopSettings } from "../lib/shop.server";
@@ -173,6 +173,7 @@ export default function IntegrationsPage() {
       }
     | undefined;
   const navigation = useNavigation();
+  const submit = useSubmit();
   const busy = navigation.state !== "idle";
   const lists = actionData?.lists ?? loaderLists;
   const connected = Boolean(account?.connected);
@@ -192,39 +193,42 @@ export default function IntegrationsPage() {
     <s-page heading="Integrations">
       <s-stack direction="block" gap="large">
         <s-section heading="Shopify">
-          <s-stack direction="block" gap="base">
-            <Form method="post">
-              <input type="hidden" name="intent" value="shopify_save" />
-              <s-stack direction="block" gap="base">
-                <s-checkbox
-                  name="tagCustomers"
-                  label={TAG_CUSTOMERS_LABEL}
-                  checked={shopify.tagCustomers}
-                />
-                <s-checkbox
-                  name="tagDrivenOrders"
-                  label={TAG_ORDERS_LABEL}
-                  checked={shopify.tagDrivenOrders}
-                />
-                <s-select name="tagCountry" label={TAG_COUNTRY_LABEL} value={shopify.tagCountry}>
-                  {COUNTRY_TAG_OPTIONS.map((option) => (
-                    <s-option key={option.value} value={option.value}>
-                      {option.label}
-                    </s-option>
-                  ))}
-                </s-select>
+          <Form method="post">
+            <input type="hidden" name="intent" value="shopify_save" />
+            <s-stack direction="block" gap="base">
+              <s-checkbox
+                name="tagCustomers"
+                label={TAG_CUSTOMERS_LABEL}
+                checked={shopify.tagCustomers}
+              />
+              <s-checkbox
+                name="tagDrivenOrders"
+                label={TAG_ORDERS_LABEL}
+                checked={shopify.tagDrivenOrders}
+              />
+              <s-select name="tagCountry" label={TAG_COUNTRY_LABEL} value={shopify.tagCountry}>
+                {COUNTRY_TAG_OPTIONS.map((option) => (
+                  <s-option key={option.value} value={option.value}>
+                    {option.label}
+                  </s-option>
+                ))}
+              </s-select>
+              <s-stack direction="inline" gap="base" alignItems="center">
                 <s-button type="submit" variant="primary" {...(busy ? { loading: true } : {})}>
                   Save
                 </s-button>
+                <s-button
+                  type="button"
+                  tone="critical"
+                  variant="secondary"
+                  {...(busy ? { loading: true } : {})}
+                  onClick={() => submit({ intent: "shopify_disable" }, { method: "post" })}
+                >
+                  Disable
+                </s-button>
               </s-stack>
-            </Form>
-            <Form method="post">
-              <input type="hidden" name="intent" value="shopify_disable" />
-              <s-button type="submit" tone="critical" variant="secondary">
-                Disable
-              </s-button>
-            </Form>
-          </s-stack>
+            </s-stack>
+          </Form>
         </s-section>
 
         <s-section heading="Klaviyo">

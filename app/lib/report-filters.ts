@@ -61,11 +61,19 @@ export function utmFromSearch(search: string): {
   };
 }
 
+const ALL_CHOICE = "all";
+
+export function parseChoiceFilter(value: string | null): string {
+  const token = clipFilterToken(value || "", 64);
+  if (!token || token.toLowerCase() === ALL_CHOICE || /^all\s/i.test(token)) return "";
+  return token;
+}
+
 export function parseReportFilters(params: URLSearchParams): ReportFilters {
   return {
-    campaignId: clipFilterToken(params.get("campaign") || "", 64),
-    variantId: clipFilterToken(params.get("variant") || "", 64),
-    gameId: clipFilterToken(params.get("game") || "", 64),
+    campaignId: parseChoiceFilter(params.get("campaign")),
+    variantId: parseChoiceFilter(params.get("variant")),
+    gameId: parseChoiceFilter(params.get("game")),
     device: parseDeviceGrain(params.get("device")),
     visitorType: parseVisitorGrain(params.get("visitor")),
     country: normalizeCountryFilter(params.get("country") || ""),

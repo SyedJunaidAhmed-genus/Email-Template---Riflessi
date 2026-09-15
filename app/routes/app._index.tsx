@@ -205,7 +205,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     variants: variants.map((v) => ({ id: v.id, name: v.name, campaignId: v.campaignId })),
     gameOptions: [...new Set(variants.map((v) => v.primaryGameId).filter((id): id is string => Boolean(id)))],
     currency,
-    klaviyoConnected: Boolean(klaviyo?.connected && klaviyo.listId),
+    klaviyoConnected: Boolean(klaviyo?.connected),
     sort,
     showHoldout: !sliced,
     tiles: {
@@ -273,7 +273,7 @@ export default function Dashboard() {
         {!klaviyoConnected ? (
           <s-banner tone="info" heading="Connect Klaviyo">
             Subscribers stay in this app until Klaviyo is connected. Open Integrations
-            to paste your private API key and pick a list.
+            to connect with Klaviyo or a private API key.
           </s-banner>
         ) : null}
 

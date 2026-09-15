@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import type {
   ActionFunctionArgs,
   HeadersFunction,
@@ -8,10 +9,14 @@ import { boundary } from "@shopify/shopify-app-react-router/server";
 import { requireShop } from "../lib/require-shop.server";
 import { updateShopSettings } from "../lib/shop.server";
 import {
+  beginKlaviyoOAuth,
+  connectKlaviyoWithApiKey,
   disconnectKlaviyo,
+  embedQueryFromRequest,
   getKlaviyoAccount,
-  listKlaviyoLists,
-  saveKlaviyoAccount,
+  isKlaviyoOAuthConfigured,
+  listConnectedKlaviyoLists,
+  saveKlaviyoListBindings,
   type KlaviyoList,
 } from "../lib/klaviyo.server";
 import { KLAVIYO_LIST_HELP } from "../lib/klaviyo-sync";
@@ -28,8 +33,30 @@ import {
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { shop } = await requireShop(request);
+  const url = new URL(request.url);
   const account = await getKlaviyoAccount(shop.id);
-  return { account, shopify: parseShopifyTagSettings(shop.settings) };
+  const klaviyoQuery = url.searchParams.get("klaviyo");
+  const reason = url.searchParams.get("reason");
+  const oauthConnected = klaviyoQuery === "connected";
+  let lists: KlaviyoList[] = [];
+  if (oauthConnected && account?.connected) {
+    lists = await listConnectedKlaviyoLists(shop.id).catch(() => []);
+  }
+  return {
+    account,
+    lists,
+    shopify: parseShopifyTagSettings(shop.settings),
+    oauthConfigured: isKlaviyoOAuthConfigured(),
+    oauthConnected,
+    oauthError:
+      klaviyoQuery === "error"
+        ? reason === "denied"
+          ? "Klaviyo access was denied. You can connect again when you are ready."
+          : reason === "expired"
+            ? "Klaviyo authorization expired. Try connecting again."
+            : "Klaviyo authorization failed. Try connecting again."
+        : null,
+  };
 };
 
 export const action = async ({ request }: ActionFunctionArgs) => {
@@ -64,50 +91,102 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     return { success: "Klaviyo disconnected." };
   }
 
-  const apiKey = String(form.get("apiKey") || "").trim();
-  if (!apiKey) return { error: "Paste a Klaviyo private API key." };
-
-  try {
-    const lists = await listKlaviyoLists(apiKey);
-    if (intent === "loadLists") {
-      return { lists, apiKey };
+  if (intent === "oauth_start") {
+    try {
+      const authorizeUrl = await beginKlaviyoOAuth({
+        shopId: shop.id,
+        shopDomain: shop.shop_domain,
+        embedQuery: embedQueryFromRequest(request),
+      });
+      return { authorizeUrl };
+    } catch (error) {
+      return {
+        error: error instanceof Error ? error.message : "Could not start Klaviyo OAuth.",
+      };
     }
-    const emailListId = String(form.get("emailListId") || "");
-    const smsListId = String(form.get("smsListId") || "");
-    await saveKlaviyoAccount({
-      shopId: shop.id,
-      apiKey,
-      emailListId,
-      emailListName: lists.find((item) => item.id === emailListId)?.name,
-      smsListId,
-      smsListName: lists.find((item) => item.id === smsListId)?.name,
-    });
-    await enqueueJob({
-      shopId: shop.id,
-      shopDomain: shop.shop_domain,
-      type: "klaviyo_flush",
-    });
-    return { success: "Klaviyo connected. Pending emails will sync shortly." };
-  } catch (error) {
-    return {
-      error: error instanceof Error ? error.message : "Could not reach Klaviyo.",
-    };
   }
+
+  if (intent === "connect_key") {
+    const apiKey = String(form.get("apiKey") || "").trim();
+    if (!apiKey) return { error: "Paste a Klaviyo private API key." };
+    try {
+      const lists = await connectKlaviyoWithApiKey({ shopId: shop.id, apiKey });
+      await enqueueJob({
+        shopId: shop.id,
+        shopDomain: shop.shop_domain,
+        type: "klaviyo_flush",
+      });
+      return {
+        lists,
+        success: "Klaviyo connected. Choose lists, then save. Pending emails will sync shortly.",
+      };
+    } catch (error) {
+      return {
+        error: error instanceof Error ? error.message : "Could not reach Klaviyo.",
+      };
+    }
+  }
+
+  if (intent === "loadLists") {
+    try {
+      const lists = await listConnectedKlaviyoLists(shop.id);
+      return { lists };
+    } catch (error) {
+      return {
+        error: error instanceof Error ? error.message : "Could not load Klaviyo lists.",
+      };
+    }
+  }
+
+  if (intent === "saveLists") {
+    try {
+      await saveKlaviyoListBindings({
+        shopId: shop.id,
+        emailListId: String(form.get("emailListId") || ""),
+        smsListId: String(form.get("smsListId") || ""),
+      });
+      await enqueueJob({
+        shopId: shop.id,
+        shopDomain: shop.shop_domain,
+        type: "klaviyo_flush",
+      });
+      return { success: "Klaviyo lists saved. Pending emails will sync shortly." };
+    } catch (error) {
+      return {
+        error: error instanceof Error ? error.message : "Could not save Klaviyo lists.",
+      };
+    }
+  }
+
+  return { error: "Unknown action." };
 };
 
 export default function IntegrationsPage() {
-  const { account, shopify } = useLoaderData<typeof loader>();
+  const { account, lists: loaderLists, shopify, oauthConfigured, oauthConnected, oauthError } =
+    useLoaderData<typeof loader>();
   const actionData = useActionData<typeof action>() as
     | {
         error?: string;
         success?: string;
         lists?: KlaviyoList[];
-        apiKey?: string;
+        authorizeUrl?: string;
       }
     | undefined;
   const navigation = useNavigation();
   const busy = navigation.state !== "idle";
-  const lists = actionData?.lists ?? [];
+  const lists = actionData?.lists ?? loaderLists;
+  const connected = Boolean(account?.connected);
+  const editing = Boolean(actionData?.lists) || (oauthConnected && connected);
+  const error = actionData?.error || oauthError;
+  const success =
+    actionData?.success ||
+    (oauthConnected && connected && !actionData?.error ? "Klaviyo connected." : null);
+
+  useEffect(() => {
+    if (!actionData?.authorizeUrl) return;
+    const target = window.top ?? window;
+    target.location.href = actionData.authorizeUrl;
+  }, [actionData?.authorizeUrl]);
 
   return (
     <s-page heading="Integrations">
@@ -148,53 +227,120 @@ export default function IntegrationsPage() {
           </s-stack>
         </s-section>
 
-        <s-paragraph color="subdued">
-          Every captured email and SMS consent is sent to a Klaviyo list for flows
-          and campaigns. Use a private API key from Klaviyo → Settings → API keys.
-        </s-paragraph>
+        <s-section heading="Klaviyo">
+          <s-stack direction="block" gap="base">
+            <s-paragraph color="subdued">
+              Every captured email and SMS consent is sent to a Klaviyo list for flows
+              and campaigns. Connect with Klaviyo (OAuth) or a private API key. Keys and
+              tokens are encrypted at rest and only decrypted on the server when syncing.
+            </s-paragraph>
 
-        {actionData?.error ? (
-          <s-banner tone="critical">{actionData.error}</s-banner>
-        ) : null}
-        {actionData?.success ? (
-          <s-banner tone="success">{actionData.success}</s-banner>
-        ) : null}
-        {account?.lastError ? (
-          <s-banner tone="warning">{account.lastError}</s-banner>
-        ) : null}
+            {error ? <s-banner tone="critical">{error}</s-banner> : null}
+            {success ? <s-banner tone="success">{success}</s-banner> : null}
+            {account?.lastError && !error ? (
+              <s-banner tone="warning">{account.lastError}</s-banner>
+            ) : null}
 
-        {account?.connected ? (
-          <s-section heading="Connected account">
-            <s-stack direction="block" gap="base">
-              <s-text>
-                Email list: <strong>{account.emailListName || account.emailListId || "None"}</strong>
-              </s-text>
-              <s-text>
-                SMS list: <strong>{account.smsListName || account.smsListId || "None"}</strong>
-              </s-text>
+            {connected ? (
+              <s-box padding="base" background="subdued" border="base" borderRadius="base">
+                <s-stack direction="block" gap="base">
+                  <s-stack direction="inline" gap="base" alignItems="center">
+                    <s-badge tone="success">Connected</s-badge>
+                    <s-text>
+                      {account?.accountName || "Klaviyo account"}
+                      {account?.authType === "oauth" ? " · OAuth" : " · private API key"}
+                    </s-text>
+                  </s-stack>
+                  <s-text>
+                    Email list:{" "}
+                    <strong>{account?.emailListName || account?.emailListId || "None"}</strong>
+                  </s-text>
+                  <s-text>
+                    SMS list: <strong>{account?.smsListName || account?.smsListId || "None"}</strong>
+                  </s-text>
+                  {!account?.emailListId && !account?.smsListId && !editing ? (
+                    <s-banner tone="info">
+                      Choose the lists to send contacts to. If you leave a list blank, no
+                      consent will be given to that channel.
+                    </s-banner>
+                  ) : null}
+                  <s-stack direction="inline" gap="base">
+                    <Form method="post">
+                      <input type="hidden" name="intent" value="loadLists" />
+                      <s-button type="submit" variant="secondary" {...(busy ? { loading: true } : {})}>
+                        {editing ? "Refresh lists" : "Edit"}
+                      </s-button>
+                    </Form>
+                    <Form
+                      method="post"
+                      onSubmit={(event) => {
+                        if (
+                          !window.confirm(
+                            "Disconnect Klaviyo? New subscribers will stop syncing until you connect again.",
+                          )
+                        ) {
+                          event.preventDefault();
+                        }
+                      }}
+                    >
+                      <input type="hidden" name="intent" value="disconnect" />
+                      <s-button type="submit" tone="critical" variant="secondary">
+                        Disconnect
+                      </s-button>
+                    </Form>
+                  </s-stack>
+                </s-stack>
+              </s-box>
+            ) : (
+              <s-stack direction="block" gap="base">
+                {oauthConfigured ? (
+                  <Form method="post">
+                    <input type="hidden" name="intent" value="oauth_start" />
+                    <s-button type="submit" variant="primary" {...(busy ? { loading: true } : {})}>
+                      Connect with Klaviyo
+                    </s-button>
+                  </Form>
+                ) : (
+                  <s-paragraph color="subdued">
+                    OAuth is available once a Klaviyo app client ID and secret are
+                    configured for this app. You can still connect with a private API key.
+                  </s-paragraph>
+                )}
+                {actionData?.authorizeUrl ? (
+                  <s-link href={actionData.authorizeUrl} target="_top">
+                    Continue to Klaviyo
+                  </s-link>
+                ) : null}
+                <s-paragraph color="subdued">or connect with a private API key</s-paragraph>
+                <Form method="post">
+                  <s-stack direction="block" gap="base">
+                    <input type="hidden" name="intent" value="connect_key" />
+                    <s-text-field
+                      name="apiKey"
+                      label="Klaviyo private API key"
+                    />
+                    <s-paragraph color="subdued">
+                      Create a private key in Klaviyo → Settings → API keys. It is
+                      encrypted at rest and never shown again.
+                    </s-paragraph>
+                    <s-button type="submit" variant="secondary" {...(busy ? { loading: true } : {})}>
+                      Connect with API key
+                    </s-button>
+                  </s-stack>
+                </Form>
+              </s-stack>
+            )}
+
+            {editing ? (
               <Form method="post">
-                <input type="hidden" name="intent" value="disconnect" />
-                <s-button type="submit" tone="critical" variant="secondary">
-                  Disconnect
-                </s-button>
-              </Form>
-            </s-stack>
-          </s-section>
-        ) : null}
-
-        <Form method="post">
-          <s-section heading="Klaviyo">
-            <s-stack direction="block" gap="base">
-              <input type="hidden" name="intent" value={lists.length > 0 ? "save" : "loadLists"} />
-              <s-text-field
-                name="apiKey"
-                label="Klaviyo private API key"
-                value={actionData?.apiKey ?? ""}
-              />
-              {lists.length > 0 ? (
-                <>
+                <s-stack direction="block" gap="base">
+                  <input type="hidden" name="intent" value="saveLists" />
                   <s-paragraph color="subdued">{KLAVIYO_LIST_HELP}</s-paragraph>
-                  <s-select name="emailListId" label="Email list">
+                  <s-select
+                    name="emailListId"
+                    label="Email list"
+                    value={account?.emailListId || ""}
+                  >
                     <s-option value="">None</s-option>
                     {lists.map((list) => (
                       <s-option key={list.id} value={list.id}>
@@ -202,7 +348,7 @@ export default function IntegrationsPage() {
                       </s-option>
                     ))}
                   </s-select>
-                  <s-select name="smsListId" label="SMS list">
+                  <s-select name="smsListId" label="SMS list" value={account?.smsListId || ""}>
                     <s-option value="">None</s-option>
                     {lists.map((list) => (
                       <s-option key={`sms-${list.id}`} value={list.id}>
@@ -210,18 +356,14 @@ export default function IntegrationsPage() {
                       </s-option>
                     ))}
                   </s-select>
-                </>
-              ) : null}
-              <s-button
-                type="submit"
-                variant={lists.length > 0 ? "primary" : "secondary"}
-                {...(busy ? { loading: true } : {})}
-              >
-                {lists.length > 0 ? "Save connection" : "Load lists"}
-              </s-button>
-            </s-stack>
-          </s-section>
-        </Form>
+                  <s-button type="submit" variant="primary" {...(busy ? { loading: true } : {})}>
+                    Save
+                  </s-button>
+                </s-stack>
+              </Form>
+            ) : null}
+          </s-stack>
+        </s-section>
       </s-stack>
     </s-page>
   );

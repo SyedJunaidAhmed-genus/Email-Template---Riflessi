@@ -332,7 +332,12 @@ $$;
 create table if not exists klaviyo_accounts (
   id uuid primary key default gen_random_uuid(),
   shop_id uuid not null references shops(id) on delete cascade unique,
-  api_key_ciphertext text not null,
+  api_key_ciphertext text,
+  auth_type text not null default 'api_key'
+    check (auth_type in ('api_key', 'oauth')),
+  access_token_ciphertext text,
+  refresh_token_ciphertext text,
+  token_expires_at timestamptz,
   list_id text,
   list_name text,
   account_name text,
@@ -350,6 +355,17 @@ create table if not exists klaviyo_accounts (
 create trigger klaviyo_accounts_updated_at
   before update on klaviyo_accounts
   for each row execute function set_updated_at();
+
+create table if not exists klaviyo_oauth_states (
+  id uuid primary key default gen_random_uuid(),
+  shop_id uuid not null references shops(id) on delete cascade,
+  shop_domain text not null,
+  state text not null unique,
+  code_verifier_ciphertext text not null,
+  embed_query text not null default '',
+  expires_at timestamptz not null,
+  created_at timestamptz not null default now()
+);
 
 create table if not exists sync_jobs (
   id uuid primary key default gen_random_uuid(),
@@ -624,6 +640,7 @@ alter table subscribers enable row level security;
 alter table daily_campaign_facts enable row level security;
 alter table daily_shop_facts enable row level security;
 alter table klaviyo_accounts enable row level security;
+alter table klaviyo_oauth_states enable row level security;
 alter table sync_jobs enable row level security;
 alter table billing_history enable row level security;
 alter table webhook_events enable row level security;

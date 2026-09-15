@@ -185,3 +185,13 @@ test("029 adds issued_codes subscriber_reward index", () => {
   assert.match(sql, /subscriber_id/);
   assert.match(sql, /reward_id/);
 });
+
+test("030 stores encrypted Klaviyo OAuth tokens and PKCE state", () => {
+  const sql = readFileSync(new URL("./migrations/030_klaviyo_oauth.sql", import.meta.url), "utf8");
+  assert.match(sql, /auth_type/);
+  assert.match(sql, /access_token_ciphertext/);
+  assert.match(sql, /refresh_token_ciphertext/);
+  assert.match(sql, /klaviyo_oauth_states/);
+  assert.match(sql, /code_verifier_ciphertext/);
+  assert.match(sql, /enable row level security/i);
+});

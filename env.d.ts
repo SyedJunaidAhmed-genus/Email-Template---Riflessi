@@ -11,6 +11,9 @@ interface ImportMetaEnv {
   readonly DATABASE_URL: string;
   readonly ENCRYPTION_KEY: string;
   readonly EDITOR_TOKEN_SECRET: string;
+  readonly KLAVIYO_CLIENT_ID?: string;
+  readonly KLAVIYO_CLIENT_SECRET?: string;
+  readonly KLAVIYO_REDIRECT_URI?: string;
 }
 
 interface ImportMeta {

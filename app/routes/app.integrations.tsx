@@ -4,7 +4,15 @@ import type {
   HeadersFunction,
   LoaderFunctionArgs,
 } from "react-router";
-import { Form, useActionData, useLoaderData, useNavigation, useSubmit } from "react-router";
+import {
+  Form,
+  isRouteErrorResponse,
+  useActionData,
+  useLoaderData,
+  useNavigation,
+  useRouteError,
+  useSubmit,
+} from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { requireShop } from "../lib/require-shop.server";
 import { updateShopSettings } from "../lib/shop.server";
@@ -21,6 +29,7 @@ import {
 } from "../lib/klaviyo.server";
 import { KLAVIYO_LIST_HELP } from "../lib/klaviyo-sync";
 import { enqueueJob } from "../lib/jobs.server";
+import { klaviyoOauthReturnCopy } from "../lib/shopify-admin-url";
 import {
   COUNTRY_TAG_OPTIONS,
   TAG_COUNTRY_LABEL,
@@ -34,13 +43,20 @@ import {
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { shop } = await requireShop(request);
   const url = new URL(request.url);
-  const account = await getKlaviyoAccount(shop.id);
   const klaviyoQuery = url.searchParams.get("klaviyo");
   const reason = url.searchParams.get("reason");
+  const oauthFlash = klaviyoOauthReturnCopy(klaviyoQuery, reason);
   const oauthConnected = klaviyoQuery === "connected";
+  let account = null;
   let lists: KlaviyoList[] = [];
-  if (oauthConnected && account?.connected) {
-    lists = await listConnectedKlaviyoLists(shop.id).catch(() => []);
+  let loadError: string | null = null;
+  try {
+    account = await getKlaviyoAccount(shop.id);
+    if (oauthConnected && account?.connected) {
+      lists = await listConnectedKlaviyoLists(shop.id).catch(() => []);
+    }
+  } catch (error) {
+    loadError = error instanceof Error ? error.message : "Could not load Klaviyo.";
   }
   return {
     account,
@@ -48,14 +64,8 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     shopify: parseShopifyTagSettings(shop.settings),
     oauthConfigured: isKlaviyoOAuthConfigured(),
     oauthConnected,
-    oauthError:
-      klaviyoQuery === "error"
-        ? reason === "denied"
-          ? "Klaviyo access was denied. You can connect again when you are ready."
-          : reason === "expired"
-            ? "Klaviyo authorization expired. Try connecting again."
-            : "Klaviyo authorization failed. Try connecting again."
-        : null,
+    oauthFlash,
+    loadError,
   };
 };
 
@@ -162,8 +172,15 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 };
 
 export default function IntegrationsPage() {
-  const { account, lists: loaderLists, shopify, oauthConfigured, oauthConnected, oauthError } =
-    useLoaderData<typeof loader>();
+  const {
+    account,
+    lists: loaderLists,
+    shopify,
+    oauthConfigured,
+    oauthConnected,
+    oauthFlash,
+    loadError,
+  } = useLoaderData<typeof loader>();
   const actionData = useActionData<typeof action>() as
     | {
         error?: string;
@@ -178,10 +195,13 @@ export default function IntegrationsPage() {
   const lists = actionData?.lists ?? loaderLists;
   const connected = Boolean(account?.connected);
   const editing = Boolean(actionData?.lists) || (oauthConnected && connected);
-  const error = actionData?.error || oauthError;
-  const success =
-    actionData?.success ||
-    (oauthConnected && connected && !actionData?.error ? "Klaviyo connected." : null);
+  const flash =
+    actionData?.error
+      ? { heading: "Klaviyo could not connect", message: actionData.error, tone: "critical" as const }
+      : actionData?.success
+        ? { heading: "Saved", message: actionData.success, tone: "success" as const }
+        : oauthFlash;
+  const warning = !flash && (loadError || account?.lastError);
 
   useEffect(() => {
     if (!actionData?.authorizeUrl) return;
@@ -239,10 +259,15 @@ export default function IntegrationsPage() {
               tokens are encrypted at rest and only decrypted on the server when syncing.
             </s-paragraph>
 
-            {error ? <s-banner tone="critical">{error}</s-banner> : null}
-            {success ? <s-banner tone="success">{success}</s-banner> : null}
-            {account?.lastError && !error ? (
-              <s-banner tone="warning">{account.lastError}</s-banner>
+            {flash ? (
+              <s-banner tone={flash.tone} heading={flash.heading}>
+                <s-text>{flash.message}</s-text>
+              </s-banner>
+            ) : null}
+            {warning ? (
+              <s-banner tone="warning" heading="Klaviyo">
+                <s-text>{warning}</s-text>
+              </s-banner>
             ) : null}
 
             {connected ? (
@@ -263,9 +288,11 @@ export default function IntegrationsPage() {
                     SMS list: <strong>{account?.smsListName || account?.smsListId || "None"}</strong>
                   </s-text>
                   {!account?.emailListId && !account?.smsListId && !editing ? (
-                    <s-banner tone="info">
-                      Choose the lists to send contacts to. If you leave a list blank, no
-                      consent will be given to that channel.
+                    <s-banner tone="info" heading="Choose lists">
+                      <s-text>
+                        Choose the lists to send contacts to. If you leave a list blank, no
+                        consent will be given to that channel.
+                      </s-text>
                     </s-banner>
                   ) : null}
                   <s-stack direction="inline" gap="base">
@@ -368,6 +395,34 @@ export default function IntegrationsPage() {
             ) : null}
           </s-stack>
         </s-section>
+      </s-stack>
+    </s-page>
+  );
+}
+
+export function ErrorBoundary() {
+  const error = useRouteError();
+  if (isRouteErrorResponse(error) && (error.status === 401 || error.status === 302)) {
+    return boundary.error(error);
+  }
+  const message =
+    isRouteErrorResponse(error)
+      ? error.statusText || "Klaviyo could not connect."
+      : error instanceof Error
+        ? error.message
+        : "Klaviyo could not connect. Try again, or use a private API key.";
+  return (
+    <s-page heading="Integrations">
+      <s-banner tone="critical" heading="Klaviyo could not connect">
+        <s-text>{message}</s-text>
+      </s-banner>
+      <s-stack direction="block" gap="base">
+        <s-paragraph>
+          You can connect again with Klaviyo or paste a private API key.
+        </s-paragraph>
+        <s-button href="/app/integrations" variant="primary">
+          Back to Integrations
+        </s-button>
       </s-stack>
     </s-page>
   );

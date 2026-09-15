@@ -37,11 +37,15 @@ test("integrations never echo an API key back to the browser", () => {
   assert.match(integrations, />Connected</);
   assert.match(integrations, /Disconnect/);
   assert.match(integrations, /intent" value="loadLists"/);
-  assert.match(integrations, /intent" value="saveLists"/);
+  assert.match(integrations, /ErrorBoundary/);
+  assert.match(integrations, /Klaviyo could not connect/);
+  assert.match(integrations, /klaviyoOauthReturnCopy/);
 });
 
-test("OAuth callback exchanges the code off the Shopify auth splat", () => {
+test("OAuth callback returns into Shopify admin and has a standalone fallback", () => {
   assert.match(callback, /completeKlaviyoOAuth/);
   assert.match(callback, /klaviyo_flush/);
+  assert.match(callback, /klaviyoIntegrationsReturnUrl/);
+  assert.match(callback, /klaviyoOauthFallbackHtml/);
   assert.doesNotMatch(callback, /authenticate\.admin/);
 });

@@ -1,31 +1,14 @@
 import type { LoaderFunctionArgs } from "react-router";
 import { redirect } from "react-router";
-import { EMBED_SEARCH_PARAMS } from "../lib/embedded-app.shared";
 import { enqueueJob } from "../lib/jobs.server";
 import {
   completeKlaviyoOAuth,
   KlaviyoOAuthCallbackError,
 } from "../lib/klaviyo.server";
-
-function integrationsPath(input: {
-  shopDomain?: string;
-  embedQuery?: string;
-  klaviyo: "connected" | "error";
-  reason?: string;
-}): string {
-  const target = new URL("/app/integrations", "https://unused.invalid");
-  const embed = new URLSearchParams(input.embedQuery || "");
-  for (const key of EMBED_SEARCH_PARAMS) {
-    const value = embed.get(key);
-    if (value) target.searchParams.set(key, value);
-  }
-  if (input.shopDomain && !target.searchParams.has("shop")) {
-    target.searchParams.set("shop", input.shopDomain);
-  }
-  target.searchParams.set("klaviyo", input.klaviyo);
-  if (input.reason) target.searchParams.set("reason", input.reason);
-  return `${target.pathname}${target.search}`;
-}
+import {
+  klaviyoIntegrationsReturnUrl,
+  klaviyoOauthFallbackHtml,
+} from "../lib/shopify-admin-url";
 
 function reasonFromMessage(message: string): string {
   if (/denied/i.test(message)) return "denied";
@@ -47,8 +30,9 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
       type: "klaviyo_flush",
     });
     throw redirect(
-      integrationsPath({
+      klaviyoIntegrationsReturnUrl({
         shopDomain: result.shopDomain,
+        apiKey: process.env.SHOPIFY_API_KEY,
         embedQuery: result.embedQuery,
         klaviyo: "connected",
       }),
@@ -56,15 +40,21 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   } catch (error) {
     if (error instanceof Response) throw error;
     const oauthError = error instanceof KlaviyoOAuthCallbackError ? error : null;
-    throw redirect(
-      integrationsPath({
-        shopDomain: oauthError?.shopDomain,
-        embedQuery: oauthError?.embedQuery,
-        klaviyo: "error",
-        reason: reasonFromMessage(
-          error instanceof Error ? error.message : "Klaviyo authorization failed.",
-        ),
-      }),
-    );
+    const message =
+      error instanceof Error ? error.message : "Klaviyo authorization failed.";
+    const target = klaviyoIntegrationsReturnUrl({
+      shopDomain: oauthError?.shopDomain,
+      apiKey: process.env.SHOPIFY_API_KEY,
+      embedQuery: oauthError?.embedQuery,
+      klaviyo: "error",
+      reason: reasonFromMessage(message),
+    });
+    if (target.startsWith("https://admin.shopify.com/")) {
+      throw redirect(target);
+    }
+    return new Response(klaviyoOauthFallbackHtml(message), {
+      status: 200,
+      headers: { "Content-Type": "text/html; charset=utf-8" },
+    });
   }
 };

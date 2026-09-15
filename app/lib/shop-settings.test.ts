@@ -49,7 +49,16 @@ test("subscriber export is csv and settings page exposes the 18.3 controls", () 
   assert.match(csv, /email,phone,captured/);
   assert.match(csv, /a@b.com/);
   const page = readFileSync(new URL("../routes/app.settings.tsx", import.meta.url), "utf8");
-  assert.match(page, /Default logo/);
+  const card = readFileSync(new URL("../components/default-logo-card.tsx", import.meta.url), "utf8");
+  assert.match(card, /Default logo/);
+  assert.match(page, /DefaultLogoCard/);
+  assert.match(page, /Dashboard timezone/);
+  assert.match(page, /s-select name="timeZone"/);
+  assert.match(card, />\s*Upload\s*</);
+  assert.match(card, /Import logo/);
+  assert.match(card, /Library/);
+  assert.match(card, /Reimport logo/);
+  assert.doesNotMatch(page, /Logo URL/);
   assert.match(page, /Export all subscribers/);
   assert.match(page, /Delete all subscriber data/);
   assert.match(page, /HOUSEKEEPING_LABEL/);

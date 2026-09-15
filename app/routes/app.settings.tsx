@@ -34,6 +34,9 @@ import {
 import { finishCsvExport } from "../lib/report-export.server";
 import { REPORT_EXPORT_INLINE_MAX } from "../lib/report-export";
 import { SHOP_POLICIES_QUERY } from "../graphql/admin";
+import { loadShopBrandLogo, listShopImageLibrary } from "../lib/brand-import.server";
+import { dashboardTimezoneOptions } from "../lib/timezones";
+import { DefaultLogoCard } from "../components/default-logo-card";
 
 type AppLayoutData = {
   apiKey?: string;
@@ -47,7 +50,7 @@ function staffActor(session: Session): string {
 }
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
-  const { shop } = await requireShop(request);
+  const { shop, admin } = await requireShop(request);
   const legal = parseLegalSettings(shop.settings);
   const extra = parseShopExtraSettings(shop.settings);
   const url = new URL(request.url);
@@ -64,6 +67,10 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     });
     if (exported) return exported;
   }
+  const [shopLogoUrl, library] = await Promise.all([
+    loadShopBrandLogo(admin),
+    listShopImageLibrary(shop.id, [extra.defaultLogoUrl]),
+  ]);
   return {
     shopDomain: shop.shop_domain,
     shopName: shop.name,
@@ -71,11 +78,14 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     paused: shop.popups_paused_by_merchant,
     pausedAt: shop.popups_paused_at,
     timeZone: shop.iana_timezone,
+    timezones: dashboardTimezoneOptions(shop.iana_timezone),
     legalName: legal.legalName,
     termsUrl: legal.termsUrl,
     privacyUrl: legal.privacyUrl,
     complianceConfirmed: legal.complianceConfirmed,
     extra,
+    shopLogoUrl,
+    library,
     queued: url.searchParams.get("queued") === "1",
   };
 };
@@ -230,11 +240,14 @@ export default function SettingsPage() {
     paused,
     pausedAt,
     timeZone,
+    timezones,
     legalName,
     termsUrl,
     privacyUrl,
     complianceConfirmed,
     extra,
+    shopLogoUrl,
+    library,
     queued,
   } =
     useLoaderData<typeof loader>();
@@ -367,24 +380,12 @@ export default function SettingsPage() {
             </s-stack>
           </Form>
         </s-section>
-        <s-section heading="Default logo">
-          <Form method="post">
-            <input type="hidden" name="intent" value="logo" />
-            <s-stack direction="block" gap="base">
-              <s-text-field
-                name="defaultLogoUrl"
-                label="Logo URL"
-                value={extra.defaultLogoUrl}
-              />
-              <s-paragraph color="subdued">
-                New campaigns use this logo in the popup shell. Existing campaigns are unchanged.
-              </s-paragraph>
-              <s-button type="submit" variant="primary" {...(busy ? { loading: true } : {})}>
-                Save
-              </s-button>
-            </s-stack>
-          </Form>
-        </s-section>
+        <DefaultLogoCard
+          currentUrl={extra.defaultLogoUrl}
+          shopLogoUrl={shopLogoUrl}
+          library={library}
+          busy={busy}
+        />
         <s-section heading="Data">
           <s-box padding="base">
             <s-stack direction="block" gap="large">
@@ -445,8 +446,14 @@ export default function SettingsPage() {
           <Form method="post">
             <input type="hidden" name="intent" value="timezone" />
             <s-stack direction="block" gap="base">
-              <s-text-field name="timeZone" label="Dashboard timezone" value={timeZone} />
-              <s-paragraph color="subdued">IANA name, for example America/New_York.</s-paragraph>
+              <s-select name="timeZone" label="Dashboard timezone" value={timeZone}>
+                {timezones.map((zone) => (
+                  <s-option key={`${zone.group}-${zone.id}`} value={zone.id}>
+                    {zone.label}
+                  </s-option>
+                ))}
+              </s-select>
+              <s-paragraph color="subdued">Used for dashboard dates and unique visitor days.</s-paragraph>
               <s-button type="submit" variant="primary" {...(busy ? { loading: true } : {})}>
                 Save
               </s-button>

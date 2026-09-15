@@ -25,6 +25,12 @@ export type RenderPopupOptions = {
   smsConsentText?: string;
   emailConsentText?: string;
   expressionValues?: Record<string, string>;
+  /**
+   * SPEC 6.8 default. When false, skip initial focus and opener restore.
+   * Editor and setup preview iframes remount on every document edit; focusing
+   * inside those iframes steals the caret from the properties panel.
+   */
+  manageFocus?: boolean;
 };
 
 export type RenderedPopup = {
@@ -46,6 +52,7 @@ export function renderPopup(
   }
 
   const page = options.document ?? globalThis.document;
+  const manageFocus = options.manageFocus !== false;
   if (!page?.body) {
     console.warn("[email-popup] no document.body; skipping render");
     return null;
@@ -170,8 +177,10 @@ export function renderPopup(
     page.body.appendChild(root);
   }
   mountStep(true);
-  const firstFocus = trapTargets(root)[0];
-  firstFocus?.focus?.();
+  if (manageFocus) {
+    const firstFocus = trapTargets(root)[0];
+    firstFocus?.focus?.();
+  }
 
   function destroy() {
     if (destroyed) return;
@@ -180,7 +189,7 @@ export function renderPopup(
     if (bodyOverflow != null) page.body.style.overflow = bodyOverflow;
     root.remove();
     shadowHost?.remove();
-    if (opener && opener !== page.body && typeof opener.focus === "function") {
+    if (manageFocus && opener && opener !== page.body && typeof opener.focus === "function") {
       try {
         opener.focus();
       } catch {

@@ -162,6 +162,7 @@ function CampaignPreviewFrame({
       document: page,
       viewport: device,
       expressionValues: previewExpressionValues(document),
+      manageFocus: false,
       onClose: () => {},
     });
     const unmountGames = rendered

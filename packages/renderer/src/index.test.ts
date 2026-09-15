@@ -435,6 +435,66 @@ test("choice_group stamps questionKey onto option inputs", () => {
   result.destroy();
 });
 
+function countFocusCalls(document: Document): { focused: { n: number }; restore: () => void } {
+  const focused = { n: 0 };
+  const original = document.createElement.bind(document);
+  document.createElement = ((tagName: string, options?: unknown) => {
+    const el = original(tagName, options as never);
+    Object.defineProperty(el, "focus", {
+      configurable: true,
+      value() {
+        focused.n += 1;
+      },
+    });
+    return el;
+  }) as typeof document.createElement;
+  return {
+    focused,
+    restore: () => {
+      document.createElement = original;
+    },
+  };
+}
+
+test("storefront focuses the first trap target", () => {
+  const document = page();
+  const spy = countFocusCalls(document);
+  try {
+    const result = renderPopup(emailDocument(), { document });
+    assert.ok(result);
+    assert.ok(spy.focused.n > 0);
+    result.destroy();
+  } finally {
+    spy.restore();
+  }
+});
+
+test("manageFocus false skips dialog focus so host editors keep the caret", () => {
+  const document = page();
+  const spy = countFocusCalls(document);
+  const opener = document.createElement("button");
+  Object.defineProperty(opener, "focus", {
+    configurable: true,
+    value() {
+      spy.focused.n += 1;
+    },
+  });
+  document.body.appendChild(opener);
+  Object.defineProperty(document, "activeElement", {
+    configurable: true,
+    get: () => opener,
+  });
+  try {
+    const result = renderPopup(emailDocument(), { document, manageFocus: false });
+    assert.ok(result);
+    assert.equal(spy.focused.n, 0);
+    result.destroy();
+    assert.equal(spy.focused.n, 0);
+  } finally {
+    spy.restore();
+  }
+});
+
 test("destroy restores focus to the opener", () => {
   const document = page();
   const opener = document.createElement("button");

@@ -75,6 +75,7 @@ export function DeviceFrame(props: {
       stepId: props.stepId,
       viewport: props.label === "Mobile" ? "mobile" : "desktop",
       expressionValues: previewExpressionValues(props.document),
+      manageFocus: false,
       onClose: () => {},
     });
     const unmountGames = rendered

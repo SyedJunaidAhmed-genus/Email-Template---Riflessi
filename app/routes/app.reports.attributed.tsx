@@ -1,23 +1,24 @@
 import type { HeadersFunction, LoaderFunctionArgs } from "react-router";
-import { useLoaderData } from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { requireShop } from "../lib/require-shop.server";
 import { resolveRange } from "../lib/dates";
 import { listCampaigns } from "../lib/campaigns.server";
 import { loadAttributedOrderRows, loadVariantGameIds } from "../lib/analytics.server";
 import { ReportFilterBar } from "../components/report-filters";
-import { ReportNav } from "../components/report-nav";
+import { ReportChrome } from "../components/report-chrome";
 import { formatNumber } from "../lib/format";
+import { embeddedRedirect } from "../lib/embedded-app.server";
+import { legacyReportPath, reportQuery } from "../lib/report-types";
 import {
   attributedOrderCsv,
   clipExport,
   REPORT_EXPORT_MAX,
 } from "../lib/attribution-report";
-import { parseReportFilters, reportFilterParams } from "../lib/report-filters";
+import { parseReportFilters } from "../lib/report-filters";
 import { finishCsvExport } from "../lib/report-export.server";
 import { REPORT_EXPORT_INLINE_MAX } from "../lib/report-export";
 
-export const loader = async ({ request }: LoaderFunctionArgs) => {
+export async function loadAttributedReport({ request }: LoaderFunctionArgs) {
   const { shop } = await requireShop(request);
   const url = new URL(request.url);
   const range = resolveRange(
@@ -70,7 +71,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     queued: url.searchParams.get("queued") === "1",
     rows,
   };
-};
+}
 
 function money(value: number, currency: string): string {
   try {
@@ -80,40 +81,44 @@ function money(value: number, currency: string): string {
   }
 }
 
-export default function AttributedOrdersReport() {
-  const data = useLoaderData<typeof loader>();
-  const csv = new URLSearchParams({ range: data.range.preset, export: "csv", ...reportFilterParams(data.filters) });
-  if (data.range.preset === "custom") {
-    csv.set("start", data.range.start);
-    csv.set("end", data.range.end);
-  }
+export type AttributedReportData = Exclude<Awaited<ReturnType<typeof loadAttributedReport>>, Response>;
+
+export const loader = async ({ request }: LoaderFunctionArgs) => {
+  embeddedRedirect(request, legacyReportPath(request, "attributed"));
+};
+
+export function AttributedReportView({ data }: { data: AttributedReportData }) {
+  const csv = reportQuery({
+    type: "attributed",
+    rangePreset: data.range.preset,
+    start: data.range.start,
+    end: data.range.end,
+    filters: data.filters,
+    extra: { export: "csv" },
+  });
 
   return (
-    <s-page heading="Attributed orders">
-      <s-stack direction="block" gap="large">
-        <ReportNav current="/app/reports/attributed" />
-        <s-paragraph>
-          Orders from people who signed up through a popup, whether or not they used the code.
-        </s-paragraph>
-        {data.truncated ? (
-          <s-banner tone="info" heading="Large table">
-            Showing the first {formatNumber(REPORT_EXPORT_MAX)} rows. Export CSV emails a download link when the full
-            file is over 5,000 rows.
-          </s-banner>
-        ) : null}
-        <ReportFilterBar
-          preset={data.range.preset}
-          start={data.range.start}
-          end={data.range.end}
-          compareStart={data.range.compareStart}
-          compareEnd={data.range.compareEnd}
-          filters={data.filters}
-          campaigns={data.campaigns}
-          variants={data.variants}
-          games={data.gameOptions}
-          queued={data.queued}
-        />
-        <s-link href={`?${csv.toString()}`}>Export CSV</s-link>
+    <ReportChrome type="attributed" csvHref={`?${csv}`}>
+      {data.truncated ? (
+        <s-banner tone="info" heading="Large table">
+          Showing the first {formatNumber(REPORT_EXPORT_MAX)} rows. Export CSV emails a download link when the full
+          file is over 5,000 rows.
+        </s-banner>
+      ) : null}
+      <ReportFilterBar
+        preset={data.range.preset}
+        start={data.range.start}
+        end={data.range.end}
+        compareStart={data.range.compareStart}
+        compareEnd={data.range.compareEnd}
+        filters={data.filters}
+        campaigns={data.campaigns}
+        variants={data.variants}
+        games={data.gameOptions}
+        queued={data.queued}
+        hiddenFields={{ type: "attributed" }}
+      />
+      <s-section heading="Results">
         {data.rows.length === 0 ? (
           <s-paragraph>No attributed orders in this range.</s-paragraph>
         ) : (
@@ -144,9 +149,13 @@ export default function AttributedOrdersReport() {
             </s-table-body>
           </s-table>
         )}
-      </s-stack>
-    </s-page>
+      </s-section>
+    </ReportChrome>
   );
+}
+
+export default function AttributedOrdersReport() {
+  return null;
 }
 
 export const headers: HeadersFunction = (headersArgs) => {

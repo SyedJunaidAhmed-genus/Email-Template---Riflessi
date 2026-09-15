@@ -1,13 +1,14 @@
 import type { HeadersFunction, LoaderFunctionArgs } from "react-router";
-import { useLoaderData } from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { requireShop } from "../lib/require-shop.server";
 import { resolveRange } from "../lib/dates";
 import { listCampaigns } from "../lib/campaigns.server";
 import { loadGameFacts, loadSliceFacts, loadVariantGameIds } from "../lib/analytics.server";
 import { ReportFilterBar } from "../components/report-filters";
-import { ReportNav } from "../components/report-nav";
+import { ReportChrome } from "../components/report-chrome";
 import { formatNumber, formatPercent } from "../lib/format";
+import { embeddedRedirect } from "../lib/embedded-app.server";
+import { legacyReportPath, reportQuery } from "../lib/report-types";
 import {
   gameReportConclusion,
   gameReportCsv,
@@ -16,7 +17,7 @@ import {
   type GameFactRow,
 } from "../lib/game-report";
 import { editorGame } from "@email-popup/games";
-import { needsSliceFacts, parseReportFilters, reportFilterParams, sliceQuery } from "../lib/report-filters";
+import { needsSliceFacts, parseReportFilters, sliceQuery } from "../lib/report-filters";
 import { finishCsvExport } from "../lib/report-export.server";
 
 function gameName(id: string): string {
@@ -59,7 +60,7 @@ function toFacts(
   return mergeGameFacts(facts);
 }
 
-export const loader = async ({ request }: LoaderFunctionArgs) => {
+export async function loadGamesReport({ request }: LoaderFunctionArgs) {
   const { shop } = await requireShop(request);
   const url = new URL(request.url);
   const range = resolveRange(
@@ -132,7 +133,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     queued: url.searchParams.get("queued") === "1",
     rows,
   };
-};
+}
 
 function formatRpi(value: number, currency: string): string {
   try {
@@ -153,36 +154,38 @@ function formatMs(ms: number | null): string {
   return `${(ms / 1000).toFixed(1)} s`;
 }
 
-export default function GamePerformanceReport() {
-  const data = useLoaderData<typeof loader>();
-  const csv = new URLSearchParams({
-    range: data.range.preset,
-    export: "csv",
-    ...reportFilterParams(data.filters),
+export type GamesReportData = Exclude<Awaited<ReturnType<typeof loadGamesReport>>, Response>;
+
+export const loader = async ({ request }: LoaderFunctionArgs) => {
+  embeddedRedirect(request, legacyReportPath(request, "games"));
+};
+
+export function GamesReportView({ data }: { data: GamesReportData }) {
+  const csv = reportQuery({
+    type: "games",
+    rangePreset: data.range.preset,
+    start: data.range.start,
+    end: data.range.end,
+    filters: data.filters,
+    extra: { export: "csv" },
   });
-  if (data.range.preset === "custom") {
-    csv.set("start", data.range.start);
-    csv.set("end", data.range.end);
-  }
 
   return (
-    <s-page heading="Game performance">
-      <s-stack direction="block" gap="large">
-        <ReportNav current="/app/reports/games" />
-        <s-paragraph>{data.conclusion}</s-paragraph>
-        <ReportFilterBar
-          preset={data.range.preset}
-          start={data.range.start}
-          end={data.range.end}
-          compareStart={data.range.compareStart}
-          compareEnd={data.range.compareEnd}
-          filters={data.filters}
-          campaigns={data.campaigns}
-          variants={data.variants}
-          games={data.gameOptions}
-          queued={data.queued}
-        />
-        <s-link href={`?${csv.toString()}`}>Export CSV</s-link>
+    <ReportChrome type="games" csvHref={`?${csv}`} description={data.conclusion}>
+      <ReportFilterBar
+        preset={data.range.preset}
+        start={data.range.start}
+        end={data.range.end}
+        compareStart={data.range.compareStart}
+        compareEnd={data.range.compareEnd}
+        filters={data.filters}
+        campaigns={data.campaigns}
+        variants={data.variants}
+        games={data.gameOptions}
+        queued={data.queued}
+        hiddenFields={{ type: "games" }}
+      />
+      <s-section heading="Results">
         {data.rows.length === 0 ? (
           <s-paragraph>No game impressions in this range.</s-paragraph>
         ) : (
@@ -217,9 +220,13 @@ export default function GamePerformanceReport() {
             </s-table-body>
           </s-table>
         )}
-      </s-stack>
-    </s-page>
+      </s-section>
+    </ReportChrome>
   );
+}
+
+export default function GamePerformanceReport() {
+  return null;
 }
 
 export const headers: HeadersFunction = (headersArgs) => {

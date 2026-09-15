@@ -1,13 +1,14 @@
 import type { HeadersFunction, LoaderFunctionArgs } from "react-router";
-import { useLoaderData } from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { requireShop } from "../lib/require-shop.server";
 import { resolveRange } from "../lib/dates";
 import { listCampaigns } from "../lib/campaigns.server";
 import { loadGameFacts, loadSliceFacts, loadStepFacts, loadVariantFunnels } from "../lib/analytics.server";
 import { ReportFilterBar } from "../components/report-filters";
-import { ReportNav } from "../components/report-nav";
+import { ReportChrome } from "../components/report-chrome";
 import { formatNumber, formatPercent } from "../lib/format";
+import { embeddedRedirect } from "../lib/embedded-app.server";
+import { legacyReportPath, reportQuery } from "../lib/report-types";
 import {
   buildFunnel,
   funnelCsv,
@@ -15,10 +16,10 @@ import {
   parseFunnelSteps,
   type FunnelHop,
 } from "../lib/funnel";
-import { needsSliceFacts, parseReportFilters, reportFilterParams, sliceQuery, variantsMatchingFilters, hasDimensionFilters } from "../lib/report-filters";
+import { needsSliceFacts, parseReportFilters, sliceQuery, variantsMatchingFilters, hasDimensionFilters } from "../lib/report-filters";
 import { finishCsvExport } from "../lib/report-export.server";
 
-export const loader = async ({ request }: LoaderFunctionArgs) => {
+export async function loadFunnelReport({ request }: LoaderFunctionArgs) {
   const { shop } = await requireShop(request);
   const url = new URL(request.url);
   const range = resolveRange(
@@ -113,7 +114,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
       ? { key: drop.key, label: drop.label, dropOff: drop.dropOff }
       : null,
   };
-};
+}
 
 function conversionLabel(hop: FunnelHop): string {
   if (hop.key === "impression") return "100%";
@@ -127,40 +128,43 @@ function dropLabel(hop: FunnelHop): string {
   return `▼ ${formatPercent(hop.dropOff)} dropped`;
 }
 
-export default function FunnelReport() {
-  const data = useLoaderData<typeof loader>();
-  const csv = new URLSearchParams({
-    range: data.range.preset,
-    export: "csv",
-    ...reportFilterParams(data.filters),
+export type FunnelReportData = Exclude<Awaited<ReturnType<typeof loadFunnelReport>>, Response>;
+
+export const loader = async ({ request }: LoaderFunctionArgs) => {
+  embeddedRedirect(request, legacyReportPath(request, "funnel"));
+};
+
+export function FunnelReportView({ data }: { data: FunnelReportData }) {
+  const csv = reportQuery({
+    type: "funnel",
+    rangePreset: data.range.preset,
+    start: data.range.start,
+    end: data.range.end,
+    filters: data.filters,
+    extra: { export: "csv" },
   });
-  if (data.range.preset === "custom") {
-    csv.set("start", data.range.start);
-    csv.set("end", data.range.end);
-  }
 
   return (
-    <s-page heading="Funnel">
-      <s-stack direction="block" gap="large">
-        <ReportNav current="/app/reports/funnel" />
-        {data.drop ? (
-          <s-banner heading="Largest drop" tone="warning">
-            {data.drop.label} — {formatPercent(data.drop.dropOff)} dropped
-          </s-banner>
-        ) : null}
-        <ReportFilterBar
-          preset={data.range.preset}
-          start={data.range.start}
-          end={data.range.end}
-          compareStart={data.range.compareStart}
-          compareEnd={data.range.compareEnd}
-          filters={data.filters}
-          campaigns={data.campaigns}
-          variants={data.variants}
-          games={data.gameOptions}
-          queued={data.queued}
-        />
-        <s-link href={`?${csv.toString()}`}>Export CSV</s-link>
+    <ReportChrome type="funnel" csvHref={`?${csv}`}>
+      {data.drop ? (
+        <s-banner heading="Largest drop" tone="warning">
+          {data.drop.label} — {formatPercent(data.drop.dropOff)} dropped
+        </s-banner>
+      ) : null}
+      <ReportFilterBar
+        preset={data.range.preset}
+        start={data.range.start}
+        end={data.range.end}
+        compareStart={data.range.compareStart}
+        compareEnd={data.range.compareEnd}
+        filters={data.filters}
+        campaigns={data.campaigns}
+        variants={data.variants}
+        games={data.gameOptions}
+        queued={data.queued}
+        hiddenFields={{ type: "funnel" }}
+      />
+      <s-section heading="Results">
         {data.hops.length === 0 ? (
           <s-paragraph>No variants in this shop yet.</s-paragraph>
         ) : (
@@ -186,9 +190,13 @@ export default function FunnelReport() {
             </s-table-body>
           </s-table>
         )}
-      </s-stack>
-    </s-page>
+      </s-section>
+    </ReportChrome>
   );
+}
+
+export default function FunnelReport() {
+  return null;
 }
 
 export const headers: HeadersFunction = (headersArgs) => {

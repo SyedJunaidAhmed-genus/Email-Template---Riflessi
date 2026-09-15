@@ -42,14 +42,7 @@ export default function App() {
               Dashboard
             </a>
             <a href="/app/campaigns">Campaigns</a>
-            <a href="/app/reports/games">Reports</a>
-            <a href="/app/reports/funnel">Funnel</a>
-            <a href="/app/reports/attributed">Attributed orders</a>
-            <a href="/app/reports/driven">Driven orders</a>
-            <a href="/app/reports/ltv">LTV</a>
-            <a href="/app/reports/codes">Code performance</a>
-            <a href="/app/reports/answers">Answers</a>
-            <a href="/app/reports/answer-performance">Performance by answer</a>
+            <a href="/app/reports">Reports</a>
             <a href="/app/ab-tests">Tests</a>
             <a href="/app/subscribers">Subscribers</a>
             <a href="/app/integrations">Integrations</a>

@@ -90,6 +90,7 @@ test("CSV query keeps the same filter set", () => {
 test("dashboard and every report expose the SPEC 15.8 filter set", () => {
   const files = [
     "../routes/app._index.tsx",
+    "../routes/app.reports._index.tsx",
     "../routes/app.reports.games.tsx",
     "../routes/app.reports.funnel.tsx",
     "../routes/app.reports.attributed.tsx",
@@ -102,7 +103,7 @@ test("dashboard and every report expose the SPEC 15.8 filter set", () => {
   ];
   for (const file of files) {
     const src = readFileSync(new URL(file, import.meta.url), "utf8");
-    assert.match(src, /ReportFilterBar|parseReportFilters/, file);
+    assert.match(src, /ReportFilterBar|parseReportFilters|loadGamesReport/, file);
   }
   const answers = readFileSync(new URL("../routes/app.reports.answers.tsx", import.meta.url), "utf8");
   assert.match(answers, /hasDimensionFilters/);

@@ -1,13 +1,14 @@
 import type { HeadersFunction, LoaderFunctionArgs } from "react-router";
-import { useLoaderData } from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { requireShop } from "../lib/require-shop.server";
 import { resolveRange } from "../lib/dates";
 import { listCampaigns } from "../lib/campaigns.server";
 import { loadAnswerFacts, loadVariantQuestions } from "../lib/analytics.server";
 import { ReportFilterBar } from "../components/report-filters";
-import { ReportNav } from "../components/report-nav";
+import { ReportChrome } from "../components/report-chrome";
 import { formatNumber, formatPercent } from "../lib/format";
+import { embeddedRedirect } from "../lib/embedded-app.server";
+import { legacyReportPath, reportQuery } from "../lib/report-types";
 import {
   answerPerformanceCsv,
   buildAnswerPerformance,
@@ -17,13 +18,12 @@ import {
 import {
   hasDimensionFilters,
   parseReportFilters,
-  reportFilterParams,
   sliceQuery,
   variantsMatchingFilters,
 } from "../lib/report-filters";
 import { finishCsvExport } from "../lib/report-export.server";
 
-export const loader = async ({ request }: LoaderFunctionArgs) => {
+export async function loadAnswerPerformanceReport({ request }: LoaderFunctionArgs) {
   const { shop } = await requireShop(request);
   const url = new URL(request.url);
   const range = resolveRange(
@@ -77,7 +77,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     queued: url.searchParams.get("queued") === "1",
     rows,
   };
-};
+}
 
 function money(value: number, currency: string): string {
   try {
@@ -87,34 +87,41 @@ function money(value: number, currency: string): string {
   }
 }
 
-export default function AnswerPerformanceReport() {
-  const data = useLoaderData<typeof loader>();
-  const csv = new URLSearchParams({ range: data.range.preset, export: "csv", ...reportFilterParams(data.filters) });
-  if (data.range.preset === "custom") {
-    csv.set("start", data.range.start);
-    csv.set("end", data.range.end);
-  }
+export type AnswerPerformanceReportData = Exclude<
+  Awaited<ReturnType<typeof loadAnswerPerformanceReport>>,
+  Response
+>;
+
+export const loader = async ({ request }: LoaderFunctionArgs) => {
+  embeddedRedirect(request, legacyReportPath(request, "answer-performance"));
+};
+
+export function AnswerPerformanceReportView({ data }: { data: AnswerPerformanceReportData }) {
+  const csv = reportQuery({
+    type: "answer-performance",
+    rangePreset: data.range.preset,
+    start: data.range.start,
+    end: data.range.end,
+    filters: data.filters,
+    extra: { export: "csv" },
+  });
 
   return (
-    <s-page heading="Performance by answer">
-      <s-stack direction="block" gap="large">
-        <ReportNav current="/app/reports/answer-performance" />
-        <s-paragraph>
-          Submit rate and revenue per impression grouped by answer.
-        </s-paragraph>
-        <ReportFilterBar
-          preset={data.range.preset}
-          start={data.range.start}
-          end={data.range.end}
-          compareStart={data.range.compareStart}
-          compareEnd={data.range.compareEnd}
-          filters={data.filters}
-          campaigns={data.campaigns}
-          variants={data.variants}
-          games={data.games}
-          queued={data.queued}
-        />
-        <s-link href={`?${csv.toString()}`}>Export CSV</s-link>
+    <ReportChrome type="answer-performance" csvHref={`?${csv}`}>
+      <ReportFilterBar
+        preset={data.range.preset}
+        start={data.range.start}
+        end={data.range.end}
+        compareStart={data.range.compareStart}
+        compareEnd={data.range.compareEnd}
+        filters={data.filters}
+        campaigns={data.campaigns}
+        variants={data.variants}
+        games={data.games}
+        queued={data.queued}
+        hiddenFields={{ type: "answer-performance" }}
+      />
+      <s-section heading="Results">
         {data.rows.length === 0 ? (
           <s-paragraph>No answers in this range.</s-paragraph>
         ) : (
@@ -143,9 +150,13 @@ export default function AnswerPerformanceReport() {
             </s-table-body>
           </s-table>
         )}
-      </s-stack>
-    </s-page>
+      </s-section>
+    </ReportChrome>
   );
+}
+
+export default function AnswerPerformanceReport() {
+  return null;
 }
 
 export const headers: HeadersFunction = (headersArgs) => {

@@ -1,5 +1,4 @@
 import type { HeadersFunction, LoaderFunctionArgs } from "react-router";
-import { useLoaderData } from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { requireShop } from "../lib/require-shop.server";
 import { resolveRange } from "../lib/dates";
@@ -11,8 +10,10 @@ import {
   loadVariantGameIds,
 } from "../lib/analytics.server";
 import { ReportFilterBar } from "../components/report-filters";
-import { ReportNav } from "../components/report-nav";
+import { ReportChrome } from "../components/report-chrome";
 import { formatNumber, formatPercent } from "../lib/format";
+import { embeddedRedirect } from "../lib/embedded-app.server";
+import { legacyReportPath, reportQuery } from "../lib/report-types";
 import {
   baselineAov,
   clipExport,
@@ -21,10 +22,10 @@ import {
   REPORT_EXPORT_MAX,
   toCodePerformance,
 } from "../lib/attribution-report";
-import { parseReportFilters, reportFilterParams, hasCodeSliceFilters, sliceQuery, variantsMatchingFilters } from "../lib/report-filters";
+import { parseReportFilters, hasCodeSliceFilters, sliceQuery, variantsMatchingFilters } from "../lib/report-filters";
 import { finishCsvExport } from "../lib/report-export.server";
 
-export const loader = async ({ request }: LoaderFunctionArgs) => {
+export async function loadCodesReport({ request }: LoaderFunctionArgs) {
   const { shop } = await requireShop(request);
   const url = new URL(request.url);
   const range = resolveRange(
@@ -77,7 +78,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     storeAov: baselineAov(store.orders, store.revenue),
     rows: clipped.rows,
   };
-};
+}
 
 function money(value: number, currency: string): string {
   try {
@@ -87,42 +88,47 @@ function money(value: number, currency: string): string {
   }
 }
 
-export default function CodePerformanceReport() {
-  const data = useLoaderData<typeof loader>();
-  const csv = new URLSearchParams({ range: data.range.preset, export: "csv", ...reportFilterParams(data.filters) });
-  if (data.range.preset === "custom") {
-    csv.set("start", data.range.start);
-    csv.set("end", data.range.end);
-  }
+export type CodesReportData = Exclude<Awaited<ReturnType<typeof loadCodesReport>>, Response>;
+
+export const loader = async ({ request }: LoaderFunctionArgs) => {
+  embeddedRedirect(request, legacyReportPath(request, "codes"));
+};
+
+export function CodesReportView({ data }: { data: CodesReportData }) {
+  const csv = reportQuery({
+    type: "codes",
+    rangePreset: data.range.preset,
+    start: data.range.start,
+    end: data.range.end,
+    filters: data.filters,
+    extra: { export: "csv" },
+  });
+  const description = `Issued, redeemed, redemption rate, revenue, and average order value per reward, next to the store baseline AOV${
+    data.storeAov == null ? "" : ` (${money(data.storeAov, data.currency)})`
+  }.`;
 
   return (
-    <s-page heading="Code performance">
-      <s-stack direction="block" gap="large">
-        <ReportNav current="/app/reports/codes" />
-        <s-paragraph>
-          Issued, redeemed, redemption rate, revenue, and average order value per reward, next to the store baseline
-          AOV
-          {data.storeAov == null ? "" : ` (${money(data.storeAov, data.currency)})`}.
-        </s-paragraph>
-        {data.truncated ? (
-          <s-banner tone="warning" heading="Export capped">
-            Showing the first {formatNumber(REPORT_EXPORT_MAX)} rows. Export CSV emails a download link when the full
-            file is over 5,000 rows.
-          </s-banner>
-        ) : null}
-        <ReportFilterBar
-          preset={data.range.preset}
-          start={data.range.start}
-          end={data.range.end}
-          compareStart={data.range.compareStart}
-          compareEnd={data.range.compareEnd}
-          filters={data.filters}
-          campaigns={data.campaigns}
-          variants={data.variants}
-          games={data.gameOptions}
-          queued={data.queued}
-        />
-        <s-link href={`?${csv.toString()}`}>Export CSV</s-link>
+    <ReportChrome type="codes" csvHref={`?${csv}`} description={description}>
+      {data.truncated ? (
+        <s-banner tone="warning" heading="Export capped">
+          Showing the first {formatNumber(REPORT_EXPORT_MAX)} rows. Export CSV emails a download link when the full
+          file is over 5,000 rows.
+        </s-banner>
+      ) : null}
+      <ReportFilterBar
+        preset={data.range.preset}
+        start={data.range.start}
+        end={data.range.end}
+        compareStart={data.range.compareStart}
+        compareEnd={data.range.compareEnd}
+        filters={data.filters}
+        campaigns={data.campaigns}
+        variants={data.variants}
+        games={data.gameOptions}
+        queued={data.queued}
+        hiddenFields={{ type: "codes" }}
+      />
+      <s-section heading="Results">
         {data.rows.length === 0 ? (
           <s-paragraph>No codes issued in this range.</s-paragraph>
         ) : (
@@ -155,9 +161,13 @@ export default function CodePerformanceReport() {
             </s-table-body>
           </s-table>
         )}
-      </s-stack>
-    </s-page>
+      </s-section>
+    </ReportChrome>
   );
+}
+
+export default function CodePerformanceReport() {
+  return null;
 }
 
 export const headers: HeadersFunction = (headersArgs) => {

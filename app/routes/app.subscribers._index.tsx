@@ -9,6 +9,8 @@ import { finishCsvExport } from "../lib/report-export.server";
 import { editorGame } from "@email-popup/games";
 import { parseChoiceFilter } from "../lib/report-filters";
 import { subscribersListCsv } from "../lib/subscribers";
+import { useAppDataLoading } from "../lib/app-nav";
+import { DataLoading } from "../components/data-loading";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { shop } = await requireShop(request);
@@ -79,6 +81,7 @@ function money(value: number, currency: string): string {
 
 export default function SubscribersPage() {
   const data = useLoaderData<typeof loader>();
+  const loadingResults = useAppDataLoading();
   const csv = new URLSearchParams({
     q: data.query,
     campaignId: data.campaignId,
@@ -158,7 +161,9 @@ export default function SubscribersPage() {
         ) : null}
 
         <s-section heading="Results">
-          {data.rows.length === 0 ? (
+          {loadingResults ? (
+            <DataLoading label="Loading subscribers" />
+          ) : data.rows.length === 0 ? (
             <s-paragraph>No subscribers yet.</s-paragraph>
           ) : (
             <s-table>

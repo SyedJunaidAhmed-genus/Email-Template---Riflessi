@@ -1,12 +1,15 @@
-import type { HeadersFunction, LoaderFunctionArgs } from "react-router";
-import { Outlet, useLoaderData, useRouteError } from "react-router";
+import { useEffect, useState } from "react";
+import type { HeadersFunction, LoaderFunctionArgs, ShouldRevalidateFunctionArgs } from "react-router";
+import { Outlet, useLoaderData, useLocation, useNavigation, useRouteError } from "react-router";
 import { NavMenu } from "@shopify/app-bridge-react";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { AppProvider } from "@shopify/shopify-app-react-router/react";
 import { SessionTokenProbe } from "../components/session-token-probe";
+import { AppPagePending } from "../components/app-page-pending";
 import { requireShop } from "../lib/require-shop.server";
 import { enforceBillingGate, getBillingContext } from "../lib/billing.server";
 import { isThemeAppEmbedEnabled } from "../lib/theme-embed.server";
+import { isAppPageSwitch, pathFromHref, shouldRevalidateAppLayout } from "../lib/app-nav";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { session, admin, billing, shop } = await requireShop(request);
@@ -28,9 +31,43 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   };
 };
 
+export function shouldRevalidate({
+  currentUrl,
+  nextUrl,
+  formMethod,
+}: ShouldRevalidateFunctionArgs) {
+  return shouldRevalidateAppLayout({
+    formMethod,
+    currentPathname: currentUrl.pathname,
+    nextPathname: nextUrl.pathname,
+  });
+}
+
 export default function App() {
   const { apiKey, billingContext } = useLoaderData<typeof loader>();
   const gated = billingContext.requiresBillingGate;
+  const location = useLocation();
+  const navigation = useNavigation();
+  const [optimistic, setOptimistic] = useState<{ pathname: string; search: string } | null>(null);
+
+  useEffect(() => {
+    const handleNavigate = (event: Event) => {
+      const href = (event.target as HTMLElement | null)?.getAttribute("href");
+      if (!href) return;
+      setOptimistic(pathFromHref(href));
+    };
+    document.addEventListener("shopify:navigate", handleNavigate, true);
+    return () => document.removeEventListener("shopify:navigate", handleNavigate, true);
+  }, []);
+
+  const navPendingPath = navigation.location?.pathname;
+  const useOptimistic =
+    !navPendingPath &&
+    Boolean(optimistic) &&
+    isAppPageSwitch(location.pathname, optimistic?.pathname || location.pathname);
+  const pendingPath = navPendingPath ?? (useOptimistic ? optimistic?.pathname : undefined);
+  const pendingSearch = navigation.location?.search ?? (useOptimistic ? optimistic?.search : "") ?? "";
+  const showPending = Boolean(pendingPath) && isAppPageSwitch(location.pathname, pendingPath || location.pathname);
 
   return (
     <AppProvider apiKey={apiKey}>
@@ -51,7 +88,11 @@ export default function App() {
         )}
         <a href="/app/billing">Plans</a>
       </NavMenu>
-      <Outlet />
+      {showPending && pendingPath ? (
+        <AppPagePending pathname={pendingPath} search={pendingSearch} />
+      ) : (
+        <Outlet />
+      )}
     </AppProvider>
   );
 }

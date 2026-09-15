@@ -32,6 +32,8 @@ import {
   IncrementalTile,
 } from "../components/dashboard";
 import { APP_NAME } from "../constants/branding";
+import { useAppDataLoading } from "../lib/app-nav";
+import { DataLoading } from "../components/data-loading";
 import {
   buildCampaignRows,
   campaignRowsToCsv,
@@ -243,6 +245,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
 export default function Dashboard() {
   const data = useLoaderData<typeof loader>();
   const layout = useRouteLoaderData("routes/app") as AppLayoutData | undefined;
+  const loadingData = useAppDataLoading();
   const { range, tiles, incremental, days, campaignRows, sort, currency, shop, klaviyoConnected, filters, campaigns, variants, gameOptions, queued, showHoldout } =
     data;
 
@@ -292,6 +295,10 @@ export default function Dashboard() {
           showCompare
         />
 
+        {loadingData ? (
+          <DataLoading label="Loading dashboard" />
+        ) : (
+          <s-stack direction="block" gap="large">
         <s-grid gridTemplateColumns="repeat(4, 1fr)" gap="base">
           <Metric
             label="Emails captured"
@@ -347,6 +354,8 @@ export default function Dashboard() {
             </s-unordered-list>
           </s-section>
         ) : null}
+          </s-stack>
+        )}
       </s-stack>
     </s-page>
   );

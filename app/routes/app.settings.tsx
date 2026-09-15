@@ -304,7 +304,7 @@ export default function SettingsPage() {
               <s-text-field name="legalName" label="Legal name" value={legalName} />
               <s-text-field name="termsUrl" label="Terms URL" value={termsUrl} />
               <s-text-field name="privacyUrl" label="Privacy URL" value={privacyUrl} />
-              <s-button-group gap="base">
+              <s-stack direction="inline" gap="base">
                 <s-button type="submit" variant="primary" {...(busy ? { loading: true } : {})}>
                   Save
                 </s-button>
@@ -316,7 +316,7 @@ export default function SettingsPage() {
                 >
                   Import from storefront
                 </s-button>
-              </s-button-group>
+              </s-stack>
             </s-stack>
           </Form>
         </s-section>

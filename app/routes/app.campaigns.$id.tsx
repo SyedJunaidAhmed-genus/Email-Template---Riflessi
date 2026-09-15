@@ -40,6 +40,9 @@ import { REWARD_KINDS, UNIQUE_TRADEOFF } from "../lib/rewards";
 
 export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   const { shop } = await requireShop(request);
+  if (String(params.id) === "new") {
+    throw embeddedRedirect(request, "/app/campaigns?create=1");
+  }
   const campaign = await getCampaign(shop.id, String(params.id));
   if (!campaign) throw new Response("Not found", { status: 404 });
   const rewards = await listRewards(shop.id);

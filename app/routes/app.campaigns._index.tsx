@@ -4,6 +4,7 @@ import type {
   LoaderFunctionArgs,
 } from "react-router";
 import {
+  Form,
   useActionData,
   useLoaderData,
   useNavigate,
@@ -17,12 +18,15 @@ import { documentCollectsPhone } from "@email-popup/schema";
 import { requireShop } from "../lib/require-shop.server";
 import {
   CAMPAIGN_LIST_PAGE_SIZE,
+  createCampaign,
   deleteCampaign,
   getCampaign,
   listCampaignsPage,
+  listTemplates,
   parseCampaignListPage,
   updateCampaign,
 } from "../lib/campaigns.server";
+import { galleryItems } from "../lib/gallery";
 import { getOrCreateDefaultVariant } from "../lib/variants.server";
 import { loadCampaignFacts } from "../lib/analytics.server";
 import { resolveRange } from "../lib/dates";
@@ -68,14 +72,22 @@ function confirmCopy(pending: PendingConfirm | null): { heading: string; body: s
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { shop } = await requireShop(request);
   const url = new URL(request.url);
+  const creating = url.searchParams.get("create") === "1";
   const page = parseCampaignListPage(url.searchParams.get("page"));
   const range = resolveRange("last_30", shop.iana_timezone);
-  const [{ rows: campaigns, total }, facts] = await Promise.all([
-    listCampaignsPage(shop.id, { page, limit: CAMPAIGN_LIST_PAGE_SIZE }),
-    loadCampaignFacts(shop.id, range.start, range.end),
+  const [{ rows: campaigns, total }, facts, templates] = await Promise.all([
+    creating
+      ? Promise.resolve({ rows: [], total: 0, page: 1 })
+      : listCampaignsPage(shop.id, { page, limit: CAMPAIGN_LIST_PAGE_SIZE }),
+    creating
+      ? Promise.resolve({} as Awaited<ReturnType<typeof loadCampaignFacts>>)
+      : loadCampaignFacts(shop.id, range.start, range.end),
+    creating ? listTemplates() : Promise.resolve([]),
   ]);
   return {
     shop,
+    creating,
+    templates,
     campaigns,
     facts,
     page,
@@ -92,6 +104,15 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   const campaignId = String(form.get("campaignId") || "");
   const page = parseCampaignListPage(form.get("page"));
   const listPath = page > 1 ? `/app/campaigns?page=${page}` : "/app/campaigns";
+
+  if (intent === "create") {
+    const campaign = await createCampaign({
+      shopId: shop.id,
+      templateId: String(form.get("templateId") || "") || null,
+      name: String(form.get("templateName") || "New campaign"),
+    });
+    throw embeddedRedirect(request, `/app/campaigns/${campaign.id}`);
+  }
 
   if (intent !== "publish" && intent !== "pause" && intent !== "delete") {
     throw embeddedRedirect(request, listPath);
@@ -132,8 +153,17 @@ function pageHref(page: number, current: URLSearchParams): string {
 }
 
 export default function CampaignsIndex() {
-  const { shop, campaigns, facts, page, total, hasPreviousPage, hasNextPage } =
-    useLoaderData<typeof loader>();
+  const {
+    shop,
+    creating,
+    templates,
+    campaigns,
+    facts,
+    page,
+    total,
+    hasPreviousPage,
+    hasNextPage,
+  } = useLoaderData<typeof loader>();
   const actionData = useActionData<typeof action>();
   const navigation = useNavigation();
   const navigate = useNavigate();
@@ -164,9 +194,75 @@ export default function CampaignsIndex() {
     closeConfirm();
   };
 
+  if (creating) {
+    const gallery = galleryItems();
+    return (
+      <s-page heading="Create campaign">
+        <s-link slot="breadcrumb-actions" href="/app/campaigns">
+          Campaigns
+        </s-link>
+        <s-stack direction="block" gap="large">
+          <s-section heading="Start from a template">
+            <s-paragraph color="subdued">
+              Thirty templates: six flows and five looks. Phone always comes after email.
+            </s-paragraph>
+            <s-grid gridTemplateColumns="repeat(2, 1fr)" gap="base">
+              {gallery.map((item) => (
+                <s-box key={item.id} padding="base" border="base" borderRadius="base">
+                  <s-stack direction="block" gap="small">
+                    {item.badge ? <s-text>{item.badge}</s-text> : null}
+                    <img
+                      src={item.skin.thumbnail}
+                      alt=""
+                      width={320}
+                      height={200}
+                      style={{ width: "100%", height: 120, objectFit: "cover", borderRadius: 8 }}
+                    />
+                    <s-heading>
+                      {item.skeleton.name} · {item.skin.name}
+                    </s-heading>
+                    <s-text color="subdued">{item.skeleton.description}</s-text>
+                    <Form method="post">
+                      <input type="hidden" name="intent" value="create" />
+                      <input type="hidden" name="templateId" value={item.id} />
+                      <input
+                        type="hidden"
+                        name="templateName"
+                        value={`${item.skeleton.name} · ${item.skin.name}`}
+                      />
+                      <s-button type="submit" variant={item.preselected ? "primary" : "secondary"}>
+                        Use template
+                      </s-button>
+                    </Form>
+                  </s-stack>
+                </s-box>
+              ))}
+              {templates.map((template) => (
+                <s-box key={template.id} padding="base" border="base" borderRadius="base">
+                  <s-stack direction="block" gap="small">
+                    <s-heading>{template.name}</s-heading>
+                    <s-text color="subdued">{template.description}</s-text>
+                    <Form method="post">
+                      <input type="hidden" name="intent" value="create" />
+                      <input type="hidden" name="templateId" value={template.id} />
+                      <input type="hidden" name="templateName" value={template.name} />
+                      <s-button type="submit" variant="primary">
+                        Use template
+                      </s-button>
+                    </Form>
+                  </s-stack>
+                </s-box>
+              ))}
+            </s-grid>
+          </s-section>
+        </s-stack>
+      </s-page>
+    );
+  }
+
   return (
     <s-page heading="Campaigns">
-      <s-button slot="primary-action" variant="primary" href="/app/campaigns/new">
+      <s-button slot="primary-action" variant="primary" href="?create=1">
         Create campaign
       </s-button>
       <s-modal
@@ -177,7 +273,7 @@ export default function CampaignsIndex() {
       >
         <s-paragraph>{copy.body}</s-paragraph>
         <s-button slot="secondary-actions" onClick={closeConfirm}>
-          No
+          Cancel
         </s-button>
         <s-button
           slot="primary-action"
@@ -186,7 +282,7 @@ export default function CampaignsIndex() {
           {...(busy ? { loading: true } : {})}
           onClick={confirmPending}
         >
-          Yes
+          Confirm
         </s-button>
       </s-modal>
       <s-stack direction="block" gap="large">
@@ -204,7 +300,7 @@ export default function CampaignsIndex() {
             total === 0 ? (
               <s-paragraph>
                 No campaigns yet.{" "}
-                <s-link href="/app/campaigns/new">Create a campaign</s-link>
+                <s-link href="?create=1">Create a campaign</s-link>
               </s-paragraph>
             ) : (
               <s-paragraph>No campaigns on this page.</s-paragraph>

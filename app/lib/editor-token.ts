@@ -134,10 +134,15 @@ export function readEditorCookie(header: string | null): string | undefined {
   return undefined;
 }
 
+export function editorAppOrigin(envUrl: string | undefined, requestOrigin: string): string {
+  return (envUrl || requestOrigin).replace(/\/$/, "");
+}
+
+/** Absolute /editor/:id?t= so App Bridge treats it as remote, not an in-admin path. */
 export function editorUrl(origin: string, variantId: string, jwt: string): string {
   const url = new URL(`/editor/${variantId}`, origin);
   url.searchParams.set("t", jwt);
-  return url.pathname + url.search;
+  return url.toString();
 }
 
 export function shopQueryIsNotAuth(url: URL): boolean {

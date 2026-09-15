@@ -1,7 +1,9 @@
 /* eslint-env node */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { readFileSync } from "node:fs";
 import {
+  editorAppOrigin,
   editorUrl,
   mintEditorJwt,
   mintEditorSession,
@@ -41,13 +43,23 @@ test("editor session cookie lasts 8 hours and is bound to the variant", () => {
   assert.equal(readEditorSession(token, secret, now + 9 * 60 * 60 * 1000), null);
 });
 
-test("open URL is /editor/:id?t= and shop is never used as auth", () => {
+test("open URL is absolute /editor/:id?t= and shop is never used as auth", () => {
   const url = editorUrl("https://app.example", "var-1", "abc.def.ghi");
-  assert.equal(url.startsWith("/editor/var-1?"), true);
+  assert.equal(url.startsWith("https://app.example/editor/var-1?"), true);
   assert.match(url, /[?&]t=/);
   assert.equal(url.includes("shop="), false);
+  assert.equal(editorAppOrigin("https://app.example/", "http://localhost:3000"), "https://app.example");
+  assert.equal(editorAppOrigin(undefined, "https://app.example"), "https://app.example");
   assert.equal(shopQueryIsNotAuth(new URL("https://app.example/editor/x?shop=a.myshopify.com")), true);
   assert.equal(shopQueryIsNotAuth(new URL("https://app.example/editor/x?t=jwt")), false);
+});
+
+test("campaign openEditor mints an absolute URL and opens it in a new tab", () => {
+  const route = readFileSync(new URL("../routes/app.campaigns.$id.tsx", import.meta.url), "utf8");
+  assert.match(route, /editorAppOrigin\(/);
+  assert.match(route, /SHOPIFY_APP_URL/);
+  assert.match(route, /window\.open\("about:blank", "_blank"\)/);
+  assert.match(route, /popup\.location\.replace\(url\)/);
 });
 
 test("starter editor document validates", async () => {

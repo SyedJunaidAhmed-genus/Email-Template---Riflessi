@@ -4,7 +4,7 @@ import type {
   LoaderFunctionArgs,
 } from "react-router";
 import { Form, useActionData, useLoaderData, useNavigation } from "react-router";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { requireShop } from "../lib/require-shop.server";
 import {
@@ -12,7 +12,7 @@ import {
   getCampaign,
   updateCampaign,
 } from "../lib/campaigns.server";
-import { editorUrl, mintEditorJwt } from "../lib/editor-token";
+import { editorAppOrigin, editorUrl, mintEditorJwt } from "../lib/editor-token";
 import { getOrCreateDefaultVariant, getVariant } from "../lib/variants.server";
 import {
   addTestVariant,
@@ -201,7 +201,7 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
       { shopId: shop.id, variantId: variant.id, userId },
       secret,
     );
-    const origin = new URL(request.url).origin;
+    const origin = editorAppOrigin(process.env.SHOPIFY_APP_URL, new URL(request.url).origin);
     return { editorUrl: editorUrl(origin, variant.id, token) };
   }
 
@@ -281,14 +281,32 @@ export default function CampaignEditor() {
   const { campaign, rewards, variants, ab, previewDocument } = useLoaderData<typeof loader>();
   const actionData = useActionData<typeof action>();
   const navigation = useNavigation();
+  const editorWindowRef = useRef<Window | null>(null);
   const config = campaign.config;
   const busy = navigation.state !== "idle";
 
   useEffect(() => {
+    const popup = editorWindowRef.current;
     if (actionData && "editorUrl" in actionData && actionData.editorUrl) {
-      window.open(actionData.editorUrl, "_blank");
+      const url = actionData.editorUrl;
+      editorWindowRef.current = null;
+      if (popup && popup !== window && !popup.closed) {
+        popup.location.replace(url);
+        popup.focus();
+        return;
+      }
+      window.open(url, "_blank");
+      return;
+    }
+    if (actionData && "error" in actionData && popup && !popup.closed) {
+      popup.close();
+      editorWindowRef.current = null;
     }
   }, [actionData]);
+
+  const captureEditorWindow = () => {
+    editorWindowRef.current = window.open("about:blank", "_blank");
+  };
 
   return (
     <s-page heading={campaign.name}>
@@ -305,7 +323,12 @@ export default function CampaignEditor() {
           <s-stack direction="block" gap="large">
         <Form method="post">
           <input type="hidden" name="intent" value="openEditor" />
-          <s-button type="submit" variant="primary" {...(busy ? { loading: true } : {})}>
+          <s-button
+            type="submit"
+            variant="primary"
+            {...(busy ? { loading: true } : {})}
+            onClick={captureEditorWindow}
+          >
             Open editor
           </s-button>
         </Form>
@@ -347,7 +370,11 @@ export default function CampaignEditor() {
                           <Form method="post">
                             <input type="hidden" name="intent" value="openEditor" />
                             <input type="hidden" name="variantId" value={row.id} />
-                            <s-button type="submit" {...(busy ? { loading: true } : {})}>
+                            <s-button
+                              type="submit"
+                              {...(busy ? { loading: true } : {})}
+                              onClick={captureEditorWindow}
+                            >
                               Edit
                             </s-button>
                           </Form>

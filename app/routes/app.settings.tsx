@@ -1,5 +1,5 @@
 import type { ActionFunctionArgs, HeadersFunction, LoaderFunctionArgs } from "react-router";
-import { Form, useLoaderData, useNavigation, useRouteLoaderData } from "react-router";
+import { Form, useLoaderData, useNavigation, useRouteLoaderData, useSubmit } from "react-router";
 import type { Session } from "@shopify/shopify-api";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { requireShop } from "../lib/require-shop.server";
@@ -240,6 +240,7 @@ export default function SettingsPage() {
     useLoaderData<typeof loader>();
   const layout = useRouteLoaderData("routes/app") as AppLayoutData | undefined;
   const navigation = useNavigation();
+  const submit = useSubmit();
   const busy = navigation.state !== "idle";
   const embedUrl =
     layout?.shop && layout?.apiKey
@@ -303,16 +304,20 @@ export default function SettingsPage() {
               <s-text-field name="legalName" label="Legal name" value={legalName} />
               <s-text-field name="termsUrl" label="Terms URL" value={termsUrl} />
               <s-text-field name="privacyUrl" label="Privacy URL" value={privacyUrl} />
-              <s-button type="submit" variant="primary" {...(busy ? { loading: true } : {})}>
-                Save
-              </s-button>
+              <s-button-group gap="base">
+                <s-button type="submit" variant="primary" {...(busy ? { loading: true } : {})}>
+                  Save
+                </s-button>
+                <s-button
+                  type="button"
+                  variant="secondary"
+                  {...(busy ? { loading: true } : {})}
+                  onClick={() => submit({ intent: "import_storefront" }, { method: "post" })}
+                >
+                  Import from storefront
+                </s-button>
+              </s-button-group>
             </s-stack>
-          </Form>
-          <Form method="post">
-            <input type="hidden" name="intent" value="import_storefront" />
-            <s-button type="submit" variant="secondary" {...(busy ? { loading: true } : {})}>
-              Import from storefront
-            </s-button>
           </Form>
         </s-section>
         <s-section heading="Compliance">

@@ -1,6 +1,7 @@
 import supabase from "../db.server";
 import { bustCampaignsCache } from "./delivery";
 import { campaignUpdateFields, type CampaignPatch } from "./campaign-patch";
+import { CAMPAIGN_LIST_PAGE_SIZE, parseCampaignListPage } from "./campaigns";
 import {
   DEFAULT_CAMPAIGN_CONFIG,
   type CampaignConfig,
@@ -78,6 +79,8 @@ export async function getTemplate(id: string): Promise<TemplateRecord | null> {
   return data ? toTemplate(data as Record<string, unknown>) : null;
 }
 
+export { CAMPAIGN_LIST_PAGE_SIZE, parseCampaignListPage };
+
 export async function listCampaigns(shopId: string): Promise<CampaignRecord[]> {
   const { data, error } = await supabase
     .from("campaigns")
@@ -86,6 +89,32 @@ export async function listCampaigns(shopId: string): Promise<CampaignRecord[]> {
     .order("updated_at", { ascending: false });
   if (error) throw new Error(error.message);
   return (data ?? []).map((row) => toCampaign(row as Record<string, unknown>));
+}
+
+export async function listCampaignsPage(
+  shopId: string,
+  input: { page?: number; limit?: number } = {},
+): Promise<{ rows: CampaignRecord[]; total: number; page: number }> {
+  const limit = Math.min(Math.max(1, input.limit ?? CAMPAIGN_LIST_PAGE_SIZE), 100);
+  const page = parseCampaignListPage(input.page);
+  const offset = (page - 1) * limit;
+  const countQuery = await supabase
+    .from("campaigns")
+    .select("id", { count: "exact", head: true })
+    .eq("shop_id", shopId);
+  if (countQuery.error) throw new Error(countQuery.error.message);
+  const { data, error } = await supabase
+    .from("campaigns")
+    .select("*")
+    .eq("shop_id", shopId)
+    .order("updated_at", { ascending: false })
+    .range(offset, offset + limit - 1);
+  if (error) throw new Error(error.message);
+  return {
+    rows: (data ?? []).map((row) => toCampaign(row as Record<string, unknown>)),
+    total: countQuery.count ?? 0,
+    page,
+  };
 }
 
 export async function getCampaign(

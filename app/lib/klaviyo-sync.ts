@@ -64,6 +64,38 @@ export function signupEventProperties(input: {
   };
 }
 
+export function klaviyoSubscribeProfile(input: {
+  email: string | null;
+  phone: string | null;
+  subscriptions: Record<string, unknown>;
+}): { type: "profile"; attributes: Record<string, unknown> } {
+  return {
+    type: "profile",
+    attributes: {
+      ...(input.email ? { email: input.email } : {}),
+      ...(input.phone ? { phone_number: input.phone } : {}),
+      subscriptions: input.subscriptions,
+    },
+  };
+}
+
+export function klaviyoProfileImportAttributes(input: {
+  email: string | null;
+  phone: string | null;
+  firstName: string | null;
+  lastName: string | null;
+  properties: Record<string, string>;
+}): Record<string, unknown> | null {
+  if (!input.email && !input.phone) return null;
+  return {
+    ...(input.email ? { email: input.email } : {}),
+    ...(input.phone ? { phone_number: input.phone } : {}),
+    ...(input.firstName ? { first_name: input.firstName } : {}),
+    ...(input.lastName ? { last_name: input.lastName } : {}),
+    ...(Object.keys(input.properties).length > 0 ? { properties: input.properties } : {}),
+  };
+}
+
 export function shouldSubscribeEmail(input: {
   email: string | null;
   emailConsent: boolean;

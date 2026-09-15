@@ -19,7 +19,9 @@ import {
 } from "./klaviyo-oauth";
 import {
   KLAVIYO_SIGNUP_EVENT,
+  klaviyoProfileImportAttributes,
   klaviyoProfileProperties,
+  klaviyoSubscribeProfile,
   resolveKlaviyoLists,
   shouldSubscribeEmail,
   shouldSubscribeSms,
@@ -667,6 +669,17 @@ function answersOf(row: ClaimedSubscriber): Record<string, unknown> {
   return { ...fromColumn, ...fromExtra };
 }
 
+function klaviyoApiError(kind: string, status: number, body: string): Error {
+  try {
+    const json = JSON.parse(body) as { errors?: Array<{ detail?: string; title?: string }> };
+    const detail = json.errors?.[0]?.detail || json.errors?.[0]?.title;
+    if (detail) return new Error(`Klaviyo ${kind} failed (${status}): ${detail}`);
+  } catch {
+    /* ignore non-JSON bodies */
+  }
+  return new Error(`Klaviyo ${kind} failed (${status}): ${body.slice(0, 200)}`);
+}
+
 async function postBulkToList(
   account: KlaviyoAccount,
   listId: string,
@@ -679,6 +692,21 @@ async function postBulkToList(
         type: "profile-subscription-bulk-create-job",
         attributes: { profiles: { data: profiles } },
         relationships: { list: { data: { type: "list", id: listId } } },
+      },
+    }),
+  });
+}
+
+async function postProfileImport(
+  account: KlaviyoAccount,
+  attributes: Record<string, unknown>,
+): Promise<Response> {
+  return klaviyoAccountFetch(account, "/profile-import", {
+    method: "POST",
+    body: JSON.stringify({
+      data: {
+        type: "profile",
+        attributes,
       },
     }),
   });
@@ -726,6 +754,12 @@ export async function flushKlaviyoForShop(shopId: string) {
     .eq("klaviyo_status", "syncing")
     .lt("updated_at", new Date(Date.now() - 10 * 60 * 1000).toISOString());
 
+  await supabase
+    .from("subscribers")
+    .update({ klaviyo_status: "pending", klaviyo_error: null })
+    .eq("shop_id", shopId)
+    .eq("klaviyo_status", "error");
+
   const { data, error } = await supabase.rpc("claim_klaviyo_subscribers", {
     p_shop_id: shopId,
     max_n: 100,
@@ -737,6 +771,7 @@ export async function flushKlaviyoForShop(shopId: string) {
   const ids = subscribers.map((row) => row.id);
   const emailJobs = new Map<string, Array<{ type: "profile"; attributes: Record<string, unknown> }>>();
   const smsJobs = new Map<string, Array<{ type: "profile"; attributes: Record<string, unknown> }>>();
+  const profileImports: Record<string, unknown>[] = [];
   const shopLists = {
     emailListId: account.email_list_id || account.list_id,
     smsListId: account.sms_list_id,
@@ -763,16 +798,14 @@ export async function flushKlaviyoForShop(shopId: string) {
         rewardCode: typeof extra.rewardCode === "string" ? extra.rewardCode : null,
         answers,
       });
-      const base = {
-        type: "profile" as const,
-        attributes: {
-          ...(row.email ? { email: row.email } : {}),
-          ...(row.phone ? { phone_number: row.phone } : {}),
-          ...(row.first_name ? { first_name: row.first_name } : {}),
-          ...(row.last_name ? { last_name: row.last_name } : {}),
-          properties,
-        },
-      };
+      const importAttributes = klaviyoProfileImportAttributes({
+        email: row.email,
+        phone: row.phone,
+        firstName: row.first_name,
+        lastName: row.last_name,
+        properties,
+      });
+      if (importAttributes) profileImports.push(importAttributes);
       if (
         shouldSubscribeEmail({
           email: row.email,
@@ -782,13 +815,13 @@ export async function flushKlaviyoForShop(shopId: string) {
         lists.emailListId
       ) {
         const bucket = emailJobs.get(lists.emailListId) || [];
-        bucket.push({
-          ...base,
-          attributes: {
-            ...base.attributes,
+        bucket.push(
+          klaviyoSubscribeProfile({
+            email: row.email,
+            phone: row.phone,
             subscriptions: { email: { marketing: { consent: "SUBSCRIBED" } } },
-          },
-        });
+          }),
+        );
         emailJobs.set(lists.emailListId, bucket);
       }
       if (
@@ -800,14 +833,22 @@ export async function flushKlaviyoForShop(shopId: string) {
         lists.smsListId
       ) {
         const bucket = smsJobs.get(lists.smsListId) || [];
-        bucket.push({
-          ...base,
-          attributes: {
-            ...base.attributes,
+        bucket.push(
+          klaviyoSubscribeProfile({
+            email: row.email,
+            phone: row.phone,
             subscriptions: { sms: { marketing: { consent: "SUBSCRIBED" } } },
-          },
-        });
+          }),
+        );
         smsJobs.set(lists.smsListId, bucket);
+      }
+    }
+
+    for (const attributes of profileImports) {
+      const response = await postProfileImport(account, attributes);
+      if (!response.ok) {
+        const body = await response.text();
+        throw klaviyoApiError("profile sync", response.status, body);
       }
     }
 
@@ -815,14 +856,14 @@ export async function flushKlaviyoForShop(shopId: string) {
       const response = await postBulkToList(account, listId, profiles);
       if (!response.ok) {
         const body = await response.text();
-        throw new Error(`Klaviyo email sync failed (${response.status}): ${body.slice(0, 400)}`);
+        throw klaviyoApiError("email sync", response.status, body);
       }
     }
     for (const [listId, profiles] of smsJobs) {
       const response = await postBulkToList(account, listId, profiles);
       if (!response.ok) {
         const body = await response.text();
-        throw new Error(`Klaviyo SMS sync failed (${response.status}): ${body.slice(0, 400)}`);
+        throw klaviyoApiError("SMS sync", response.status, body);
       }
     }
 

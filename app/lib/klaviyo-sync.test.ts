@@ -4,7 +4,9 @@ import { test } from "node:test";
 import {
   KLAVIYO_LIST_HELP,
   KLAVIYO_SIGNUP_EVENT,
+  klaviyoProfileImportAttributes,
   klaviyoProfileProperties,
+  klaviyoSubscribeProfile,
   resolveKlaviyoLists,
   shouldSubscribeEmail,
   shouldSubscribeSms,
@@ -79,5 +81,42 @@ test("SMS subscribe requires consent and a list", () => {
   assert.equal(
     shouldSubscribeSms({ phone: "+15551212", smsConsent: false, smsListId: "L" }),
     false,
+  );
+});
+
+test("list subscribe payloads omit profile properties", () => {
+  const profile = klaviyoSubscribeProfile({
+    email: "a@b.com",
+    phone: "+15551212",
+    subscriptions: { email: { marketing: { consent: "SUBSCRIBED" } } },
+  });
+  assert.equal(profile.attributes.email, "a@b.com");
+  assert.equal(profile.attributes.properties, undefined);
+  assert.equal(profile.attributes.first_name, undefined);
+});
+
+test("profile import carries names and quiz properties", () => {
+  const attributes = klaviyoProfileImportAttributes({
+    email: "a@b.com",
+    phone: null,
+    firstName: "Ada",
+    lastName: "Lovelace",
+    properties: { ep_campaign: "c1", ep_answer_size: "M" },
+  });
+  assert.deepEqual(attributes, {
+    email: "a@b.com",
+    first_name: "Ada",
+    last_name: "Lovelace",
+    properties: { ep_campaign: "c1", ep_answer_size: "M" },
+  });
+  assert.equal(
+    klaviyoProfileImportAttributes({
+      email: null,
+      phone: null,
+      firstName: "Ada",
+      lastName: null,
+      properties: {},
+    }),
+    null,
   );
 });

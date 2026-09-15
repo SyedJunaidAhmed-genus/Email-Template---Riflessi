@@ -18,7 +18,9 @@ test("Klaviyo secrets are encrypted and never selected for the admin UI", () => 
   assert.match(klaviyo, /decryptSecret/);
   assert.match(klaviyo, /Bearer /);
   assert.match(klaviyo, /Klaviyo-API-Key/);
-  assert.match(klaviyo, /KLAVIYO_REVOKE_URL/);
+  assert.match(klaviyo, /profile-import/);
+  assert.match(klaviyo, /klaviyoSubscribeProfile/);
+  assert.match(klaviyo, /klaviyoProfileImportAttributes/);
   assert.match(klaviyo, /grant_type: "refresh_token"/);
   const getAccount = klaviyo.slice(
     klaviyo.indexOf("export async function getKlaviyoAccount"),

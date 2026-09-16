@@ -58,10 +58,11 @@ type AppLayoutData = {
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { shop } = await requireShop(request);
   const campaigns = await listCampaigns(shop.id);
-  if (campaigns.length === 0) {
-    throw embeddedRedirect(request, "/app/setup");
-  }
   const url = new URL(request.url);
+  if (campaigns.length === 0) {
+    const subscribed = url.searchParams.get("subscribed") === "true";
+    throw embeddedRedirect(request, subscribed ? "/app/setup?subscribed=true" : "/app/setup");
+  }
   const range = resolveRange(
     url.searchParams.get("range"),
     shop.iana_timezone,

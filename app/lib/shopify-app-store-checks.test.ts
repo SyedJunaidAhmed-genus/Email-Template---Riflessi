@@ -27,6 +27,14 @@ test("auth login does not ask merchants to type a shop domain", () => {
   assert.match(source, /Installation always starts on Shopify/);
 });
 
+test("Shopify billing plans do not include a free trial", () => {
+  const source = readApp("app/shopify.server.ts");
+  const billingPage = readApp("app/routes/app.billing.tsx");
+  assert.doesNotMatch(source, /trialDays/);
+  assert.doesNotMatch(billingPage, /free trial/i);
+  assert.doesNotMatch(billingPage, /trialDays/);
+});
+
 test("document head loads App Bridge from Shopify CDN before other scripts", () => {
   const source = readApp("app/root.tsx");
   const constants = readApp("app/lib/app-bridge-document.ts");

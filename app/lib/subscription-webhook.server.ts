@@ -1,3 +1,4 @@
+import { invalidateBillingContext } from "./billing.server";
 import { clearShopPlan, updateShopPlan } from "./shop.server";
 import {
   parseSubscriptionPrice,
@@ -28,6 +29,7 @@ export async function handleAppSubscriptionUpdate(
   });
 
   await applySubscriptionState(shopDomain, sub);
+  invalidateBillingContext(shopDomain);
 }
 
 async function applySubscriptionState(

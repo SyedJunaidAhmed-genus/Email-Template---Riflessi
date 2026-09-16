@@ -10,13 +10,10 @@ import { SupabaseSessionStorage } from "./lib/session-storage.server";
 import { enqueueJob, processShopJobs } from "./lib/jobs.server";
 import { upsertShopFromSession } from "./lib/shop.server";
 import {
-  GROWTH_ANNUAL,
   GROWTH_PLAN,
-  PLAN_PRICES_ANNUAL,
   PLAN_PRICES_MONTHLY,
-  STARTER_ANNUAL,
+  SCALE_PLAN,
   STARTER_PLAN,
-  UNLIMITED_ANNUAL,
   UNLIMITED_PLAN,
 } from "./constants/billing";
 import { REQUIRED_SCOPES } from "./lib/access-scopes";
@@ -74,30 +71,12 @@ const shopify = shopifyApp({
         },
       ],
     },
-    [STARTER_ANNUAL]: {
+    [SCALE_PLAN]: {
       lineItems: [
         {
-          amount: PLAN_PRICES_ANNUAL[STARTER_ANNUAL],
+          amount: PLAN_PRICES_MONTHLY[SCALE_PLAN],
           currencyCode: "USD",
-          interval: BillingInterval.Annual,
-        },
-      ],
-    },
-    [GROWTH_ANNUAL]: {
-      lineItems: [
-        {
-          amount: PLAN_PRICES_ANNUAL[GROWTH_ANNUAL],
-          currencyCode: "USD",
-          interval: BillingInterval.Annual,
-        },
-      ],
-    },
-    [UNLIMITED_ANNUAL]: {
-      lineItems: [
-        {
-          amount: PLAN_PRICES_ANNUAL[UNLIMITED_ANNUAL],
-          currencyCode: "USD",
-          interval: BillingInterval.Annual,
+          interval: BillingInterval.Every30Days,
         },
       ],
     },
@@ -147,7 +126,5 @@ export {
   STARTER_PLAN,
   GROWTH_PLAN,
   UNLIMITED_PLAN,
-  STARTER_ANNUAL,
-  GROWTH_ANNUAL,
-  UNLIMITED_ANNUAL,
+  SCALE_PLAN,
 } from "./constants/billing";

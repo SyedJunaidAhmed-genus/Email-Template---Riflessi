@@ -8,9 +8,7 @@ import {
   useActionData,
   useLoaderData,
   useNavigation,
-  useSearchParams,
 } from "react-router";
-import { useState } from "react";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { authenticate } from "../shopify.server";
 import {
@@ -18,29 +16,39 @@ import {
   getBillingContext,
   resolveBillingIsTest,
   buildBillingReturnUrl,
+  invalidateBillingContext,
 } from "../lib/billing.server";
-import { updateShopPlan, getOrCreateShop } from "../lib/shop.server";
+import {
+  billingHomePath,
+  isBillingReturn,
+} from "../lib/billing-gate";
+import { getOrCreateShop } from "../lib/shop.server";
 import { recordBillingHistory } from "../lib/billing-history.server";
+import { embeddedRedirect } from "../lib/embedded-app.server";
 import {
   PLAN_PRICES_MONTHLY,
-  PLAN_PRICES_ANNUAL,
-  ANNUAL_DISCOUNT,
+  PLAN_VISITORS,
   ALL_PLANS,
   STARTER_PLAN,
   GROWTH_PLAN,
   UNLIMITED_PLAN,
-  toAnnualPlan,
-  monthlyEquivalent,
+  SCALE_PLAN,
   type PlanName,
-  type MonthlyPlanName,
 } from "../constants/billing";
 import { APP_NAME } from "../constants/branding";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { session, billing, admin } = await authenticate.admin(request);
+  const url = new URL(request.url);
+  const billingReturn = isBillingReturn(url);
   const billingContext = await getBillingContext(billing, session.shop, admin, {
     pauseWhenUnpaid: false,
+    skipCache: billingReturn,
   });
+
+  if (billingReturn && billingContext.hasPaidPlan) {
+    throw embeddedRedirect(request, billingHomePath());
+  }
 
   return {
     billingContext,
@@ -80,7 +88,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
         status: "CANCELLED",
         eventSource: "cancel",
       });
-      return { success: "Subscription cancelled." };
+      return { success: "Subscription cancelled.", cancelled: true as const };
     } catch (error) {
       return {
         error:
@@ -100,12 +108,10 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   const returnUrl = await buildBillingReturnUrl(
     admin,
     session.shop,
-    "/app/billing",
+    "/app",
     { subscribed: "true" },
     { host: new URL(request.url).searchParams.get("host") },
   );
-
-  await updateShopPlan(session.shop, plan);
 
   await recordBillingHistory({
     shopDomain: session.shop,
@@ -113,6 +119,8 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     status: "PENDING",
     eventSource: "subscribe",
   });
+
+  invalidateBillingContext(session.shop);
 
   const isTest = await resolveBillingIsTest(admin);
 
@@ -124,61 +132,59 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 };
 
 const PLAN_TIERS: Array<{
-  monthlyId: MonthlyPlanName;
+  planId: PlanName;
   name: string;
-  description: string;
   features: string[];
 }> = [
   {
-    monthlyId: STARTER_PLAN,
+    planId: STARTER_PLAN,
     name: "Starter",
-    description: "Email capture popups for growing stores",
     features: [
-      "All popup templates",
-      "Email + SMS capture",
-      "Klaviyo sync",
-      "Campaign analytics",
+      "All features",
+      PLAN_VISITORS[STARTER_PLAN].cap,
+      "Live chat & email support",
+      "Capture email and SMS",
     ],
   },
   {
-    monthlyId: GROWTH_PLAN,
+    planId: GROWTH_PLAN,
     name: "Growth",
-    description: "Higher volume list growth",
     features: [
-      "Everything in Starter",
-      "Multiple published campaigns",
-      "Faster Klaviyo drain",
-      "Priority support",
+      "All features",
+      PLAN_VISITORS[GROWTH_PLAN].cap,
+      "Live chat & email support",
+      "Capture email and SMS",
     ],
   },
   {
-    monthlyId: UNLIMITED_PLAN,
+    planId: UNLIMITED_PLAN,
     name: "Unlimited",
-    description: "High-traffic stores and brands",
     features: [
-      "Everything in Growth",
-      "Unlimited campaigns",
-      "Gaming templates (when added)",
-      "Highest sync throughput",
+      "All features",
+      PLAN_VISITORS[UNLIMITED_PLAN].cap,
+      "Live chat & email support",
+      "Capture email and SMS",
+    ],
+  },
+  {
+    planId: SCALE_PLAN,
+    name: "Scale",
+    features: [
+      "All features",
+      PLAN_VISITORS[SCALE_PLAN].cap,
+      "Live chat & email support",
+      "Capture email and SMS",
     ],
   },
 ];
-
-function planIdForInterval(
-  monthlyId: MonthlyPlanName,
-  interval: "monthly" | "annual",
-): PlanName {
-  if (interval === "monthly") return monthlyId;
-  return toAnnualPlan(monthlyId);
-}
 
 export default function BillingPage() {
   const { billingContext } = useLoaderData<typeof loader>();
   const actionData = useActionData<typeof action>();
   const navigation = useNavigation();
-  const [searchParams] = useSearchParams();
-  const [interval, setInterval] = useState<"monthly" | "annual">("monthly");
-  const justSubscribed = searchParams.get("subscribed") === "true";
+  const cancelled = Boolean(actionData && "cancelled" in actionData && actionData.cancelled);
+  const hasPaidPlan = billingContext.hasPaidPlan && !cancelled;
+  const currentPlan = hasPaidPlan ? billingContext.currentPlan : null;
 
   function subscribeButtonLabel(isCurrent: boolean) {
     if (isCurrent) return "Current plan";
@@ -188,21 +194,13 @@ export default function BillingPage() {
   return (
     <s-page heading="Choose your plan">
       <s-stack direction="block" gap="large">
-      {!billingContext.hasPaidPlan && (
+      {!hasPaidPlan && (
         <s-section>
           <s-banner tone="info">
             <s-text>
               {APP_NAME} requires a paid subscription. Choose a plan to publish
               popups and sync subscribers to Klaviyo.
             </s-text>
-          </s-banner>
-        </s-section>
-      )}
-
-      {justSubscribed && (
-        <s-section>
-          <s-banner tone="success">
-            <s-text>Subscription approved. Your plan is now active.</s-text>
           </s-banner>
         </s-section>
       )}
@@ -228,12 +226,12 @@ export default function BillingPage() {
         </s-banner>
       )}
 
-      {billingContext.hasPaidPlan && billingContext.currentPlan && (
+      {hasPaidPlan && currentPlan && (
         <s-section heading="Current subscription">
           <s-stack direction="block" gap="base">
             <s-banner tone="success">
               <s-text>
-                Active plan: <strong>{billingContext.currentPlan}</strong>
+                Active plan: <strong>{currentPlan}</strong>
                 {billingContext.subscription?.status
                   ? ` (${billingContext.subscription.status.toLowerCase()})`
                   : ""}
@@ -257,61 +255,24 @@ export default function BillingPage() {
       )}
 
       <s-section>
-        <s-banner tone="info">
-          <s-text>
-            Save {ANNUAL_DISCOUNT * 100}% with annual billing compared to 12
-            monthly payments.
-          </s-text>
-        </s-banner>
-
-        <div className="interval-toggle">
-          <button
-            type="button"
-            className={`interval-btn ${interval === "monthly" ? "interval-btn--active" : ""}`}
-            onClick={() => setInterval("monthly")}
-          >
-            Monthly
-          </button>
-          <button
-            type="button"
-            className={`interval-btn ${interval === "annual" ? "interval-btn--active" : ""}`}
-            onClick={() => setInterval("annual")}
-          >
-            Annual
-            <span className="save-badge">Save 20%</span>
-          </button>
-        </div>
-
         <div className="plans-grid">
           {PLAN_TIERS.map((tier) => {
-            const planId = planIdForInterval(tier.monthlyId, interval);
-            const monthlyPrice = PLAN_PRICES_MONTHLY[tier.monthlyId];
-            const annualPrice = PLAN_PRICES_ANNUAL[toAnnualPlan(tier.monthlyId)];
-            const isCurrent = billingContext.currentPlan === planId;
+            const monthlyPrice = PLAN_PRICES_MONTHLY[tier.planId];
+            const isCurrent = currentPlan === tier.planId;
+            const visitors = PLAN_VISITORS[tier.planId];
 
             return (
               <div
-                key={planId}
+                key={tier.planId}
                 className={`plan-card ${isCurrent ? "plan-card--current" : ""}`}
               >
+                <p className="plan-visitors">{visitors.label}</p>
                 <h3 className="plan-name">{tier.name}</h3>
                 <div className="plan-price">
-                  {interval === "monthly" ? (
-                    <>
-                      <span className="plan-amount">${monthlyPrice}</span>
-                      <span className="plan-period">/month</span>
-                    </>
-                  ) : (
-                    <>
-                      <span className="plan-amount">${annualPrice}</span>
-                      <span className="plan-period">/year</span>
-                      <span className="plan-equiv">
-                        ${monthlyEquivalent(annualPrice)}/mo billed annually
-                      </span>
-                    </>
-                  )}
+                  <span className="plan-amount">${monthlyPrice}</span>
+                  <span className="plan-period">/month</span>
                 </div>
-                <p className="plan-desc">{tier.description}</p>
+                <p className="plan-desc">Features</p>
                 <ul className="plan-features">
                   {tier.features.map((feature) => (
                     <li key={feature}>{feature}</li>
@@ -319,7 +280,7 @@ export default function BillingPage() {
                 </ul>
                 <Form method="post" className="plan-form">
                   <input type="hidden" name="intent" value="subscribe" />
-                  <input type="hidden" name="plan" value={planId} />
+                  <input type="hidden" name="plan" value={tier.planId} />
                   <s-button
                     type="submit"
                     variant="secondary"
@@ -342,43 +303,9 @@ export default function BillingPage() {
 }
 
 const planStyles = `
-  .interval-toggle {
-    display: inline-flex;
-    background: #f6f6f7;
-    border-radius: 10px;
-    padding: 4px;
-    margin-bottom: 24px;
-    gap: 4px;
-  }
-  .interval-btn {
-    border: none;
-    background: transparent;
-    padding: 10px 20px;
-    border-radius: 8px;
-    font-size: 14px;
-    font-weight: 600;
-    cursor: pointer;
-    color: #616161;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-  .interval-btn--active {
-    background: #fff;
-    color: #202223;
-    box-shadow: 0 1px 3px rgba(0,0,0,0.1);
-  }
-  .save-badge {
-    background: #008060;
-    color: #fff;
-    font-size: 10px;
-    font-weight: 700;
-    padding: 2px 6px;
-    border-radius: 4px;
-  }
   .plans-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
     gap: 24px;
   }
   .plan-card {
@@ -396,17 +323,16 @@ const planStyles = `
     transform: translateY(-2px);
   }
   .plan-card--current { background: #f6f6f7; }
+  .plan-visitors {
+    font-size: 14px;
+    font-weight: 600;
+    color: #616161;
+    margin: 0 0 4px;
+  }
   .plan-name { font-size: 20px; font-weight: 700; margin: 0 0 8px; }
   .plan-price { margin-bottom: 12px; }
   .plan-amount { font-size: 36px; font-weight: 800; color: #202223; }
   .plan-period { font-size: 14px; color: #616161; margin-left: 4px; }
-  .plan-equiv {
-    display: block;
-    font-size: 12px;
-    color: #008060;
-    font-weight: 600;
-    margin-top: 4px;
-  }
   .plan-desc { font-size: 14px; color: #616161; margin: 0 0 16px; line-height: 1.5; }
   .plan-features { list-style: none; padding: 0; margin: 0 0 20px; flex: 1; }
   .plan-features li {

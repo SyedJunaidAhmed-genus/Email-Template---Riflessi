@@ -1,4 +1,9 @@
 import { ALL_PLANS, type PlanName } from "../constants/billing";
+import {
+  billingGateAction,
+  isBillingReturn,
+  unpaidBillingPath,
+} from "./billing-gate";
 import { clearShopPlan, getOrCreateShop, updateShopPlan } from "./shop.server";
 import { embeddedRedirect } from "./embedded-app.server";
 
@@ -53,7 +58,7 @@ const LAUNCH_URL_QUERY = `#graphql
 export async function buildBillingReturnUrl(
   admin: AdminGraphql,
   shop: string,
-  path = "/app/billing",
+  path = "/app",
   params: Record<string, string> = {},
   options?: { host?: string | null },
 ): Promise<string> {
@@ -114,6 +119,10 @@ const billingContextCache = new Map<
   { expires: number; value: Promise<BillingContextResult> }
 >();
 
+export function invalidateBillingContext(shopDomain: string) {
+  billingContextCache.delete(shopDomain);
+}
+
 async function loadBillingContext(
   billing: { check: (options: Record<string, unknown>) => Promise<unknown> },
   shopDomain: string,
@@ -139,15 +148,18 @@ async function loadBillingContext(
   }
 
   const subscription = billingCheck.appSubscriptions[0] ?? null;
+  const hasPaidPlan = billingCheck.hasActivePayment;
   const currentPlan =
     (subscription?.name as PlanName) ?? (shop.billing_plan_name as PlanName | null);
-  const hasPaidPlan = billingCheck.hasActivePayment;
-  const requiresBillingGate = !hasPaidPlan;
+
+  if (hasPaidPlan && subscription) {
+    await updateShopPlan(shopDomain, subscription.name, subscription.id);
+  }
 
   return {
     hasActivePlan: hasPaidPlan,
     hasPaidPlan,
-    requiresBillingGate,
+    requiresBillingGate: !hasPaidPlan,
     currentPlan: hasPaidPlan ? currentPlan : null,
     billingAvailable,
     subscription,
@@ -158,9 +170,13 @@ export async function getBillingContext(
   billing: { check: (options: Record<string, unknown>) => Promise<unknown> },
   shopDomain: string,
   admin: AdminGraphql,
-  _options?: { pauseWhenUnpaid?: boolean },
+  options?: { pauseWhenUnpaid?: boolean; skipCache?: boolean },
 ): Promise<BillingContextResult> {
   const key = shopDomain;
+  if (options?.skipCache) {
+    billingContextCache.delete(key);
+  }
+
   const now = Date.now();
   const cached = billingContextCache.get(key);
   if (cached && cached.expires > now) {
@@ -179,12 +195,16 @@ export function enforceBillingGate(
   request: Request,
   billingContext: BillingContextResult,
 ): void {
-  if (!billingContext.requiresBillingGate) return;
-
   const url = new URL(request.url);
-  if (url.pathname.startsWith("/app/billing")) return;
+  const action = billingGateAction({
+    hasPaidPlan: !billingContext.requiresBillingGate,
+    isBillingReturn: isBillingReturn(url),
+    onBillingPage: url.pathname.startsWith("/app/billing"),
+  });
 
-  throw embeddedRedirect(request, "/app/billing");
+  if (action === "allow" || action === "confirming") return;
+
+  throw embeddedRedirect(request, unpaidBillingPath());
 }
 
 export async function cancelShopSubscription(
@@ -202,4 +222,5 @@ export async function cancelShopSubscription(
   });
 
   await clearShopPlan(shopDomain);
+  invalidateBillingContext(shopDomain);
 }

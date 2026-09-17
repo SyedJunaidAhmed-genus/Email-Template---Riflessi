@@ -127,6 +127,17 @@ async function runJob(job: JobRow) {
       });
     }
 
+    if (job.type === "bootstrap" || job.type === "sync_shop") {
+      try {
+        const { unauthenticated } = await import("../shopify.server");
+        const { admin } = await unauthenticated.admin(job.shop_domain);
+        const { reportVisitorUsage } = await import("./billing-usage.server");
+        await reportVisitorUsage(admin, job.shop_domain);
+      } catch (error) {
+        console.error("reportVisitorUsage after sync", error);
+      }
+    }
+
     await supabase
       .from("sync_jobs")
       .update({

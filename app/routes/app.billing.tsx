@@ -26,16 +26,18 @@ import { getOrCreateShop } from "../lib/shop.server";
 import { recordBillingHistory } from "../lib/billing-history.server";
 import { embeddedRedirect } from "../lib/embedded-app.server";
 import {
-  PLAN_PRICES_MONTHLY,
-  PLAN_VISITORS,
-  ALL_PLANS,
-  STARTER_PLAN,
-  GROWTH_PLAN,
-  UNLIMITED_PLAN,
-  SCALE_PLAN,
-  type PlanName,
+  countUniqueVisitorsInRange,
+  reportVisitorUsage,
+} from "../lib/billing-usage.server";
+import {
+  PLAN_FEATURES,
+  USAGE_PLAN,
+  VOLUME_TIERS,
+  priceForMonthlyVisitors,
+  volumeTierId,
 } from "../constants/billing";
 import { APP_NAME } from "../constants/branding";
+import { formatMoney, formatNumber } from "../lib/format";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { session, billing, admin } = await authenticate.admin(request);
@@ -50,9 +52,27 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     throw embeddedRedirect(request, billingHomePath());
   }
 
+  const shop = await getOrCreateShop(session.shop);
+  const periodEnd = new Date();
+  const periodStart = new Date(periodEnd.getTime() - 30 * 24 * 60 * 60 * 1000);
+  const monthlyVisitors = await countUniqueVisitorsInRange(
+    shop.id,
+    periodStart.toISOString(),
+    periodEnd.toISOString(),
+  );
+  const expectedPrice = priceForMonthlyVisitors(monthlyVisitors);
+  const usage = shop.settings.billing_usage;
+
+  if (billingContext.hasPaidPlan) {
+    await reportVisitorUsage(admin, shop);
+  }
+
   return {
     billingContext,
-    shop: session.shop,
+    monthlyVisitors,
+    expectedPrice,
+    activeTier: volumeTierId(monthlyVisitors),
+    reportedVisitors: usage?.reported_visitors ?? 0,
   };
 };
 
@@ -99,12 +119,6 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     }
   }
 
-  const plan = String(form.get("plan") ?? "") as PlanName;
-
-  if (!ALL_PLANS.includes(plan)) {
-    return { error: "Invalid plan selected." };
-  }
-
   const returnUrl = await buildBillingReturnUrl(
     admin,
     session.shop,
@@ -115,7 +129,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 
   await recordBillingHistory({
     shopDomain: session.shop,
-    planName: plan,
+    planName: USAGE_PLAN,
     status: "PENDING",
     eventSource: "subscribe",
   });
@@ -125,84 +139,42 @@ export const action = async ({ request }: ActionFunctionArgs) => {
   const isTest = await resolveBillingIsTest(admin);
 
   throw await billing.request({
-    plan,
+    plan: USAGE_PLAN,
     isTest,
     returnUrl,
   });
 };
 
-const PLAN_TIERS: Array<{
-  planId: PlanName;
-  name: string;
-  features: string[];
-}> = [
-  {
-    planId: STARTER_PLAN,
-    name: "Starter",
-    features: [
-      "All features",
-      PLAN_VISITORS[STARTER_PLAN].cap,
-      "Live chat & email support",
-      "Capture email and SMS",
-    ],
-  },
-  {
-    planId: GROWTH_PLAN,
-    name: "Growth",
-    features: [
-      "All features",
-      PLAN_VISITORS[GROWTH_PLAN].cap,
-      "Live chat & email support",
-      "Capture email and SMS",
-    ],
-  },
-  {
-    planId: UNLIMITED_PLAN,
-    name: "Unlimited",
-    features: [
-      "All features",
-      PLAN_VISITORS[UNLIMITED_PLAN].cap,
-      "Live chat & email support",
-      "Capture email and SMS",
-    ],
-  },
-  {
-    planId: SCALE_PLAN,
-    name: "Scale",
-    features: [
-      "All features",
-      PLAN_VISITORS[SCALE_PLAN].cap,
-      "Live chat & email support",
-      "Capture email and SMS",
-    ],
-  },
-];
-
 export default function BillingPage() {
-  const { billingContext } = useLoaderData<typeof loader>();
+  const {
+    billingContext,
+    monthlyVisitors,
+    expectedPrice,
+    activeTier,
+    reportedVisitors,
+  } = useLoaderData<typeof loader>();
   const actionData = useActionData<typeof action>();
   const navigation = useNavigation();
   const cancelled = Boolean(actionData && "cancelled" in actionData && actionData.cancelled);
-  const hasPaidPlan = billingContext.hasPaidPlan && !cancelled;
-  const currentPlan = hasPaidPlan ? billingContext.currentPlan : null;
-
-  function subscribeButtonLabel(isCurrent: boolean) {
-    if (isCurrent) return "Current plan";
-    return "Subscribe";
-  }
+  const paid = billingContext.hasPaidPlan && !cancelled;
+  const busy = navigation.state !== "idle";
 
   return (
-    <s-page heading="Choose your plan">
+    <s-page heading={paid ? "Usage billing is active" : "Approve usage billing"}>
       <s-stack direction="block" gap="large">
-      {!hasPaidPlan && (
-        <s-section>
-          <s-banner tone="info">
-            <s-text>
-              {APP_NAME} requires a paid subscription. Choose a plan to publish
-              popups and sync subscribers to Klaviyo.
-            </s-text>
-          </s-banner>
-        </s-section>
+      {paid ? (
+        <s-link slot="breadcrumb-actions" href="/app">
+          Dashboard
+        </s-link>
+      ) : null}
+
+      {!paid && (
+        <s-banner tone="info">
+          <s-text>
+            {APP_NAME} needs one usage approval. Shopify then charges the visitor
+            band that matches this month — you do not pick a plan.
+          </s-text>
+        </s-banner>
       )}
 
       {actionData?.error && (
@@ -226,74 +198,93 @@ export default function BillingPage() {
         </s-banner>
       )}
 
-      {hasPaidPlan && currentPlan && (
-        <s-section heading="Current subscription">
-          <s-stack direction="block" gap="base">
-            <s-banner tone="success">
-              <s-text>
-                Active plan: <strong>{currentPlan}</strong>
-                {billingContext.subscription?.status
-                  ? ` (${billingContext.subscription.status.toLowerCase()})`
-                  : ""}
-              </s-text>
-            </s-banner>
-            {billingContext.subscription?.id && (
+      <s-section>
+        <p className="hero-lead">
+          {paid
+            ? `${APP_NAME} reports unique visitors to Shopify each period. Shopify charges $80, $160, $240, or $320 from that volume.`
+            : `Approve once on Shopify. ${APP_NAME} then reports unique visitors so Shopify can charge $80, $160, $240, or $320.`}
+        </p>
+
+        <div className="metrics">
+          <s-box padding="base" background="subdued" border="base" borderRadius="base">
+            <s-stack direction="block" gap="small">
+              <s-text color="subdued">This month’s visitors</s-text>
+              <s-heading>{formatNumber(monthlyVisitors)}</s-heading>
+            </s-stack>
+          </s-box>
+          <s-box padding="base" background="subdued" border="base" borderRadius="base">
+            <s-stack direction="block" gap="small">
+              <s-text color="subdued">This month’s price</s-text>
+              <s-heading>{formatMoney(expectedPrice, "USD")}</s-heading>
+            </s-stack>
+          </s-box>
+          <s-box padding="base" background="subdued" border="base" borderRadius="base">
+            <s-stack direction="block" gap="small">
+              <s-text color="subdued">{paid ? "Visitors reported" : "Your band"}</s-text>
+              <s-heading>
+                {paid
+                  ? formatNumber(reportedVisitors)
+                  : VOLUME_TIERS.find((tier) => tier.id === activeTier)?.label ?? "—"}
+              </s-heading>
+            </s-stack>
+          </s-box>
+        </div>
+
+        <div className="plans-grid">
+          {VOLUME_TIERS.map((tier) => {
+            const current = activeTier === tier.id;
+            return (
+              <div
+                key={tier.id}
+                className={`plan-card ${current ? "plan-card--current" : ""}`}
+              >
+                {current ? <p className="plan-badge">Your volume</p> : null}
+                <p className="plan-visitors">{tier.label}</p>
+                <h3 className="plan-name">{tier.name}</h3>
+                <div className="plan-price">
+                  <span className="plan-amount">${tier.price}</span>
+                  <span className="plan-period">/month</span>
+                </div>
+                <p className="plan-desc">{tier.visitors}</p>
+              </div>
+            );
+          })}
+        </div>
+
+        <ul className="plan-features">
+          {PLAN_FEATURES.map((feature) => (
+            <li key={feature}>{feature}</li>
+          ))}
+        </ul>
+
+        {paid ? (
+          <s-stack direction="inline" gap="base">
+            <s-text>
+              {formatMoney(expectedPrice, "USD")} this period from{" "}
+              {formatNumber(monthlyVisitors)} visitors
+            </s-text>
+            {billingContext.subscription?.id ? (
               <Form method="post">
                 <input type="hidden" name="intent" value="cancel" />
                 <s-button
                   type="submit"
                   variant="secondary"
                   tone="critical"
-                  {...(navigation.state !== "idle" ? { loading: true } : {})}
+                  {...(busy ? { loading: true } : {})}
                 >
-                  Cancel subscription
+                  Cancel billing
                 </s-button>
               </Form>
-            )}
+            ) : null}
           </s-stack>
-        </s-section>
-      )}
-
-      <s-section>
-        <div className="plans-grid">
-          {PLAN_TIERS.map((tier) => {
-            const monthlyPrice = PLAN_PRICES_MONTHLY[tier.planId];
-            const isCurrent = currentPlan === tier.planId;
-            const visitors = PLAN_VISITORS[tier.planId];
-
-            return (
-              <div
-                key={tier.planId}
-                className={`plan-card ${isCurrent ? "plan-card--current" : ""}`}
-              >
-                <p className="plan-visitors">{visitors.label}</p>
-                <h3 className="plan-name">{tier.name}</h3>
-                <div className="plan-price">
-                  <span className="plan-amount">${monthlyPrice}</span>
-                  <span className="plan-period">/month</span>
-                </div>
-                <p className="plan-desc">Features</p>
-                <ul className="plan-features">
-                  {tier.features.map((feature) => (
-                    <li key={feature}>{feature}</li>
-                  ))}
-                </ul>
-                <Form method="post" className="plan-form">
-                  <input type="hidden" name="intent" value="subscribe" />
-                  <input type="hidden" name="plan" value={tier.planId} />
-                  <s-button
-                    type="submit"
-                    variant="secondary"
-                    {...(navigation.state !== "idle" ? { loading: true } : {})}
-                    {...(isCurrent ? { disabled: true } : {})}
-                  >
-                    {subscribeButtonLabel(isCurrent)}
-                  </s-button>
-                </Form>
-              </div>
-            );
-          })}
-        </div>
+        ) : (
+          <Form method="post">
+            <input type="hidden" name="intent" value="subscribe" />
+            <s-button type="submit" variant="primary" {...(busy ? { loading: true } : {})}>
+              Approve usage billing
+            </s-button>
+          </Form>
+        )}
       </s-section>
       </s-stack>
 
@@ -303,10 +294,23 @@ export default function BillingPage() {
 }
 
 const planStyles = `
+  .hero-lead {
+    font-size: 14px;
+    color: #616161;
+    line-height: 1.5;
+    margin: 0 0 16px;
+  }
+  .metrics {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 12px;
+    margin-bottom: 24px;
+  }
   .plans-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
     gap: 24px;
+    margin-bottom: 20px;
   }
   .plan-card {
     position: relative;
@@ -316,13 +320,14 @@ const planStyles = `
     background: #fff;
     display: flex;
     flex-direction: column;
-    transition: box-shadow 0.2s, transform 0.2s;
-  }
-  .plan-card:hover {
-    box-shadow: 0 8px 24px rgba(0,0,0,0.08);
-    transform: translateY(-2px);
   }
   .plan-card--current { background: #f6f6f7; }
+  .plan-badge {
+    font-size: 12px;
+    font-weight: 700;
+    color: #008060;
+    margin: 0 0 8px;
+  }
   .plan-visitors {
     font-size: 14px;
     font-weight: 600;
@@ -333,8 +338,8 @@ const planStyles = `
   .plan-price { margin-bottom: 12px; }
   .plan-amount { font-size: 36px; font-weight: 800; color: #202223; }
   .plan-period { font-size: 14px; color: #616161; margin-left: 4px; }
-  .plan-desc { font-size: 14px; color: #616161; margin: 0 0 16px; line-height: 1.5; }
-  .plan-features { list-style: none; padding: 0; margin: 0 0 20px; flex: 1; }
+  .plan-desc { font-size: 14px; color: #616161; margin: 0; line-height: 1.5; }
+  .plan-features { list-style: none; padding: 0; margin: 0 0 20px; }
   .plan-features li {
     padding: 6px 0 6px 24px;
     font-size: 14px;
@@ -347,7 +352,6 @@ const planStyles = `
     color: #008060;
     font-weight: 700;
   }
-  .plan-form { display: flex; flex-direction: column; gap: 12px; }
 `;
 
 export const headers: HeadersFunction = (headersArgs) => {

@@ -94,7 +94,7 @@ export function appPageHeading(path: string): string {
     case "settings":
       return "Settings";
     case "billing":
-      return "Choose your plan";
+      return "Usage billing";
     case "setup":
       return "Set up your first popup";
     default:

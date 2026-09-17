@@ -19,6 +19,11 @@ export type ShopSettings = {
   delete_expired_codes: boolean;
   custom_event_names: string;
   signup_hook: string;
+  billing_usage?: {
+    period_end: string | null;
+    amount_billed: number;
+    reported_visitors: number;
+  };
 };
 
 export const DEFAULT_SETTINGS: ShopSettings = {

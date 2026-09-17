@@ -1,22 +1,6 @@
-export const STARTER_PLAN = "Starter";
-export const GROWTH_PLAN = "Growth";
-export const UNLIMITED_PLAN = "Unlimited";
-export const SCALE_PLAN = "Scale";
-
-export const ALL_PLANS = [
-  STARTER_PLAN,
-  GROWTH_PLAN,
-  UNLIMITED_PLAN,
-  SCALE_PLAN,
-] as const;
-
-/** Public list prices before the 20% launch discount. No free trial. */
-export const LIST_PRICES_MONTHLY: Record<(typeof ALL_PLANS)[number], number> = {
-  [STARTER_PLAN]: 100,
-  [GROWTH_PLAN]: 200,
-  [UNLIMITED_PLAN]: 300,
-  [SCALE_PLAN]: 400,
-};
+export const USAGE_PLAN = "Email Popup";
+export const ALL_PLANS = [USAGE_PLAN] as const;
+export type PlanName = (typeof ALL_PLANS)[number];
 
 export const PLAN_PRICE_DISCOUNT = 0.2;
 
@@ -24,33 +8,74 @@ export function discountedMonthlyPrice(listPrice: number): number {
   return Math.round(listPrice * (1 - PLAN_PRICE_DISCOUNT));
 }
 
-export const PLAN_PRICES_MONTHLY: Record<string, number> = {
-  [STARTER_PLAN]: discountedMonthlyPrice(LIST_PRICES_MONTHLY[STARTER_PLAN]),
-  [GROWTH_PLAN]: discountedMonthlyPrice(LIST_PRICES_MONTHLY[GROWTH_PLAN]),
-  [UNLIMITED_PLAN]: discountedMonthlyPrice(LIST_PRICES_MONTHLY[UNLIMITED_PLAN]),
-  [SCALE_PLAN]: discountedMonthlyPrice(LIST_PRICES_MONTHLY[SCALE_PLAN]),
-};
-
-export const PLAN_VISITORS: Record<
-  (typeof ALL_PLANS)[number],
-  { label: string; cap: string }
-> = {
-  [STARTER_PLAN]: {
+export const VOLUME_TIERS = [
+  {
+    id: "20k",
+    name: "Starter",
     label: "20,000 visitors/mo",
-    cap: "Up to 20,000 monthly visitors",
+    visitors: "Up to 20,000 monthly visitors",
+    listPrice: 100,
+    price: discountedMonthlyPrice(100),
+    min: 0,
+    max: 20_000,
   },
-  [GROWTH_PLAN]: {
+  {
+    id: "50k",
+    name: "Growth",
     label: "50,000 visitors/mo",
-    cap: "Up to 50,000 monthly visitors",
+    visitors: "Up to 50,000 monthly visitors",
+    listPrice: 200,
+    price: discountedMonthlyPrice(200),
+    min: 20_001,
+    max: 50_000,
   },
-  [UNLIMITED_PLAN]: {
+  {
+    id: "100k",
+    name: "Unlimited",
     label: "100k visitors/mo",
-    cap: "Up to 100,000 monthly visitors",
+    visitors: "Up to 100,000 monthly visitors",
+    listPrice: 300,
+    price: discountedMonthlyPrice(300),
+    min: 50_001,
+    max: 100_000,
   },
-  [SCALE_PLAN]: {
+  {
+    id: "300k",
+    name: "Scale",
     label: "300k visitors/mo",
-    cap: "Up to 300,000 monthly visitors",
+    visitors: "Up to 300,000 monthly visitors",
+    listPrice: 400,
+    price: discountedMonthlyPrice(400),
+    min: 100_001,
+    max: 300_000,
   },
-};
+] as const;
 
-export type PlanName = (typeof ALL_PLANS)[number];
+export const USAGE_CAP_USD = VOLUME_TIERS[VOLUME_TIERS.length - 1].price;
+
+export const USAGE_TERMS =
+  "Monthly charge from unique visitors: $80 (up to 20,000), $160 (up to 50,000), $240 (up to 100,000), $320 (up to 300,000)";
+
+export const PLAN_FEATURES = [
+  "All popup templates",
+  "Email + SMS capture",
+  "Klaviyo sync",
+  "Campaign analytics",
+  "Live chat & email support",
+] as const;
+
+export function priceForMonthlyVisitors(visitorCount: number): number {
+  const n = Math.max(0, Math.floor(visitorCount));
+  if (n <= 20_000) return 80;
+  if (n <= 50_000) return 160;
+  if (n <= 100_000) return 240;
+  return USAGE_CAP_USD;
+}
+
+export function volumeTierId(visitorCount: number): string {
+  const n = Math.max(0, Math.floor(visitorCount));
+  if (n <= 20_000) return "20k";
+  if (n <= 50_000) return "50k";
+  if (n <= 100_000) return "100k";
+  return "300k";
+}

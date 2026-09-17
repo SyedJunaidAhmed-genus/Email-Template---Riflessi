@@ -4,18 +4,13 @@ import {
   ApiVersion,
   AppDistribution,
   BillingInterval,
+  BillingReplacementBehavior,
   shopifyApp,
 } from "@shopify/shopify-app-react-router/server";
 import { SupabaseSessionStorage } from "./lib/session-storage.server";
 import { enqueueJob, processShopJobs } from "./lib/jobs.server";
 import { upsertShopFromSession } from "./lib/shop.server";
-import {
-  GROWTH_PLAN,
-  PLAN_PRICES_MONTHLY,
-  SCALE_PLAN,
-  STARTER_PLAN,
-  UNLIMITED_PLAN,
-} from "./constants/billing";
+import { USAGE_CAP_USD, USAGE_PLAN, USAGE_TERMS } from "./constants/billing";
 import { REQUIRED_SCOPES } from "./lib/access-scopes";
 
 const configuredScopes = () => {
@@ -44,39 +39,14 @@ const shopify = shopifyApp({
   sessionStorage,
   distribution: AppDistribution.AppStore,
   billing: {
-    [STARTER_PLAN]: {
+    [USAGE_PLAN]: {
+      replacementBehavior: BillingReplacementBehavior.ApplyImmediately,
       lineItems: [
         {
-          amount: PLAN_PRICES_MONTHLY[STARTER_PLAN],
+          amount: USAGE_CAP_USD,
           currencyCode: "USD",
-          interval: BillingInterval.Every30Days,
-        },
-      ],
-    },
-    [GROWTH_PLAN]: {
-      lineItems: [
-        {
-          amount: PLAN_PRICES_MONTHLY[GROWTH_PLAN],
-          currencyCode: "USD",
-          interval: BillingInterval.Every30Days,
-        },
-      ],
-    },
-    [UNLIMITED_PLAN]: {
-      lineItems: [
-        {
-          amount: PLAN_PRICES_MONTHLY[UNLIMITED_PLAN],
-          currencyCode: "USD",
-          interval: BillingInterval.Every30Days,
-        },
-      ],
-    },
-    [SCALE_PLAN]: {
-      lineItems: [
-        {
-          amount: PLAN_PRICES_MONTHLY[SCALE_PLAN],
-          currencyCode: "USD",
-          interval: BillingInterval.Every30Days,
+          interval: BillingInterval.Usage,
+          terms: USAGE_TERMS,
         },
       ],
     },
@@ -122,9 +92,4 @@ export const login = shopify.login;
 export const registerWebhooks = shopify.registerWebhooks;
 export { sessionStorage };
 
-export {
-  STARTER_PLAN,
-  GROWTH_PLAN,
-  UNLIMITED_PLAN,
-  SCALE_PLAN,
-} from "./constants/billing";
+export { USAGE_PLAN } from "./constants/billing";

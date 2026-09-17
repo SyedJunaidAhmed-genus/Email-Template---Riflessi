@@ -1,4 +1,4 @@
-import { ALL_PLANS, type PlanName } from "../constants/billing";
+import { ALL_PLANS, USAGE_PLAN, type PlanName } from "../constants/billing";
 import {
   billingGateAction,
   isBillingReturn,
@@ -123,6 +123,18 @@ export function invalidateBillingContext(shopDomain: string) {
   billingContextCache.delete(shopDomain);
 }
 
+const ACTIVE_SUBSCRIPTIONS_QUERY = `#graphql
+  query ActiveAppSubscriptions {
+    currentAppInstallation {
+      activeSubscriptions {
+        id
+        name
+        status
+      }
+    }
+  }
+`;
+
 async function loadBillingContext(
   billing: { check: (options: Record<string, unknown>) => Promise<unknown> },
   shopDomain: string,
@@ -131,24 +143,48 @@ async function loadBillingContext(
   const shop = await getOrCreateShop(shopDomain);
   const isTest = await resolveBillingIsTest(admin);
 
-  let billingCheck: Awaited<ReturnType<AdminBilling["check"]>> = {
-    hasActivePayment: false,
-    appSubscriptions: [],
-  };
   let billingAvailable = true;
+  let subscription: BillingContextResult["subscription"] = null;
+  let hasPaidPlan = false;
 
   try {
-    billingCheck = (await billing.check({
-      plans: [...ALL_PLANS],
-      isTest,
-    })) as Awaited<ReturnType<AdminBilling["check"]>>;
+    const response = await admin.graphql(ACTIVE_SUBSCRIPTIONS_QUERY);
+    const json = await response.json();
+    const subscriptions =
+      json.data?.currentAppInstallation?.activeSubscriptions ?? [];
+    const active = subscriptions.find(
+      (item: { status?: string }) => item.status === "ACTIVE",
+    );
+    if (active?.id) {
+      subscription = {
+        id: String(active.id),
+        name: String(active.name || USAGE_PLAN),
+        status: String(active.status || "ACTIVE"),
+      };
+      hasPaidPlan = true;
+    }
   } catch (error) {
     billingAvailable = false;
-    console.error("Shopify billing.check failed:", error);
+    console.error("Active app subscriptions query failed:", error);
   }
 
-  const subscription = billingCheck.appSubscriptions[0] ?? null;
-  const hasPaidPlan = billingCheck.hasActivePayment;
+  if (!subscription) {
+    try {
+      const billingCheck = (await billing.check({
+        plans: [...ALL_PLANS],
+        isTest,
+      })) as Awaited<ReturnType<AdminBilling["check"]>>;
+      const checked = billingCheck.appSubscriptions[0] ?? null;
+      if (billingCheck.hasActivePayment && checked) {
+        subscription = checked;
+        hasPaidPlan = true;
+      }
+    } catch (error) {
+      billingAvailable = false;
+      console.error("Shopify billing.check failed:", error);
+    }
+  }
+
   const currentPlan =
     (subscription?.name as PlanName) ?? (shop.billing_plan_name as PlanName | null);
 

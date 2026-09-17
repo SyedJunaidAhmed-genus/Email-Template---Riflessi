@@ -3,29 +3,37 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   ALL_PLANS,
-  GROWTH_PLAN,
-  LIST_PRICES_MONTHLY,
   PLAN_PRICE_DISCOUNT,
-  PLAN_PRICES_MONTHLY,
-  SCALE_PLAN,
-  STARTER_PLAN,
-  UNLIMITED_PLAN,
+  USAGE_CAP_USD,
+  USAGE_PLAN,
+  VOLUME_TIERS,
   discountedMonthlyPrice,
+  priceForMonthlyVisitors,
+  volumeTierId,
 } from "../constants/billing.ts";
 
-test("charged monthly prices are 20% off the screenshot list prices as whole dollars", () => {
+test("usage billing is one plan with visitor bands at 20% off list prices", () => {
+  assert.equal(USAGE_PLAN, "Email Popup");
+  assert.deepEqual([...ALL_PLANS], [USAGE_PLAN]);
   assert.equal(PLAN_PRICE_DISCOUNT, 0.2);
-  assert.equal(LIST_PRICES_MONTHLY[STARTER_PLAN], 100);
-  assert.equal(LIST_PRICES_MONTHLY[GROWTH_PLAN], 200);
-  assert.equal(LIST_PRICES_MONTHLY[UNLIMITED_PLAN], 300);
-  assert.equal(LIST_PRICES_MONTHLY[SCALE_PLAN], 400);
-  assert.equal(PLAN_PRICES_MONTHLY[STARTER_PLAN], 80);
-  assert.equal(PLAN_PRICES_MONTHLY[GROWTH_PLAN], 160);
-  assert.equal(PLAN_PRICES_MONTHLY[UNLIMITED_PLAN], 240);
-  assert.equal(PLAN_PRICES_MONTHLY[SCALE_PLAN], 320);
   assert.equal(discountedMonthlyPrice(100), 80);
   assert.equal(discountedMonthlyPrice(200), 160);
   assert.equal(discountedMonthlyPrice(300), 240);
   assert.equal(discountedMonthlyPrice(400), 320);
-  assert.deepEqual([...ALL_PLANS], [STARTER_PLAN, GROWTH_PLAN, UNLIMITED_PLAN, SCALE_PLAN]);
+  assert.equal(USAGE_CAP_USD, 320);
+  assert.equal(VOLUME_TIERS[0].price, 80);
+  assert.equal(VOLUME_TIERS[3].price, 320);
+});
+
+test("Shopify usage charge follows unique visitors for the period", () => {
+  assert.equal(priceForMonthlyVisitors(0), 80);
+  assert.equal(priceForMonthlyVisitors(20_000), 80);
+  assert.equal(priceForMonthlyVisitors(20_001), 160);
+  assert.equal(priceForMonthlyVisitors(50_000), 160);
+  assert.equal(priceForMonthlyVisitors(100_000), 240);
+  assert.equal(priceForMonthlyVisitors(300_000), 320);
+  assert.equal(priceForMonthlyVisitors(1_000_000), 320);
+  assert.equal(volumeTierId(100), "20k");
+  assert.equal(volumeTierId(80_000), "100k");
+  assert.equal(volumeTierId(200_000), "300k");
 });

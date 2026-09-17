@@ -69,3 +69,26 @@ test("document head loads App Bridge from Shopify CDN before other scripts", () 
   assert.equal(APP_BRIDGE_CDN_URL, "https://cdn.shopify.com/shopifycloud/app-bridge.js");
   assert.equal(SHOPIFY_API_KEY_META_NAME, "shopify-api-key");
 });
+
+test("theme app embed onboarding covers activate, deactivate, templates, and settings", () => {
+  const copy = readApp("app/lib/theme-embed-onboarding.ts");
+  const setup = readApp("app/routes/app.setup.tsx");
+  const settings = readApp("app/routes/app.settings.tsx");
+  const support = readApp("app/routes/support.tsx");
+  const onboarding = readApp("app/components/theme-app-embed-onboarding.tsx");
+  const embed = readApp("extensions/popup-embed/blocks/popup-embed.liquid");
+  assert.match(embed, /"target": "body"/);
+  assert.match(copy, /Turn the embed on/);
+  assert.match(copy, /Turn the embed off/);
+  assert.match(copy, /every Online Store template/);
+  assert.match(copy, /no settings in the theme editor/);
+  assert.match(copy, /Theme to add the embed to/);
+  assert.match(copy, /vintage themes/);
+  assert.match(onboarding, /themeAppEmbedDeepLinkUrl/);
+  assert.match(onboarding, /activateSteps/);
+  assert.match(onboarding, /deactivateSteps/);
+  assert.match(setup, /ThemeAppEmbedOnboarding/);
+  assert.match(settings, /ThemeAppEmbedOnboarding/);
+  assert.match(support, /THEME_APP_EMBED_ONBOARDING/);
+  assert.match(support, /manualThemeSteps/);
+});

@@ -8,8 +8,8 @@ import { bustCampaignsCache } from "../lib/delivery";
 import { setShopMerchantPause } from "../lib/delivery.server";
 import { formatPausedOn } from "../lib/dates";
 import { AppEmbedSetupBanner } from "../components/ui";
-import { APP_NAME } from "../constants/branding";
-import { themeAppEmbedDeepLinkUrl } from "../lib/theme-urls";
+import { ThemeAppEmbedOnboarding } from "../components/theme-app-embed-onboarding";
+import { listOnlineStoreThemes } from "../lib/theme-embed.server";
 import { embeddedRedirect } from "../lib/embedded-app.server";
 import {
   COMPLIANCE_CONFIRM_LABEL,
@@ -67,9 +67,10 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     });
     if (exported) return exported;
   }
-  const [shopLogoUrl, library] = await Promise.all([
+  const [shopLogoUrl, library, themes] = await Promise.all([
     loadShopBrandLogo(admin),
     listShopImageLibrary(shop.id, [extra.defaultLogoUrl]),
+    listOnlineStoreThemes(admin),
   ]);
   return {
     shopDomain: shop.shop_domain,
@@ -86,6 +87,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     extra,
     shopLogoUrl,
     library,
+    themes,
     queued: url.searchParams.get("queued") === "1",
   };
 };
@@ -248,6 +250,7 @@ export default function SettingsPage() {
     extra,
     shopLogoUrl,
     library,
+    themes,
     queued,
   } =
     useLoaderData<typeof loader>();
@@ -255,10 +258,6 @@ export default function SettingsPage() {
   const navigation = useNavigation();
   const submit = useSubmit();
   const busy = navigation.state !== "idle";
-  const embedUrl =
-    layout?.shop && layout?.apiKey
-      ? themeAppEmbedDeepLinkUrl(layout.shop, layout.apiKey)
-      : null;
   const when = formatPausedOn(pausedAt, timeZone);
 
   return (
@@ -348,20 +347,12 @@ export default function SettingsPage() {
             </s-stack>
           </Form>
         </s-section>
-        <s-section heading="Theme app embed">
-          <s-paragraph>
-            Popups render from the {APP_NAME} app embed. Enable it once in the
-            theme editor, then publish a campaign.
-          </s-paragraph>
-          {embedUrl ? (
-            <s-link href={embedUrl} target="_blank">
-              Open theme editor
-            </s-link>
-          ) : null}
-          <s-paragraph color="subdued">
-            Status: {layout?.themeAppEmbedEnabled ? "Enabled" : "Not enabled yet"}
-          </s-paragraph>
-        </s-section>
+        <ThemeAppEmbedOnboarding
+          shopDomain={layout?.shop || shopDomain}
+          apiKey={layout?.apiKey || ""}
+          themes={themes}
+          liveThemeEnabled={layout?.themeAppEmbedEnabled}
+        />
         <s-section heading="Appearance">
           <Form method="post">
             <input type="hidden" name="intent" value="appearance" />

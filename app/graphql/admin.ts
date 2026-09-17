@@ -23,3 +23,15 @@ export const SHOP_POLICIES_QUERY = `#graphql
     }
   }
 `;
+
+export const THEMES_QUERY = `#graphql
+  query EmailPopupThemes {
+    themes(first: 50) {
+      nodes {
+        id
+        name
+        role
+      }
+    }
+  }
+`;

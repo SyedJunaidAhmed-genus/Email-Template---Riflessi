@@ -1,3 +1,9 @@
+import { THEMES_QUERY } from "../graphql/admin";
+import {
+  isSelectableThemeRole,
+  themeRoleRank,
+  type ThemeAppEmbedTheme,
+} from "./theme-embed-onboarding";
 import { THEME_APP_EMBED_HANDLE } from "./theme-urls";
 
 type AdminGraphql = {
@@ -64,6 +70,39 @@ const themeEmbedCache = new Map<
   string,
   { expires: number; value: Promise<boolean> }
 >();
+
+export async function listOnlineStoreThemes(
+  admin: AdminGraphql,
+): Promise<ThemeAppEmbedTheme[]> {
+  try {
+    const response = await admin.graphql(THEMES_QUERY);
+    const json = (await response.json()) as {
+      data?: {
+        themes?: {
+          nodes?: Array<{ id?: string; name?: string; role?: string }>;
+        };
+      };
+    };
+    const nodes = json.data?.themes?.nodes ?? [];
+    return nodes
+      .filter(
+        (node): node is { id: string; name: string; role?: string } =>
+          Boolean(node?.id) &&
+          Boolean(node?.name) &&
+          isSelectableThemeRole(String(node?.role || "")),
+      )
+      .map((node) => ({
+        id: node.id,
+        name: node.name,
+        role: String(node.role || "UNPUBLISHED"),
+      }))
+      .sort(
+        (a, b) => themeRoleRank(a.role) - themeRoleRank(b.role) || a.name.localeCompare(b.name),
+      );
+  } catch {
+    return [];
+  }
+}
 
 export async function isThemeAppEmbedEnabled(
   admin: AdminGraphql,

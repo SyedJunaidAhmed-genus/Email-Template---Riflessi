@@ -349,7 +349,11 @@ export default function Dashboard() {
         {layout?.themeAppEmbedEnabled === false ? (
           <s-section heading="Go live">
             <s-unordered-list>
-              <s-list-item>Enable the app embed in the theme editor</s-list-item>
+              <s-list-item>
+                Enable the app embed in the theme editor. Setup and Settings have
+                the full steps, including how to turn it off and which pages it
+                appears on.
+              </s-list-item>
               <s-list-item>Publish a campaign from Campaigns</s-list-item>
               <s-list-item>Connect Klaviyo so new emails sync automatically</s-list-item>
             </s-unordered-list>

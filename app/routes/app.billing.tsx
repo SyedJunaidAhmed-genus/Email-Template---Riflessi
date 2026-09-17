@@ -27,6 +27,7 @@ import { recordBillingHistory } from "../lib/billing-history.server";
 import { embeddedRedirect } from "../lib/embedded-app.server";
 import {
   countUniqueVisitorsInRange,
+  ensureBillingUsageJob,
   reportVisitorUsage,
 } from "../lib/billing-usage.server";
 import {
@@ -65,6 +66,10 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
 
   if (billingContext.hasPaidPlan) {
     await reportVisitorUsage(admin, shop);
+    await ensureBillingUsageJob({
+      shopId: shop.id,
+      shopDomain: session.shop,
+    });
   }
 
   return {

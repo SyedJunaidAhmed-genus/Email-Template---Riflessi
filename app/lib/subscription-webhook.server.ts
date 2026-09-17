@@ -1,5 +1,5 @@
 import { invalidateBillingContext } from "./billing.server";
-import { clearShopPlan, updateShopPlan } from "./shop.server";
+import { clearShopPlan, getShopByDomain, updateShopPlan } from "./shop.server";
 import {
   parseSubscriptionPrice,
   parseSubscriptionWebhookPayload,
@@ -38,6 +38,23 @@ async function applySubscriptionState(
 ) {
   if (subscriptionStatusGrantsAccess(sub.status) && sub.name) {
     await updateShopPlan(shopDomain, sub.name, sub.admin_graphql_api_id);
+    try {
+      const shop = await getShopByDomain(shopDomain);
+      if (shop) {
+        const { unauthenticated } = await import("../shopify.server");
+        const { admin } = await unauthenticated.admin(shopDomain);
+        const { reportVisitorUsage, ensureBillingUsageJob } = await import(
+          "./billing-usage.server"
+        );
+        await reportVisitorUsage(admin, shop);
+        await ensureBillingUsageJob({
+          shopId: shop.id,
+          shopDomain,
+        });
+      }
+    } catch (error) {
+      console.error("reportVisitorUsage after subscription update", error);
+    }
     return;
   }
 

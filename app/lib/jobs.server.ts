@@ -125,6 +125,17 @@ async function runJob(job: JobRow) {
         shopDomain: job.shop_domain,
         runAfter: new Date(Date.now() + 24 * 60 * 60 * 1000),
       });
+    } else if (job.type === "billing_usage") {
+      const { unauthenticated } = await import("../shopify.server");
+      const { admin } = await unauthenticated.admin(job.shop_domain);
+      const { reportVisitorUsage, ensureBillingUsageJob, BILLING_USAGE_INTERVAL_MS } =
+        await import("./billing-usage.server");
+      await reportVisitorUsage(admin, job.shop_domain);
+      await ensureBillingUsageJob({
+        shopId: job.shop_id,
+        shopDomain: job.shop_domain,
+        runAfter: new Date(Date.now() + BILLING_USAGE_INTERVAL_MS),
+      });
     }
 
     if (job.type === "bootstrap" || job.type === "sync_shop") {

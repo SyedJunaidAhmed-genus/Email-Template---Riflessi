@@ -30,11 +30,26 @@ test("auth login does not ask merchants to type a shop domain", () => {
 test("Shopify billing is usage-based with no free trial", () => {
   const source = readApp("app/shopify.server.ts");
   const billingPage = readApp("app/routes/app.billing.tsx");
+  const billingConstants = readApp("app/constants/billing.ts");
+  const jobs = readApp("app/lib/jobs.server.ts");
+  const billingIsTest = readApp("app/lib/billing-is-test.ts");
+  const shell = readApp("app/routes/app.tsx");
+  const webhook = readApp("app/lib/subscription-webhook.server.ts");
   assert.doesNotMatch(source, /trialDays/);
   assert.match(source, /BillingInterval\.Usage/);
   assert.doesNotMatch(billingPage, /free trial/i);
   assert.doesNotMatch(billingPage, /trialDays/);
   assert.match(billingPage, /Approve usage billing/);
+  assert.match(billingConstants, /Email support/);
+  assert.doesNotMatch(billingConstants, /Live chat/i);
+  assert.doesNotMatch(billingConstants, /name: "Unlimited"/);
+  assert.match(billingIsTest, /if \(input\.queryFailed\) return false/);
+  assert.match(jobs, /job.type === "billing_usage"/);
+  assert.match(jobs, /ensureBillingUsageJob/);
+  assert.match(shell, /reportVisitorUsage/);
+  assert.match(shell, /If you declined/);
+  assert.match(webhook, /reportVisitorUsage/);
+  assert.match(webhook, /ensureBillingUsageJob/);
 });
 
 test("document head loads App Bridge from Shopify CDN before other scripts", () => {

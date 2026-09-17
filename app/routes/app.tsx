@@ -29,6 +29,23 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   });
   enforceBillingGate(request, billingContext);
 
+  if (billingContext.hasPaidPlan) {
+    try {
+      const { reportVisitorUsage, ensureBillingUsageJob } = await import(
+        "../lib/billing-usage.server"
+      );
+      if (skipCache) {
+        await reportVisitorUsage(admin, session.shop);
+      }
+      await ensureBillingUsageJob({
+        shopId: shop.id,
+        shopDomain: session.shop,
+      });
+    } catch (error) {
+      console.error("reportVisitorUsage after billing return", error);
+    }
+  }
+
   const themeAppEmbedEnabled = billingContext.requiresBillingGate
     ? false
     : await isThemeAppEmbedEnabled(admin, session.shop);
@@ -60,9 +77,10 @@ export default function App() {
   const gated = billingContext.requiresBillingGate;
   const location = useLocation();
   const navigation = useNavigation();
-  const revalidator = useRevalidator();
   const [searchParams] = useSearchParams();
-  const justSubscribed = searchParams.get("subscribed") === "true";
+  const justSubscribed =
+    searchParams.get("subscribed") === "true" ||
+    Boolean(searchParams.get("charge_id"));
   const confirming = justSubscribed && gated;
   const [optimistic, setOptimistic] = useState<{ pathname: string; search: string } | null>(null);
 
@@ -75,14 +93,6 @@ export default function App() {
     document.addEventListener("shopify:navigate", handleNavigate, true);
     return () => document.removeEventListener("shopify:navigate", handleNavigate, true);
   }, []);
-
-  useEffect(() => {
-    if (!confirming) return;
-    const timer = window.setInterval(() => {
-      if (revalidator.state === "idle") revalidator.revalidate();
-    }, 1500);
-    return () => window.clearInterval(timer);
-  }, [confirming, revalidator]);
 
   useEffect(() => {
     if (!justSubscribed || gated) return;
@@ -126,18 +136,52 @@ export default function App() {
         </s-banner>
       ) : null}
       {confirming ? (
-        <s-page heading="Activating your plan">
-          <s-stack direction="block" gap="base">
-            <s-spinner accessibilityLabel="Confirming billing"></s-spinner>
-            <s-text>Confirming your plan with Shopify…</s-text>
-          </s-stack>
-        </s-page>
+        <ActivatingPlanNotice />
       ) : showPending && pendingPath ? (
         <AppPagePending pathname={pendingPath} search={pendingSearch} />
       ) : (
         <Outlet />
       )}
     </AppProvider>
+  );
+}
+
+function ActivatingPlanNotice() {
+  const revalidator = useRevalidator();
+  const [activationTimedOut, setActivationTimedOut] = useState(false);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (revalidator.state === "idle") revalidator.revalidate();
+    }, 1500);
+    const timeout = window.setTimeout(() => setActivationTimedOut(true), 12_000);
+    return () => {
+      window.clearInterval(timer);
+      window.clearTimeout(timeout);
+    };
+  }, [revalidator]);
+
+  return (
+    <s-page heading="Activating your plan">
+      <s-stack direction="block" gap="base">
+        {activationTimedOut ? (
+          <>
+            <s-banner tone="warning">
+              <s-text>
+                Shopify has not confirmed this charge yet. If you declined the
+                approval, open Plans to try again.
+              </s-text>
+            </s-banner>
+            <s-link href="/app/billing">Open Plans</s-link>
+          </>
+        ) : (
+          <>
+            <s-spinner accessibilityLabel="Confirming billing"></s-spinner>
+            <s-text>Confirming your plan with Shopify…</s-text>
+          </>
+        )}
+      </s-stack>
+    </s-page>
   );
 }
 

@@ -71,7 +71,8 @@ export type SyncJobType =
   | "shopify_tag"
   | "code_cleanup"
   | "delay_optimize"
-  | "report_export";
+  | "report_export"
+  | "billing_usage";
 
 export type CampaignStatus = "draft" | "published" | "paused";
 

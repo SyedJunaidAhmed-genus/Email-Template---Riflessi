@@ -4,6 +4,7 @@ import {
   isBillingReturn,
   unpaidBillingPath,
 } from "./billing-gate";
+import { isShopifyTestCharge } from "./billing-is-test";
 import { clearShopPlan, getOrCreateShop, updateShopPlan } from "./shop.server";
 import { embeddedRedirect } from "./embedded-app.server";
 
@@ -106,10 +107,12 @@ export async function resolveBillingIsTest(admin: AdminGraphql): Promise<boolean
   try {
     const response = await admin.graphql(SHOP_BILLING_PLAN_QUERY);
     const json = await response.json();
-    return json.data?.shop?.plan?.partnerDevelopment === true;
+    return isShopifyTestCharge({
+      partnerDevelopment: json.data?.shop?.plan?.partnerDevelopment,
+    });
   } catch (error) {
     console.error("Could not load shop.plan.partnerDevelopment:", error);
-    return true;
+    return isShopifyTestCharge({ queryFailed: true });
   }
 }
 

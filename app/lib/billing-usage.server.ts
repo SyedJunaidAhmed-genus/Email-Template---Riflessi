@@ -87,10 +87,38 @@ export async function countUniqueVisitorsInRange(
     return 0;
   }
 
+  // Same rollup the dashboard uses: daily unique_visitors summed over the period.
   return (data ?? []).reduce(
     (sum, row) => sum + Number(row.unique_visitors || 0),
     0,
   );
+}
+
+export const BILLING_USAGE_INTERVAL_MS = 24 * 60 * 60 * 1000;
+
+export async function ensureBillingUsageJob(input: {
+  shopId: string;
+  shopDomain: string;
+  runAfter?: Date;
+}): Promise<void> {
+  const { data, error } = await supabase
+    .from("sync_jobs")
+    .select("id")
+    .eq("shop_id", input.shopId)
+    .eq("type", "billing_usage")
+    .eq("status", "queued")
+    .limit(1);
+  if (error) throw new Error(error.message);
+  if (data?.length) return;
+  const { enqueueJob } = await import("./jobs.server");
+  await enqueueJob({
+    shopId: input.shopId,
+    shopDomain: input.shopDomain,
+    type: "billing_usage",
+    runAfter: (
+      input.runAfter ?? new Date(Date.now() + BILLING_USAGE_INTERVAL_MS)
+    ).toISOString(),
+  });
 }
 
 function usageState(settings: ShopSettings): UsageState {

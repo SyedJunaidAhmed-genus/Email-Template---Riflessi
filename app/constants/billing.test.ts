@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   ALL_PLANS,
+  PLAN_FEATURES,
   PLAN_PRICE_DISCOUNT,
   USAGE_CAP_USD,
   USAGE_PLAN,
@@ -11,6 +12,7 @@ import {
   priceForMonthlyVisitors,
   volumeTierId,
 } from "../constants/billing.ts";
+import { isShopifyTestCharge } from "../lib/billing-is-test.ts";
 
 test("usage billing is one plan with visitor bands at 20% off list prices", () => {
   assert.equal(USAGE_PLAN, "Email Popup");
@@ -22,7 +24,24 @@ test("usage billing is one plan with visitor bands at 20% off list prices", () =
   assert.equal(discountedMonthlyPrice(400), 320);
   assert.equal(USAGE_CAP_USD, 320);
   assert.equal(VOLUME_TIERS[0].price, 80);
+  assert.equal(VOLUME_TIERS[2].name, "Pro");
   assert.equal(VOLUME_TIERS[3].price, 320);
+  assert.equal(PLAN_FEATURES.includes("Email support"), true);
+  assert.equal(
+    PLAN_FEATURES.some((feature) => /live chat/i.test(feature)),
+    false,
+  );
+});
+
+test("Shopify test charges are only for Partner development stores", () => {
+  assert.equal(isShopifyTestCharge({ partnerDevelopment: true }), true);
+  assert.equal(isShopifyTestCharge({ partnerDevelopment: false }), false);
+  assert.equal(isShopifyTestCharge({}), false);
+  assert.equal(isShopifyTestCharge({ queryFailed: true }), false);
+  assert.equal(
+    isShopifyTestCharge({ partnerDevelopment: true, queryFailed: true }),
+    false,
+  );
 });
 
 test("Shopify usage charge follows unique visitors for the period", () => {

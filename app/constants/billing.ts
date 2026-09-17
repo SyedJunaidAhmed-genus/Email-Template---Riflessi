@@ -31,7 +31,7 @@ export const VOLUME_TIERS = [
   },
   {
     id: "100k",
-    name: "Unlimited",
+    name: "Pro",
     label: "100k visitors/mo",
     visitors: "Up to 100,000 monthly visitors",
     listPrice: 300,
@@ -61,7 +61,7 @@ export const PLAN_FEATURES = [
   "Email + SMS capture",
   "Klaviyo sync",
   "Campaign analytics",
-  "Live chat & email support",
+  "Email support",
 ] as const;
 
 export function priceForMonthlyVisitors(visitorCount: number): number {

@@ -1,6 +1,14 @@
 export const USAGE_PLAN = "Email Popup";
+/** Partner Dashboard internal plan handle. Cannot change after save. */
+export const USAGE_PLAN_HANDLE = "email-popup";
+/** Partner Dashboard usage meter event handle. */
+export const UNIQUE_VISITORS_EVENT = "unique_visitors";
 export const ALL_PLANS = [USAGE_PLAN] as const;
 export type PlanName = (typeof ALL_PLANS)[number];
+
+export function isUsagePlanHandle(handle: string | null | undefined): boolean {
+  return handle === USAGE_PLAN_HANDLE;
+}
 
 export const PLAN_PRICE_DISCOUNT = 0.2;
 

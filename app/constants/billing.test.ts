@@ -5,10 +5,13 @@ import {
   ALL_PLANS,
   PLAN_FEATURES,
   PLAN_PRICE_DISCOUNT,
+  UNIQUE_VISITORS_EVENT,
   USAGE_CAP_USD,
   USAGE_PLAN,
+  USAGE_PLAN_HANDLE,
   VOLUME_TIERS,
   discountedMonthlyPrice,
+  isUsagePlanHandle,
   priceForMonthlyVisitors,
   volumeTierId,
 } from "../constants/billing.ts";
@@ -16,6 +19,11 @@ import { isShopifyTestCharge } from "../lib/billing-is-test.ts";
 
 test("usage billing is one plan with visitor bands at 20% off list prices", () => {
   assert.equal(USAGE_PLAN, "Email Popup");
+  assert.equal(USAGE_PLAN_HANDLE, "email-popup");
+  assert.equal(UNIQUE_VISITORS_EVENT, "unique_visitors");
+  assert.equal(isUsagePlanHandle("email-popup"), true);
+  assert.equal(isUsagePlanHandle("unique-visitors"), false);
+  assert.equal(isUsagePlanHandle(null), false);
   assert.deepEqual([...ALL_PLANS], [USAGE_PLAN]);
   assert.equal(PLAN_PRICE_DISCOUNT, 0.2);
   assert.equal(discountedMonthlyPrice(100), 80);

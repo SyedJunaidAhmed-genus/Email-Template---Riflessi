@@ -15,6 +15,7 @@ import {
   sumCodesIssued,
 } from "../lib/analytics.server";
 import { listCampaigns } from "../lib/campaigns.server";
+import { withBillingReturnParams } from "../lib/billing-gate";
 import { embeddedRedirect } from "../lib/embedded-app.server";
 import { getKlaviyoAccount } from "../lib/klaviyo.server";
 import {
@@ -60,8 +61,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   const campaigns = await listCampaigns(shop.id);
   const url = new URL(request.url);
   if (campaigns.length === 0) {
-    const subscribed = url.searchParams.get("subscribed") === "true";
-    throw embeddedRedirect(request, subscribed ? "/app/setup?subscribed=true" : "/app/setup");
+    throw embeddedRedirect(request, withBillingReturnParams("/app/setup", url));
   }
   const range = resolveRange(
     url.searchParams.get("range"),

@@ -6,7 +6,9 @@ import {
   billingHomePath,
   isBillingReturn,
   unpaidBillingPath,
+  withBillingReturnParams,
 } from "./billing-gate.ts";
+import { USAGE_PLAN_HANDLE } from "../constants/billing.ts";
 
 test("treats Shopify billing return params as a billing return", () => {
   assert.equal(
@@ -18,8 +20,12 @@ test("treats Shopify billing return params as a billing return", () => {
     true,
   );
   assert.equal(
-    isBillingReturn(new URL("https://app.example/app?plan_handle=starter")),
+    isBillingReturn(new URL(`https://app.example/app?plan_handle=${USAGE_PLAN_HANDLE}`)),
     true,
+  );
+  assert.equal(
+    isBillingReturn(new URL("https://app.example/app?plan_handle=starter")),
+    false,
   );
   assert.equal(
     isBillingReturn(new URL("https://app.example/app?shop=demo.myshopify.com")),
@@ -64,5 +70,19 @@ test("lets a paid merchant through and holds a billing return on home while Shop
     }),
     "confirming",
   );
-  assert.equal(billingHomePath(), "/app?subscribed=true");
+  assert.equal(billingHomePath(), `/app?subscribed=true&plan_handle=${USAGE_PLAN_HANDLE}`);
+});
+
+test("keeps the Email Popup plan handle when redirecting a billing return to setup", () => {
+  const from = new URL(
+    `https://app.example/app?plan_handle=${USAGE_PLAN_HANDLE}&shop=demo.myshopify.com`,
+  );
+  assert.equal(
+    withBillingReturnParams("/app/setup", from),
+    `/app/setup?plan_handle=${USAGE_PLAN_HANDLE}`,
+  );
+  assert.equal(
+    withBillingReturnParams("/app/setup", new URL("https://app.example/app")),
+    "/app/setup",
+  );
 });

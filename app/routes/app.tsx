@@ -7,7 +7,6 @@ import {
   useNavigation,
   useRevalidator,
   useRouteError,
-  useSearchParams,
 } from "react-router";
 import { NavMenu } from "@shopify/app-bridge-react";
 import { boundary } from "@shopify/shopify-app-react-router/server";
@@ -77,10 +76,9 @@ export default function App() {
   const gated = billingContext.requiresBillingGate;
   const location = useLocation();
   const navigation = useNavigation();
-  const [searchParams] = useSearchParams();
-  const justSubscribed =
-    searchParams.get("subscribed") === "true" ||
-    Boolean(searchParams.get("charge_id"));
+  const justSubscribed = isBillingReturn(
+    new URL(`${location.pathname}${location.search}`, "https://email-popup.invalid"),
+  );
   const confirming = justSubscribed && gated;
   const [optimistic, setOptimistic] = useState<{ pathname: string; search: string } | null>(null);
 

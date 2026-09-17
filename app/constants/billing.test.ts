@@ -13,6 +13,7 @@ import {
   discountedMonthlyPrice,
   isUsagePlanHandle,
   priceForMonthlyVisitors,
+  pricingPlansUrl,
   volumeTierId,
 } from "../constants/billing.ts";
 import { isShopifyTestCharge } from "../lib/billing-is-test.ts";
@@ -24,6 +25,10 @@ test("usage billing is one plan with visitor bands at 20% off list prices", () =
   assert.equal(isUsagePlanHandle("email-popup"), true);
   assert.equal(isUsagePlanHandle("unique-visitors"), false);
   assert.equal(isUsagePlanHandle(null), false);
+  assert.equal(
+    pricingPlansUrl("genus-nu8bioiy.myshopify.com", "email-popup-13"),
+    "https://admin.shopify.com/store/genus-nu8bioiy/charges/email-popup-13/pricing_plans",
+  );
   assert.deepEqual([...ALL_PLANS], [USAGE_PLAN]);
   assert.equal(PLAN_PRICE_DISCOUNT, 0.2);
   assert.equal(discountedMonthlyPrice(100), 80);

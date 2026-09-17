@@ -10,6 +10,19 @@ export function isUsagePlanHandle(handle: string | null | undefined): boolean {
   return handle === USAGE_PLAN_HANDLE;
 }
 
+/** App handle in admin URLs (`/apps/<handle>`), not the plan handle. */
+export function shopifyAppHandle(): string {
+  return process.env.SHOPIFY_APP_HANDLE?.trim() || "email-popup-13";
+}
+
+export function pricingPlansUrl(
+  shopDomain: string,
+  appHandle = shopifyAppHandle(),
+): string {
+  const storeHandle = shopDomain.replace(/\.myshopify\.com$/i, "");
+  return `https://admin.shopify.com/store/${storeHandle}/charges/${appHandle}/pricing_plans`;
+}
+
 export const PLAN_PRICE_DISCOUNT = 0.2;
 
 export function discountedMonthlyPrice(listPrice: number): number {

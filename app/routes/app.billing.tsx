@@ -14,12 +14,11 @@ import { authenticate } from "../shopify.server";
 import {
   cancelShopSubscription,
   getBillingContext,
-  resolveBillingIsTest,
-  buildBillingReturnUrl,
   invalidateBillingContext,
 } from "../lib/billing.server";
 import {
   billingHomePath,
+  hostedPricingPlansUrl,
   isBillingReturn,
 } from "../lib/billing-gate";
 import { getOrCreateShop } from "../lib/shop.server";
@@ -35,6 +34,7 @@ import {
   USAGE_PLAN,
   VOLUME_TIERS,
   priceForMonthlyVisitors,
+  shopifyAppHandle,
   volumeTierId,
 } from "../constants/billing";
 import { APP_NAME } from "../constants/branding";
@@ -81,8 +81,18 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   };
 };
 
+const APP_HANDLE_QUERY = `#graphql
+  query BillingAppHandle {
+    currentAppInstallation {
+      app {
+        handle
+      }
+    }
+  }
+`;
+
 export const action = async ({ request }: ActionFunctionArgs) => {
-  const { session, billing, admin } = await authenticate.admin(request);
+  const { session, billing, admin, redirect } = await authenticate.admin(request);
   const form = await request.formData();
   const intent = String(form.get("intent") ?? "subscribe");
 
@@ -124,13 +134,17 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     }
   }
 
-  const returnUrl = await buildBillingReturnUrl(
-    admin,
-    session.shop,
-    "/app",
-    { subscribed: "true" },
-    { host: new URL(request.url).searchParams.get("host") },
-  );
+  let appHandle = shopifyAppHandle();
+  try {
+    const response = await admin.graphql(APP_HANDLE_QUERY);
+    const json = await response.json();
+    const handle = json.data?.currentAppInstallation?.app?.handle;
+    if (typeof handle === "string" && handle.length > 0) {
+      appHandle = handle;
+    }
+  } catch (error) {
+    console.error("Could not load app handle for pricing plans:", error);
+  }
 
   await recordBillingHistory({
     shopDomain: session.shop,
@@ -141,12 +155,8 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 
   invalidateBillingContext(session.shop);
 
-  const isTest = await resolveBillingIsTest(admin);
-
-  throw await billing.request({
-    plan: USAGE_PLAN,
-    isTest,
-    returnUrl,
+  throw redirect(hostedPricingPlansUrl(session.shop, appHandle), {
+    target: "_top",
   });
 };
 

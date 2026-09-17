@@ -1,4 +1,4 @@
-import { USAGE_PLAN_HANDLE, isUsagePlanHandle } from "../constants/billing.ts";
+import { USAGE_PLAN_HANDLE, isUsagePlanHandle, pricingPlansUrl, shopifyAppHandle } from "../constants/billing.ts";
 
 /** Shopify Billing API and App Pricing return params after the merchant approves. */
 export function isBillingReturn(url: URL): boolean {
@@ -11,6 +11,13 @@ export function isBillingReturn(url: URL): boolean {
 
 export function billingHomePath(): string {
   return `/app?subscribed=true&plan_handle=${USAGE_PLAN_HANDLE}`;
+}
+
+export function hostedPricingPlansUrl(
+  shopDomain: string,
+  appHandle = shopifyAppHandle(),
+): string {
+  return pricingPlansUrl(shopDomain, appHandle);
 }
 
 /** Keep Shopify billing return params when redirecting inside the embedded app. */

@@ -40,6 +40,8 @@ test("Shopify billing is usage-based with no free trial", () => {
   assert.doesNotMatch(billingPage, /free trial/i);
   assert.doesNotMatch(billingPage, /trialDays/);
   assert.match(billingPage, /Approve usage billing/);
+  assert.match(billingPage, /hostedPricingPlansUrl/);
+  assert.doesNotMatch(billingPage, /billing\.request/);
   assert.match(billingConstants, /USAGE_PLAN_HANDLE = "email-popup"/);
   assert.match(billingConstants, /UNIQUE_VISITORS_EVENT = "unique_visitors"/);
   assert.doesNotMatch(billingConstants, /Live chat/i);

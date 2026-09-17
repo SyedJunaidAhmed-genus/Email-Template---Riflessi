@@ -1,5 +1,6 @@
 import supabase from "../db.server";
-import { USAGE_CAP_USD, priceForMonthlyVisitors } from "../constants/billing";
+import { UNIQUE_VISITORS_EVENT, USAGE_CAP_USD, priceForMonthlyVisitors } from "../constants/billing";
+import { sendAppEvent } from "./app-events.server";
 import { getShopByDomain, getShopById } from "./shop.server";
 import type { ShopRecord, ShopSettings } from "./types";
 
@@ -18,6 +19,9 @@ type UsageState = {
 
 const SUBSCRIPTION_USAGE_QUERY = `#graphql
   query VisitorUsageSubscription {
+    shop {
+      id
+    }
     currentAppInstallation {
       activeSubscriptions {
         id
@@ -153,7 +157,6 @@ export async function reportVisitorUsage(
       (item: { plan?: { pricingDetails?: { __typename?: string } } }) =>
         item.plan?.pricingDetails?.__typename === "AppUsagePricing",
     );
-    if (!usageLine?.id) return;
 
     const periodEnd = active.currentPeriodEnd
       ? new Date(active.currentPeriodEnd)
@@ -176,38 +179,113 @@ export async function reportVisitorUsage(
       };
     }
 
-    const expected = Math.min(priceForMonthlyVisitors(visitorCount), USAGE_CAP_USD);
-    const delta = Math.round((expected - state.amount_billed) * 100) / 100;
-    if (delta <= 0) {
-      if (state.period_end !== latest.settings.billing_usage?.period_end) {
-        await saveUsageState(latest, { ...state, reported_visitors: visitorCount });
-      }
+    if (usageLine?.id) {
+      await reportLegacyDollarUsage(admin, latest, {
+        subscriptionId: String(active.id),
+        usageLineId: String(usageLine.id),
+        periodEndIso,
+        visitorCount,
+        state,
+      });
       return;
     }
 
-    const createResponse = await admin.graphql(USAGE_RECORD_CREATE, {
-      variables: {
-        description: `${visitorCount} unique visitors this period → $${expected.toFixed(2)}`,
-        price: { amount: String(delta), currencyCode: "USD" },
-        subscriptionLineItemId: String(usageLine.id),
-        idempotencyKey: `${active.id}:${periodEndIso}:${expected.toFixed(2)}`,
-      },
-    });
-    const created = await createResponse.json();
-    const errors = created.data?.appUsageRecordCreate?.userErrors ?? [];
-    if (errors.length > 0) {
-      console.error("appUsageRecordCreate", errors);
+    const shopGid =
+      typeof json.data?.shop?.id === "string" ? json.data.shop.id : latest.shopify_shop_id;
+    if (!shopGid) {
+      console.error("reportVisitorUsage: missing shop GID for App Events");
       return;
     }
 
-    await saveUsageState(latest, {
-      period_end: periodEndIso,
-      amount_billed: expected,
-      reported_visitors: visitorCount,
-    });
+    await reportAppPricingEvents(latest, shopGid, periodEndIso, visitorCount, state);
   } catch (error) {
     console.error("reportVisitorUsage", error);
   }
+}
+
+function compactShopId(gid: string): string {
+  return gid.replace(/\D+/g, "").slice(-12) || "shop";
+}
+
+function periodKey(iso: string): string {
+  return iso.slice(0, 10);
+}
+
+async function reportAppPricingEvents(
+  shop: ShopRecord,
+  shopGid: string,
+  periodEndIso: string,
+  visitorCount: number,
+  state: UsageState,
+): Promise<void> {
+  const visitors = Math.max(0, Math.floor(visitorCount));
+  const delta = visitors - state.reported_visitors;
+  if (delta === 0) {
+    if (state.period_end !== shop.settings.billing_usage?.period_end) {
+      await saveUsageState(shop, { ...state, reported_visitors: visitors });
+    }
+    return;
+  }
+
+  const sent = await sendAppEvent({
+    shopId: shopGid,
+    eventHandle: UNIQUE_VISITORS_EVENT,
+    value: delta,
+    idempotencyKey: `uv:${compactShopId(shopGid)}:${periodKey(periodEndIso)}:${visitors}`,
+  });
+  if (!sent) return;
+
+  await saveUsageState(shop, {
+    ...state,
+    period_end: periodEndIso,
+    reported_visitors: visitors,
+  });
+}
+
+async function reportLegacyDollarUsage(
+  admin: AdminGraphql,
+  shop: ShopRecord,
+  input: {
+    subscriptionId: string;
+    usageLineId: string;
+    periodEndIso: string;
+    visitorCount: number;
+    state: UsageState;
+  },
+): Promise<void> {
+  const expected = Math.min(priceForMonthlyVisitors(input.visitorCount), USAGE_CAP_USD);
+  const delta = Math.round((expected - input.state.amount_billed) * 100) / 100;
+  if (delta <= 0) {
+    if (input.state.period_end !== shop.settings.billing_usage?.period_end) {
+      await saveUsageState(shop, {
+        ...input.state,
+        reported_visitors: input.visitorCount,
+      });
+    }
+    return;
+  }
+
+  const createResponse = await admin.graphql(USAGE_RECORD_CREATE, {
+    variables: {
+      description: `${input.visitorCount} unique visitors this period → $${expected.toFixed(2)}`,
+      price: { amount: String(delta), currencyCode: "USD" },
+      subscriptionLineItemId: input.usageLineId,
+      idempotencyKey: `${input.subscriptionId}:${input.periodEndIso}:${expected.toFixed(2)}`,
+    },
+  });
+  const created = await createResponse.json();
+  const errors = created.data?.appUsageRecordCreate?.userErrors ?? [];
+  if (errors.length > 0) {
+    console.error("appUsageRecordCreate", errors);
+    return;
+  }
+
+  await saveUsageState(shop, {
+    ...input.state,
+    period_end: input.periodEndIso,
+    amount_billed: expected,
+    reported_visitors: input.visitorCount,
+  });
 }
 
 async function saveUsageState(shop: ShopRecord, state: UsageState) {

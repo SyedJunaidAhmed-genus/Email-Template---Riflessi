@@ -4,6 +4,7 @@ import { test } from "node:test";
 import {
   billingGateAction,
   billingHomePath,
+  hostedPricingPlansUrl,
   isBillingReturn,
   unpaidBillingPath,
   withBillingReturnParams,
@@ -84,5 +85,9 @@ test("keeps the Email Popup plan handle when redirecting a billing return to set
   assert.equal(
     withBillingReturnParams("/app/setup", new URL("https://app.example/app")),
     "/app/setup",
+  );
+  assert.equal(
+    hostedPricingPlansUrl("demo.myshopify.com", "email-popup-13"),
+    "https://admin.shopify.com/store/demo/charges/email-popup-13/pricing_plans",
   );
 });

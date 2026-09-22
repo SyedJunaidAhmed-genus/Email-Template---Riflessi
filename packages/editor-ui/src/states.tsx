@@ -7,15 +7,17 @@ export function EmptyState({
   onAction,
 }: {
   sentence: string;
-  action: string;
-  onAction: () => void;
+  action?: string;
+  onAction?: () => void;
 }) {
   return (
     <div className="ep-ui-empty">
       <p>{sentence}</p>
-      <Button variant="primary" onClick={onAction}>
-        {action}
-      </Button>
+      {action && onAction ? (
+        <Button variant="primary" onClick={onAction}>
+          {action}
+        </Button>
+      ) : null}
     </div>
   );
 }

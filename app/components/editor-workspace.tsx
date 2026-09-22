@@ -10,21 +10,53 @@ import {
 import { type ElementNode, type ElementType, type PopupDocument } from "@email-popup/schema";
 import {
   Button,
+  Divider,
   EmptyState,
   ErrorText,
+  Field,
+  IconButton,
   LayerRow as LayerRowView,
   Menu,
   MenuItem,
   PanelSection,
   SaveFailedBar,
-  Select,
   StepTab,
   TextInput,
+  ToastStack,
   Toolbar,
+  ToolbarGroup,
+  useToasts,
 } from "@email-popup/editor-ui";
 import "@email-popup/editor-ui/tokens.css";
 import "@email-popup/editor-ui/components.css";
-import { MagnifyingGlass, Moon, Sun } from "@phosphor-icons/react";
+import {
+  ArrowDown,
+  ArrowUUpLeft,
+  ArrowUUpRight,
+  ArrowUp,
+  CaretDown,
+  CaretLeft,
+  CaretRight,
+  ClipboardText,
+  Copy,
+  Cursor,
+  DeviceMobile,
+  DeviceMobileSlash,
+  DotsThree,
+  EyeSlash,
+  MagicWand,
+  MagnifyingGlass,
+  Minus,
+  Monitor,
+  Moon,
+  Palette,
+  PencilSimple,
+  Plus,
+  SelectionPlus,
+  Sun,
+  Trash,
+} from "@phosphor-icons/react";
+import { ElementIcon, StepIcon } from "./editor-icons";
 import { EditorProperties } from "./editor-properties";
 import { EditorThemeRail } from "./editor-theme";
 import { DeviceFrame } from "./editor-device-frame";
@@ -51,11 +83,14 @@ import {
 } from "../lib/screenshot-import";
 import {
   duplicateElement,
+  elementLabel,
   findInDocument,
   findParentInDocument,
   INSERT_GROUPS,
   INSERT_SHORTCUTS,
   insertElement,
+  insertLabel,
+  insertShortcut,
   layerRows,
   makeIdFactory,
   moveAmongSiblings,
@@ -68,6 +103,9 @@ import {
   toggleHidden,
   wrapInContainer,
   zoomFactor,
+  zoomLabel,
+  zoomStep,
+  ZOOM_MODES,
   type LayerRow,
   type ZoomMode,
 } from "../lib/editor-tree";
@@ -79,10 +117,22 @@ import {
   hostIsInteractive,
   iframeLocalPoint,
   moveCamera,
+  toggleFlowFrame,
   wheelCamera,
   type FlowFrames,
 } from "../lib/editor-flow";
 import { revisionCaption } from "../lib/editor-persist";
+
+/** The quick-insert row from SPEC 9.7. Names and keys come from the shared catalog. */
+const QUICK_INSERT: ElementType[] = [
+  "image",
+  "heading1",
+  "heading2",
+  "text",
+  "button",
+  "container",
+  "game",
+];
 
 export type EditorWorkspaceData = {
   name: string;
@@ -120,8 +170,8 @@ export function EditorWorkspace({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [zoom, setZoom] = useState<ZoomMode>("50");
+  const [zoomOpen, setZoomOpen] = useState(false);
   const [frames, setFrames] = useState<FlowFrames>("mobile");
-  const [playNonce, setPlayNonce] = useState(0);
   const [theme, setTheme] = useState<"light" | "dark">(() => {
     if (typeof window === "undefined") return "light";
     return window.localStorage.getItem("ep-editor-theme") === "dark" ? "dark" : "light";
@@ -154,6 +204,9 @@ export function EditorWorkspace({
   const paletteRef = useRef<string[]>([]);
   const appliedImport = useRef<string | null>(null);
   const keyHandlerRef = useRef<(event: KeyboardEvent) => void>(() => {});
+  const toasts = useToasts();
+  const pendingIntent = useRef<"save" | "publish" | "restore" | null>(null);
+  const toastedData = useRef<unknown>(null);
   const revisions: EditorWorkspaceData["revisions"] =
     fetcher.data && "revisions" in fetcher.data && Array.isArray(fetcher.data.revisions)
       ? (fetcher.data.revisions as EditorWorkspaceData["revisions"])
@@ -173,23 +226,50 @@ export function EditorWorkspace({
 
   const dirty = persist && JSON.stringify({ d: doc, n: name }) !== cleanKey;
 
+  const saveState: "idle" | "saving" | "dirty" | "saved" = !persist
+    ? "idle"
+    : fetcher.state !== "idle"
+      ? "saving"
+      : dirty
+        ? "dirty"
+        : "saved";
+
   const savedLabel = useMemo(() => {
     if (!persist) return "Canvas is the editor — click any screen";
     if (fetcher.state !== "idle") return "Saving…";
     if (dirty) return "Unsaved changes";
     const at = (fetcher.data && "savedAt" in fetcher.data && fetcher.data.savedAt) || data.savedAt;
     if (!at) return "Not saved yet";
-    return `Last saved ${formatSaved(String(at))}`;
+    return `Saved ${formatSaved(String(at))}`;
   }, [persist, fetcher.state, fetcher.data, data.savedAt, dirty]);
 
   const submitSave = () => {
     if (!persist || !dirty || fetcher.state !== "idle") return;
     savePayloadRef.current = JSON.stringify({ d: doc, n: name });
+    pendingIntent.current = "save";
     fetcher.submit(JSON.stringify({ document: doc, name }), {
       method: "post",
       encType: "application/json",
     });
   };
+
+  /* Success is confirmed with a toast; failures keep the persistent retry bar (SPEC 10.7). */
+  useEffect(() => {
+    const result = fetcher.data;
+    if (!result || fetcher.state !== "idle" || toastedData.current === result) return;
+    toastedData.current = result;
+    const intent = pendingIntent.current;
+    pendingIntent.current = null;
+    if (!intent || "error" in result || !("ok" in result) || !result.ok) return;
+    toasts.push(
+      "ok",
+      intent === "publish"
+        ? "Published. Visitors see this popup now."
+        : intent === "restore"
+          ? "Version restored."
+          : "Changes saved.",
+    );
+  }, [fetcher.state, fetcher.data, toasts]);
 
   useEffect(() => {
     const el = canvasRef.current;
@@ -384,6 +464,7 @@ export function EditorWorkspace({
   const editorErrorKind =
     fetcher.data && "kind" in fetcher.data && fetcher.data.kind === "block" ? "block" : "save";
 
+  const selectedNode = selectedId ? findInDocument(doc, selectedId) : null;
   const insertParentId = selectedId || doc.steps.find((step) => step.id === stepId)?.content.id || doc.shell.id;
 
   const insertTypeAt = (parentId: string, type: ElementType) => {
@@ -469,99 +550,154 @@ export function EditorWorkspace({
         />
       ) : null}
       <header className="ep-editor__bar">
-        {/* eslint-disable-next-line jsx-a11y/label-has-associated-control -- wraps TextInput */}
-        <label className="ep-editor__name">
-          <TextInput
-            value={name}
-            onChange={(event) => {
-              const next = event.target.value;
-              setName(next);
-              pushDoc({ ...doc, name: next });
-            }}
-            aria-label="Name"
-          />
-        </label>
-        <span className="ep-editor__caption">{savedLabel}</span>
-        <div className="ep-editor__bar-group">
-          {/* eslint-disable-next-line jsx-a11y/label-has-associated-control -- wraps Select */}
-          <label>
-            Device
-            <Select
-              value={frames}
-              onChange={(event) => setFrames(event.target.value as FlowFrames)}
-            >
-              <option value="both">Mobile · Desktop</option>
-              <option value="mobile">Mobile</option>
-              <option value="desktop">Desktop</option>
-            </Select>
+        <div className="ep-editor__bar-doc">
+          {/* eslint-disable-next-line jsx-a11y/label-has-associated-control -- wraps TextInput */}
+          <label className="ep-editor__name">
+            <TextInput
+              value={name}
+              onChange={(event) => {
+                const next = event.target.value;
+                setName(next);
+                pushDoc({ ...doc, name: next });
+              }}
+              aria-label="Name"
+            />
           </label>
-          {/* eslint-disable-next-line jsx-a11y/label-has-associated-control -- wraps Select */}
-          <label>
-            Zoom
-            <Select value={zoom} onChange={(event) => setZoom(event.target.value as ZoomMode)}>
-              <option value="fit">fit</option>
-              <option value="50">50%</option>
-              <option value="100">100%</option>
-              <option value="150">150%</option>
-            </Select>
-          </label>
+          <p className="ep-editor__save-state" data-state={saveState}>
+            <span className="ep-editor__save-dot" aria-hidden />
+            {savedLabel}
+          </p>
         </div>
-        <Button
-          variant="ghost"
-          title="Replay entry animations on every screen"
-          aria-label="Replay entry animations on every screen"
-          onClick={() => setPlayNonce((value) => value + 1)}
-        >
-          Play animations
-        </Button>
-        <Button variant="ghost" onClick={undo} disabled={historyIndex <= 0} disabledReason="Nothing to undo">
-          Undo
-        </Button>
-        <Button
-          variant="ghost"
-          onClick={redo}
-          disabled={historyIndex >= history.length - 1}
-          disabledReason="Nothing to redo"
-        >
-          Redo
-        </Button>
-        <span className="ep-editor__grow" />
-        <Button
-          variant="ghost"
-          onClick={() =>
-            setTheme((value) => {
-              const next = value === "light" ? "dark" : "light";
-              window.localStorage.setItem("ep-editor-theme", next);
-              return next;
-            })
-          }
-          title={theme === "light" ? "Dark" : "Light"}
-        >
-          {theme === "light" ? <Moon size={20} weight="regular" /> : <Sun size={20} weight="regular" />}
-        </Button>
-        {persist ? (
-          <>
-            <Button
-              variant="secondary"
-              onClick={submitSave}
-              disabled={!dirty || fetcher.state !== "idle"}
-              disabledReason={!dirty ? "No unsaved changes" : "Saving"}
+
+        <div className="ep-editor__bar-view">
+          <ToolbarGroup label="Devices on the board">
+            <IconButton
+              label="Mobile"
+              title="Show mobile frames"
+              active={frames !== "desktop"}
+              onClick={() => setFrames(toggleFlowFrame(frames, "mobile"))}
             >
-              Save
-            </Button>
-            <Button
-              variant="primary"
-              onClick={() =>
-                fetcher.submit(JSON.stringify({ intent: "publish", document: doc, name }), {
-                  method: "post",
-                  encType: "application/json",
-                })
-              }
+              <DeviceMobile size={20} weight="regular" />
+            </IconButton>
+            <IconButton
+              label="Desktop"
+              title="Show desktop frames"
+              active={frames !== "mobile"}
+              onClick={() => setFrames(toggleFlowFrame(frames, "desktop"))}
             >
-              Publish
-            </Button>
-          </>
-        ) : null}
+              <Monitor size={20} weight="regular" />
+            </IconButton>
+          </ToolbarGroup>
+          <Divider />
+          <ToolbarGroup label="Zoom">
+            <IconButton
+              size="sm"
+              label="Zoom out"
+              disabled={zoom === ZOOM_MODES[0]}
+              disabledReason="Already at the smallest zoom"
+              onClick={() => setZoom(zoomStep(zoom, -1))}
+            >
+              <Minus size={16} weight="regular" />
+            </IconButton>
+            <div className="ep-editor__zoom">
+              <button
+                type="button"
+                className="ep-editor__zoom-value"
+                aria-haspopup="menu"
+                aria-expanded={zoomOpen}
+                onClick={() => setZoomOpen((open) => !open)}
+              >
+                {zoomLabel(zoom)}
+                <CaretDown size={12} weight="regular" aria-hidden />
+              </button>
+              {zoomOpen ? (
+                <Menu label="Zoom" align="left" onClose={() => setZoomOpen(false)}>
+                  {ZOOM_MODES.map((mode) => (
+                    <MenuItem
+                      key={mode}
+                      onClick={() => {
+                        setZoom(mode);
+                        setZoomOpen(false);
+                      }}
+                    >
+                      {zoomLabel(mode)}
+                    </MenuItem>
+                  ))}
+                </Menu>
+              ) : null}
+            </div>
+            <IconButton
+              size="sm"
+              label="Zoom in"
+              disabled={zoom === ZOOM_MODES[ZOOM_MODES.length - 1]}
+              disabledReason="Already at the largest zoom"
+              onClick={() => setZoom(zoomStep(zoom, 1))}
+            >
+              <Plus size={16} weight="regular" />
+            </IconButton>
+          </ToolbarGroup>
+          <Divider />
+          <ToolbarGroup label="History">
+            <IconButton
+              label="Undo"
+              title="Undo · ⌘Z"
+              onClick={undo}
+              disabled={historyIndex <= 0}
+              disabledReason="Nothing to undo"
+            >
+              <ArrowUUpLeft size={20} weight="regular" />
+            </IconButton>
+            <IconButton
+              label="Redo"
+              title="Redo · ⌘⇧Z"
+              onClick={redo}
+              disabled={historyIndex >= history.length - 1}
+              disabledReason="Nothing to redo"
+            >
+              <ArrowUUpRight size={20} weight="regular" />
+            </IconButton>
+          </ToolbarGroup>
+        </div>
+
+        <div className="ep-editor__bar-actions">
+          <IconButton
+            label={theme === "light" ? "Switch to dark theme" : "Switch to light theme"}
+            onClick={() =>
+              setTheme((value) => {
+                const next = value === "light" ? "dark" : "light";
+                window.localStorage.setItem("ep-editor-theme", next);
+                return next;
+              })
+            }
+          >
+            {theme === "light" ? <Moon size={20} weight="regular" /> : <Sun size={20} weight="regular" />}
+          </IconButton>
+          {persist ? (
+            <>
+              <Divider />
+              <Button
+                variant="secondary"
+                onClick={submitSave}
+                disabled={!dirty || fetcher.state !== "idle"}
+                disabledReason={!dirty ? "No unsaved changes" : "Saving"}
+              >
+                Save
+              </Button>
+              <Button
+                variant="primary"
+                onClick={() => {
+                  pendingIntent.current = "publish";
+                  fetcher.submit(JSON.stringify({ intent: "publish", document: doc, name }), {
+                    method: "post",
+                    encType: "application/json",
+                  });
+                }}
+              >
+                Publish
+              </Button>
+            </>
+          ) : null}
+        </div>
       </header>
       <div className="ep-editor__body">
         <aside className="ep-editor__rail">
@@ -629,12 +765,13 @@ export function EditorWorkspace({
                     </span>
                     <Button
                       variant="ghost"
-                      onClick={() =>
+                      onClick={() => {
+                        pendingIntent.current = "restore";
                         fetcher.submit(
                           JSON.stringify({ intent: "restore", revisionId: row.id }),
                           { method: "post", encType: "application/json" },
-                        )
-                      }
+                        );
+                      }}
                     >
                       Restore
                     </Button>
@@ -659,6 +796,7 @@ export function EditorWorkspace({
           />
           {doc.steps.find((step) => step.id === stepId)?.generatedFromImage ? (
             <div className="ep-editor__import-banner">
+              <MagicWand size={16} weight="regular" aria-hidden />
               <p>{IMPORT_BANNER}</p>
               <Button
                 variant="secondary"
@@ -679,10 +817,6 @@ export function EditorWorkspace({
               </Button>
             </div>
           ) : null}
-          <p className="ep-editor__flow-hint">
-            Drag empty canvas to move around, or scroll in any direction. Click a heading or button on a
-            screen to edit it.
-          </p>
           <main
             className={["ep-editor__canvas", panMode || grabbing ? "is-panning" : ""]
               .filter(Boolean)
@@ -731,7 +865,6 @@ export function EditorWorkspace({
                         selectedId={selectedId}
                         hoveredId={hoveredId}
                         zoom={zoomFactor(zoom, fitScale)}
-                        playNonce={playNonce}
                         panMode={panMode}
                         onCanvasWheel={wheelFromFrame}
                         onCanvasPan={panFromFrame}
@@ -824,10 +957,10 @@ export function EditorWorkspace({
           </div>
           <div className="ep-editor__rail-scroll">
           {rightTab === "properties" ? (
-            selectedId && findInDocument(doc, selectedId) ? (
+            selectedNode ? (
               <EditorProperties
                 doc={doc}
-                node={findInDocument(doc, selectedId)!}
+                node={selectedNode}
                 onChange={pushDoc}
                 rewardOptions={(data.rewards || []).map((reward) => ({
                   value: reward.id,
@@ -859,12 +992,13 @@ export function EditorWorkspace({
               }}
             />
           ) : rightTab === "integration" ? (
-            <div className="ep-editor__muted">
-              <p>{KLAVIYO_LIST_HELP}</p>
-              <p>Leave a field blank to use the shop Klaviyo lists.</p>
-              <label>
-                Email list id
-                <input
+            <div className="ep-editor__panel">
+              <p className="ep-editor__help">{KLAVIYO_LIST_HELP}</p>
+              <Field
+                label="Email list id"
+                hint="Leave blank to use the shop Klaviyo lists."
+              >
+                <TextInput
                   value={doc.settings.klaviyo?.emailListId || ""}
                   onChange={(event) => {
                     const emailListId = event.target.value.trim();
@@ -879,10 +1013,9 @@ export function EditorWorkspace({
                     pushDoc({ ...doc, settings: { ...doc.settings, klaviyo } });
                   }}
                 />
-              </label>
-              <label>
-                SMS list id
-                <input
+              </Field>
+              <Field label="SMS list id" hint="Leave blank to use the shop Klaviyo lists.">
+                <TextInput
                   value={doc.settings.klaviyo?.smsListId || ""}
                   onChange={(event) => {
                     const smsListId = event.target.value.trim();
@@ -897,46 +1030,53 @@ export function EditorWorkspace({
                     pushDoc({ ...doc, settings: { ...doc.settings, klaviyo } });
                   }}
                 />
-              </label>
+              </Field>
             </div>
           ) : (
-            <p className="ep-editor__muted">
-              Theme app embed.
-            </p>
+            <EmptyState sentence="This popup shows on your storefront through the theme app embed. Turn the embed on from the app's Settings page, then publish to go live." />
           )}
           </div>
         </aside>
       </div>
       <Toolbar>
-        <Button variant={insertTool === "select" ? "secondary" : "ghost"} onClick={() => setInsertTool("select")}>
-          select
-        </Button>
-        {(
-          [
-            ["image", "image"],
-            ["heading1", "H1"],
-            ["heading2", "H2"],
-            ["text", "T"],
-            ["button", "button"],
-            ["container", "box"],
-            ["game", "game"],
-          ] as const
-        ).map(([type, label]) => (
-          <Button
-            key={type}
-            variant={insertTool === type ? "secondary" : "ghost"}
-            onClick={() => {
-              setInsertTool(type);
-              insertType(type);
-            }}
+        <ToolbarGroup label="Tool">
+          <IconButton
+            label="Select"
+            title="Select · Esc"
+            active={insertTool === "select"}
+            onClick={() => setInsertTool("select")}
           >
-            {label}
-          </Button>
-        ))}
-        <Button variant="ghost" onClick={() => setInsertOpen(true)} aria-label="More elements">
-          ⋯
-        </Button>
+            <Cursor size={20} weight="regular" />
+          </IconButton>
+        </ToolbarGroup>
+        <Divider />
+        <ToolbarGroup label="Insert an element">
+          {QUICK_INSERT.map((type) => (
+            <IconButton
+              key={type}
+              label={insertLabel(type)}
+              title={`${insertLabel(type)} · ${insertShortcut(type)}`}
+              active={insertTool === type}
+              onClick={() => {
+                setInsertTool(type);
+                insertType(type);
+              }}
+            >
+              <ElementIcon type={type} size={20} />
+            </IconButton>
+          ))}
+          <IconButton label="All elements" title="All elements" onClick={() => setInsertOpen(true)}>
+            <DotsThree size={20} weight="regular" />
+          </IconButton>
+        </ToolbarGroup>
+        <span className="ep-editor__grow" />
+        <p className="ep-editor__status">
+          {selectedNode
+            ? `${elementLabel(selectedNode)} · ${insertLabel(selectedNode.type)}`
+            : "Drag the canvas to move around. Click any heading or button to edit it."}
+        </p>
       </Toolbar>
+      <ToastStack items={toasts.items} onDismiss={toasts.dismiss} />
       {insertOpen ? (
         <EditorDialog
           label="Add element"
@@ -947,24 +1087,44 @@ export function EditorWorkspace({
           }}
           onClose={() => setInsertOpen(false)}
         >
-          {INSERT_GROUPS.map((group) => {
-            const items = group.items.filter(
-              (item) =>
-                item.label.toLowerCase().includes(insertQuery.toLowerCase()) ||
-                item.type.toLowerCase().includes(insertQuery.toLowerCase()),
-            );
-            if (!items.length) return null;
-            return (
-              <div key={group.group}>
+          {(() => {
+            const query = insertQuery.trim().toLowerCase();
+            const groups = INSERT_GROUPS.map((group) => ({
+              group: group.group,
+              items: group.items.filter(
+                (item) =>
+                  item.label.toLowerCase().includes(query) || item.type.toLowerCase().includes(query),
+              ),
+            })).filter((group) => group.items.length > 0);
+            if (!groups.length) {
+              return (
+                <EmptyState
+                  sentence={`No elements match “${insertQuery.trim()}”. Try a shorter word.`}
+                  action="Clear search"
+                  onAction={() => setInsertQuery("")}
+                />
+              );
+            }
+            return groups.map((group) => (
+              <div key={group.group} className="ep-editor__modal-group">
                 <h2>{group.group}</h2>
-                {items.map((item) => (
-                  <button key={item.type} type="button" onClick={() => insertType(item.type)}>
-                    {item.label}
+                {group.items.map((item) => (
+                  <button
+                    key={item.type}
+                    type="button"
+                    className="ep-editor__modal-row"
+                    onClick={() => insertType(item.type)}
+                  >
+                    <ElementIcon type={item.type} size={16} />
+                    <span className="ep-editor__modal-row-label">{item.label}</span>
+                    {insertShortcut(item.type) ? (
+                      <span className="ep-editor__modal-row-key">{insertShortcut(item.type)}</span>
+                    ) : null}
                   </button>
                 ))}
               </div>
-            );
-          })}
+            ));
+          })()}
         </EditorDialog>
       ) : null}
       {stepPickerOpen ? (
@@ -973,6 +1133,7 @@ export function EditorWorkspace({
             <button
               key={item.type}
               type="button"
+              className="ep-editor__modal-row"
               onClick={() => {
                 const next = addStep(doc, item.type);
                 const added = next.steps[next.steps.length - 1];
@@ -981,7 +1142,8 @@ export function EditorWorkspace({
                 setStepPickerOpen(false);
               }}
             >
-              {item.label}
+              <StepIcon type={item.type} size={16} />
+              <span>{item.label}</span>
             </button>
           ))}
         </EditorDialog>
@@ -1121,7 +1283,7 @@ function StepTabs({
 
   return (
     <nav className="ep-editor__steps" aria-label="Steps">
-      {doc.steps.map((step) => (
+      {doc.steps.map((step, index) => (
         <div
           key={step.id}
           className={["ep-editor__step-wrap", drop?.id === step.id ? `is-drop-${drop.where}` : ""]
@@ -1130,6 +1292,8 @@ function StepTabs({
         >
           <StepTab
             active={step.id === stepId}
+            icon={<StepIcon type={step.type} />}
+            index={index + 1}
             className={drop?.id === step.id ? `is-drop-${drop.where}` : undefined}
             draggable={renamingId !== step.id}
             onClick={() => onSelect(step.id)}
@@ -1177,36 +1341,58 @@ function StepTabs({
               step.name
             )}
           </StepTab>
-          <Button
-            variant="ghost"
-            aria-label="Step menu"
+          <IconButton
+            size="sm"
+            label={`Step menu for ${step.name}`}
+            className="ep-editor__step-menu"
+            active={menuId === step.id}
             onClick={() => setMenuId(menuId === step.id ? null : step.id)}
           >
-            ⋯
-          </Button>
+            <DotsThree size={16} weight="regular" />
+          </IconButton>
           {menuId === step.id ? (
-            <Menu>
-              {(
-                [
-                  ["rename", "Rename"],
-                  ["duplicate", "Duplicate"],
-                  ["generate", "Generate from image"],
-                  ["delete", "Delete"],
-                  ["left", "Move left"],
-                  ["right", "Move right"],
-                ] as const
-              ).map(([intent, label]) => (
-                <MenuItem key={intent} onClick={() => run(step.id, intent)}>
-                  {label}
-                </MenuItem>
-              ))}
+            <Menu label={`${step.name} actions`} align="left" onClose={() => setMenuId(null)}>
+              <MenuItem icon={<PencilSimple size={16} weight="regular" />} onClick={() => run(step.id, "rename")}>
+                Rename
+              </MenuItem>
+              <MenuItem icon={<Copy size={16} weight="regular" />} onClick={() => run(step.id, "duplicate")}>
+                Duplicate
+              </MenuItem>
+              <MenuItem icon={<MagicWand size={16} weight="regular" />} onClick={() => run(step.id, "generate")}>
+                Generate from image
+              </MenuItem>
+              <MenuItem
+                icon={<CaretLeft size={16} weight="regular" />}
+                disabled={index === 0}
+                disabledReason="Already the first step"
+                onClick={() => run(step.id, "left")}
+              >
+                Move left
+              </MenuItem>
+              <MenuItem
+                icon={<CaretRight size={16} weight="regular" />}
+                disabled={index === doc.steps.length - 1}
+                disabledReason="Already the last step"
+                onClick={() => run(step.id, "right")}
+              >
+                Move right
+              </MenuItem>
+              <MenuItem
+                icon={<Trash size={16} weight="regular" />}
+                tone="danger"
+                disabled={doc.steps.length <= 1}
+                disabledReason="A popup needs at least one step"
+                onClick={() => run(step.id, "delete")}
+              >
+                Delete
+              </MenuItem>
             </Menu>
           ) : null}
         </div>
       ))}
-      <Button variant="secondary" aria-label="Add step" onClick={onAdd}>
-        +
-      </Button>
+      <IconButton label="Add step" title="Add step" onClick={onAdd}>
+        <Plus size={20} weight="regular" />
+      </IconButton>
     </nav>
   );
 }
@@ -1284,6 +1470,7 @@ function LayerList({
         selected={row.id === selectedId}
         hovered={row.id === hoveredId}
         dropWhere={drop?.id === row.id ? drop.where : null}
+        icon={<ElementIcon type={row.type} />}
         label={`${row.name}${hidden?.mobile === false ? " · off mobile" : ""}${hidden?.desktop === false ? " · off desktop" : ""}`}
         typeLabel={
           row.name.replaceAll("_", " ").toLowerCase() === row.type.replaceAll("_", " ")
@@ -1339,52 +1526,67 @@ function LayerList({
                 }}
               />
             ) : null}
-            <Button
-              variant="ghost"
-              aria-label="Insert child"
+            <IconButton
+              size="sm"
+              label={`Insert inside ${row.name}`}
               onClick={(event) => {
                 event.stopPropagation();
                 onInsert(row.id);
               }}
             >
-              +
-            </Button>
-            <Button
-              variant="ghost"
-              aria-label="Layer menu"
+              <Plus size={16} weight="regular" />
+            </IconButton>
+            <IconButton
+              size="sm"
+              label={`Layer menu for ${row.name}`}
+              active={menuId === row.id}
               onClick={(event) => {
                 event.stopPropagation();
                 setMenuId(menuId === row.id ? null : row.id);
               }}
             >
-              ⋯
-            </Button>
+              <DotsThree size={16} weight="regular" />
+            </IconButton>
             {menuId === row.id ? (
-              <Menu>
-                {(
-                  [
-                    ["rename", "Rename"],
-                    ["duplicate", "Duplicate"],
-                    ["delete", "Delete"],
-                    ["wrap", "Wrap in container"],
-                    ["copy", "Copy style"],
-                    ["paste", "Paste style"],
-                    ["up", "Move up"],
-                    ["down", "Move down"],
-                    ["hide-mobile", "Hide on mobile"],
-                    ["hide-desktop", "Hide on desktop"],
-                  ] as const
-                ).map(([intent, label]) => (
-                  <MenuItem
-                    key={intent}
-                    onClick={() => {
-                      if (intent === "paste" && !copiedStyle) return;
-                      run(row.id, intent);
-                    }}
-                  >
-                    {label}
-                  </MenuItem>
-                ))}
+              <Menu label={`${row.name} actions`} onClose={() => setMenuId(null)}>
+                <MenuItem icon={<PencilSimple size={16} weight="regular" />} onClick={() => run(row.id, "rename")}>
+                  Rename
+                </MenuItem>
+                <MenuItem icon={<Copy size={16} weight="regular" />} onClick={() => run(row.id, "duplicate")}>
+                  Duplicate
+                </MenuItem>
+                <MenuItem icon={<SelectionPlus size={16} weight="regular" />} onClick={() => run(row.id, "wrap")}>
+                  Wrap in container
+                </MenuItem>
+                <MenuItem icon={<Palette size={16} weight="regular" />} onClick={() => run(row.id, "copy")}>
+                  Copy style
+                </MenuItem>
+                <MenuItem
+                  icon={<ClipboardText size={16} weight="regular" />}
+                  disabled={!copiedStyle}
+                  disabledReason="Copy a style first"
+                  onClick={() => run(row.id, "paste")}
+                >
+                  Paste style
+                </MenuItem>
+                <MenuItem icon={<ArrowUp size={16} weight="regular" />} onClick={() => run(row.id, "up")}>
+                  Move up
+                </MenuItem>
+                <MenuItem icon={<ArrowDown size={16} weight="regular" />} onClick={() => run(row.id, "down")}>
+                  Move down
+                </MenuItem>
+                <MenuItem
+                  icon={<DeviceMobileSlash size={16} weight="regular" />}
+                  onClick={() => run(row.id, "hide-mobile")}
+                >
+                  {hidden?.mobile === false ? "Show on mobile" : "Hide on mobile"}
+                </MenuItem>
+                <MenuItem icon={<EyeSlash size={16} weight="regular" />} onClick={() => run(row.id, "hide-desktop")}>
+                  {hidden?.desktop === false ? "Show on desktop" : "Hide on desktop"}
+                </MenuItem>
+                <MenuItem icon={<Trash size={16} weight="regular" />} tone="danger" onClick={() => run(row.id, "delete")}>
+                  Delete
+                </MenuItem>
               </Menu>
             ) : null}
           </>
@@ -1394,10 +1596,10 @@ function LayerList({
   };
 
   return (
-    <div role="tree" aria-label="Layers">
-      <p className="ep-editor__muted">Template used in all steps</p>
+    <div role="tree" aria-label="Layers" className="ep-editor__layers">
+      <p className="ep-editor__layers-group">Template used in all steps</p>
       {rows.filter((row) => row.region === "shell").map(renderRow)}
-      <p className="ep-editor__muted">Content unique to this step</p>
+      <p className="ep-editor__layers-group">Content unique to this step</p>
       {rows.filter((row) => row.region === "step").map(renderRow)}
     </div>
   );
@@ -1432,21 +1634,47 @@ const EDITOR_CSS = `
   font-family: var(--ep-font); font-size: 13px; font-weight: 450; line-height: 1.5;
   letter-spacing: 0;
 }
+/* Three groups: the document on the left, view controls centred, actions right. */
 .ep-editor__bar {
-  display:flex; gap:8px; align-items:center; height:40px; padding:0 12px;
+  display:grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); gap:12px; align-items:center;
+  height:48px; padding:0 12px; flex:none;
   border-bottom:1px solid var(--ep-hairline); background:var(--ep-paper);
 }
+.ep-editor__bar-doc { display:flex; flex-direction:column; justify-content:center; min-width:0; }
+.ep-editor__bar-view { display:flex; align-items:center; gap:8px; justify-self:center; }
+.ep-editor__bar-actions { display:flex; align-items:center; gap:8px; justify-self:end; }
+.ep-editor__name { display:block; min-width:0; }
 .ep-editor__name .ep-ui-input {
-  font-family: var(--ep-font); font-size: 18px; font-weight: 600; line-height: 1.25;
-  letter-spacing: -0.2px; border:0; background:transparent; color:var(--ep-ink); height:32px; padding:0 4px;
+  width:100%; font-family: var(--ep-font); font-size: 18px; font-weight: 600; line-height: 1.25;
+  letter-spacing: -0.2px; border:1px solid transparent; background:transparent; color:var(--ep-ink);
+  height:24px; padding:0 4px; margin-left:-4px;
 }
-.ep-editor__name .ep-ui-input:focus { box-shadow: none; }
-.ep-editor__bar-group { display:flex; align-items:center; gap:6px; }
-.ep-editor__bar-group label {
-  display:flex; align-items:center; gap:6px; font-size:12px; font-weight:550; letter-spacing:0.1px; color:var(--ep-muted);
+.ep-editor__name .ep-ui-input:hover { border-color: var(--ep-hairline); }
+.ep-editor__name .ep-ui-input:focus { box-shadow: none; border-color: var(--ep-select); }
+.ep-editor__save-state {
+  display:flex; align-items:center; gap:6px; margin:0; padding-left:4px;
+  font-size:11px; font-weight:450; letter-spacing:0.1px; line-height:1.4; color:var(--ep-muted);
 }
-.ep-editor__bar-group .ep-ui-input { height:28px; min-width:88px; }
+.ep-editor__save-dot {
+  width:6px; height:6px; flex:none; border-radius: var(--ep-radius-full); background: var(--ep-muted);
+}
+.ep-editor__save-state[data-state="saved"] .ep-editor__save-dot { background: var(--ep-ok); }
+.ep-editor__save-state[data-state="dirty"] .ep-editor__save-dot { background: var(--ep-warn); }
+.ep-editor__zoom { position:relative; display:flex; }
+.ep-editor__zoom-value {
+  display:flex; align-items:center; gap:4px; height:24px; min-width:56px; justify-content:center;
+  padding:0 6px; border:0; border-radius: var(--ep-radius-sm); background:transparent;
+  color: var(--ep-ink); font-family: var(--ep-font-mono); font-size:11px; cursor:pointer;
+}
+.ep-editor__zoom-value:hover { background: var(--ep-panel); }
+.ep-editor__zoom-value:focus-visible { outline: 2px solid var(--ep-select); outline-offset: 2px; }
 .ep-editor__muted { color: var(--ep-muted); font-size: 12px; font-weight: 550; letter-spacing: 0.1px; }
+.ep-editor__panel { display:flex; flex-direction:column; gap:12px; padding:12px; }
+.ep-editor__help { margin:0; font-size:12px; line-height:1.5; color: var(--ep-muted); }
+.ep-editor__status {
+  margin:0; padding-right:4px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+  font-size:11px; font-weight:450; letter-spacing:0.1px; color:var(--ep-muted);
+}
 .ep-editor__color-head {
   display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px;
 }
@@ -1459,25 +1687,37 @@ const EDITOR_CSS = `
   display:flex; align-items:center; gap:6px; height:40px; padding:0 12px;
   border-bottom:1px solid var(--ep-hairline); overflow:auto; background:var(--ep-paper);
 }
-.ep-editor__step-wrap { position:relative; display:flex; align-items:center; }
+.ep-editor__step-wrap { position:relative; display:flex; align-items:center; gap:2px; }
 .ep-editor__step-wrap .ep-ui-step input { font:inherit; width:110px; border:0; background:transparent; color:inherit; }
+.ep-editor__step-menu { opacity:0; transition: opacity var(--ep-dur-fast) var(--ep-ease); }
+.ep-editor__step-wrap:hover .ep-editor__step-menu,
+.ep-editor__step-wrap:focus-within .ep-editor__step-menu,
+.ep-editor__step-menu.is-on { opacity:1; }
 .ep-editor__rail { display:flex; flex-direction:column; min-height:0; background: var(--ep-paper); border-right:1px solid var(--ep-hairline); overflow:hidden; }
 .ep-editor__rail + .ep-editor__stage + .ep-editor__rail { border-right:0; border-left:1px solid var(--ep-hairline); }
 .ep-editor__rail-scroll { flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; }
-.ep-editor__tabs { display:flex; gap:4px; flex:none; flex-wrap:nowrap; overflow:auto; margin:0; padding:12px 12px 8px; }
+/* Underline tabs: four labels fit a 300px rail and the chrome stays quiet (SPEC 10.1). */
+.ep-editor__tabs {
+  display:flex; gap:2px; flex:none; flex-wrap:nowrap; overflow:auto; margin:0; padding:0 8px;
+  border-bottom:1px solid var(--ep-hairline);
+}
 .ep-editor__tabs button, .ep-editor__tab {
-  height:30px; padding:0 10px; border:0; border-radius: var(--ep-radius-md);
-  background: var(--ep-panel); color: var(--ep-ink); font-family: var(--ep-font);
-  font-size: 13px; font-weight: 450; cursor: pointer;
+  position:relative; flex:none; height:36px; padding:0 8px; border:0; background:transparent;
+  color: var(--ep-muted); font-family: var(--ep-font);
+  font-size: 12px; font-weight: 550; letter-spacing: 0.1px; cursor: pointer;
+  transition: color var(--ep-dur-fast) var(--ep-ease);
 }
-.ep-editor__tabs button:hover:not(.is-on), .ep-editor__tab:hover:not(.is-on) {
-  background: color-mix(in srgb, var(--ep-panel) 70%, var(--ep-ink) 6%);
-}
+.ep-editor__tabs button:hover:not(.is-on), .ep-editor__tab:hover:not(.is-on) { color: var(--ep-ink-2); }
 .ep-editor__tabs button:focus-visible, .ep-editor__tab:focus-visible {
-  outline: 2px solid var(--ep-select); outline-offset: 2px;
+  outline: 2px solid var(--ep-select); outline-offset: -2px; border-radius: var(--ep-radius-sm);
 }
-.ep-editor__tabs button.is-on, .ep-editor__tab.is-on {
-  background: var(--ep-ink); color: var(--ep-paper); border-color: transparent;
+.ep-editor__tabs button.is-on, .ep-editor__tab.is-on { color: var(--ep-ink); }
+.ep-editor__tabs button.is-on::after, .ep-editor__tab.is-on::after {
+  content:""; position:absolute; left:8px; right:8px; bottom:-1px; height:2px; background: var(--ep-ink);
+}
+.ep-editor__layers { padding-bottom:8px; }
+.ep-editor__layers-group {
+  margin:0; padding:12px 12px 4px; font-size:11px; font-weight:450; letter-spacing:0.1px; color:var(--ep-muted);
 }
 .ep-editor__canvas {
   position:relative; flex:1; min-height:0; background: var(--ep-canvas); display:block;
@@ -1486,7 +1726,6 @@ const EDITOR_CSS = `
 .ep-editor__canvas.is-panning, .ep-editor__canvas:active { cursor:grabbing; }
 .ep-editor__pan-shield { position:absolute; inset:0; z-index:20; touch-action:none; cursor:inherit; }
 .ep-editor__pan-shield.is-passing { pointer-events:none; }
-.ep-editor__flow-hint { margin:0; padding:8px 12px 0; font-size:11px; font-weight:450; letter-spacing:0.1px; color:var(--ep-muted); background:var(--ep-paper); }
 .ep-editor__board { display:flex; gap:32px; align-items:flex-start; min-width:max-content; min-height:max-content; padding:48px; transform-origin:0 0; will-change:transform; }
 .ep-editor__flow-step {
   display:flex; flex-direction:column; gap:8px; padding:12px; border:1px solid transparent;
@@ -1498,7 +1737,11 @@ const EDITOR_CSS = `
 }
 .ep-editor__flow-label { margin:0; font-size:12px; font-weight:550; letter-spacing:0.1px; color:var(--ep-ink); }
 .ep-editor__flow-screens { display:flex; flex-direction:column; gap:16px; }
-.ep-editor__device header { display:flex; gap:8px; align-items:center; font-size:11px; color:var(--ep-muted); margin-bottom:8px; }
+.ep-editor__device header {
+  display:flex; gap:6px; align-items:center; height:24px; margin-bottom:8px;
+  font-size:11px; font-weight:450; letter-spacing:0.1px; color:var(--ep-muted);
+}
+.ep-editor__device header .ep-ui-iconbtn { margin-left:auto; }
 .ep-editor__frame-clip {
   overflow:hidden; background:var(--ep-white); box-shadow: var(--ep-shadow-md);
   border: 1px solid var(--ep-hairline); border-radius: var(--ep-radius-md);
@@ -1582,18 +1825,29 @@ const EDITOR_CSS = `
 .ep-editor__modal-body {
   flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; padding:8px 8px 12px;
 }
-.ep-editor__modal-body h2 { margin: 8px 8px 4px; font-size: 12px; font-weight: 550; letter-spacing: 0.1px; color: var(--ep-ink); }
-.ep-editor__modal-body p { margin: 8px; font-size: 13px; }
+.ep-editor__modal-body h2 { margin: 8px 8px 4px; font-size: 12px; font-weight: 550; letter-spacing: 0.1px; color: var(--ep-muted); }
+.ep-editor__modal-body p { margin: 8px; font-size: 13px; line-height: 1.5; }
+.ep-editor__modal-group + .ep-editor__modal-group { margin-top: 4px; border-top: 1px solid var(--ep-hairline); }
 .ep-editor__modal-body button {
-  display:block; width:100%; height:28px; border:0; border-radius: var(--ep-radius-sm);
+  display:flex; align-items:center; gap:8px; width:100%; height:28px; border:0; border-radius: var(--ep-radius-sm);
   background: transparent; color: var(--ep-ink); font-family: var(--ep-font);
   font-size: 13px; text-align:left; padding: 0 8px; cursor: pointer;
 }
 .ep-editor__modal-body button:hover { background: var(--ep-panel); }
+.ep-editor__modal-body button:focus-visible { outline: 2px solid var(--ep-select); outline-offset: -2px; }
+.ep-editor__modal-row svg { flex:none; color: var(--ep-muted); }
+.ep-editor__modal-row-label { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.ep-editor__modal-row-key { flex:none; font-family: var(--ep-font-mono); font-size:11px; color: var(--ep-muted); }
 .ep-editor__modal-body .ep-ui-btn { width:auto; display:inline-flex; margin: 8px; }
+.ep-editor__modal-body .ep-ui-empty .ep-ui-btn { margin: 0; }
+.ep-editor__modal-body input[type="file"] {
+  display:block; width:auto; height:auto; margin:8px; font-size:12px; color: var(--ep-ink-2);
+}
 .ep-editor__import-banner {
-  display:flex; gap:12px; align-items:center; justify-content:space-between;
+  display:flex; gap:8px; align-items:center;
   padding:8px 12px; border-bottom:1px solid var(--ep-hairline); background: var(--ep-paper);
   font-size: 12px; color: var(--ep-ink-2);
 }
+.ep-editor__import-banner svg { flex:none; color: var(--ep-muted); }
+.ep-editor__import-banner p { margin:0; flex:1; min-width:0; line-height:1.4; }
 `;

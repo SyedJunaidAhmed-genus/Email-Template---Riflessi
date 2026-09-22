@@ -16,6 +16,19 @@ export function flowFrameSize(viewport: FlowViewport): { width: number; height: 
   return viewport === "mobile" ? FLOW_MOBILE : FLOW_DESKTOP;
 }
 
+/** The device picker is two switches. Turning the last one off is a no-op. */
+export function toggleFlowFrame(frames: FlowFrames, viewport: FlowViewport): FlowFrames {
+  const on = new Set(flowViewports(frames));
+  if (on.has(viewport)) {
+    if (on.size === 1) return frames;
+    on.delete(viewport);
+  } else {
+    on.add(viewport);
+  }
+  if (on.size === 2) return "both";
+  return on.has("mobile") ? "mobile" : "desktop";
+}
+
 /** One step is a column. Both devices stack mobile above desktop. */
 export function flowColumnSize(
   viewports: FlowViewport[],

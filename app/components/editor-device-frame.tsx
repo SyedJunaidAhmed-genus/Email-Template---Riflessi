@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { renderPopup } from "@email-popup/renderer";
 import type { PopupDocument } from "@email-popup/schema";
-import { Button } from "@email-popup/editor-ui";
+import { IconButton } from "@email-popup/editor-ui";
+import { DeviceMobile, Monitor, Play } from "@phosphor-icons/react";
 import { mountPreviewGames } from "../lib/preview-games";
 import { previewExpressionValues } from "../lib/game-reward";
 import {
@@ -23,7 +24,6 @@ export function DeviceFrame(props: {
   selectedId: string | null;
   hoveredId: string | null;
   zoom: number;
-  playNonce: number;
   panMode?: boolean;
   onCanvasWheel?: (deltaX: number, deltaY: number, shiftKey: boolean) => void;
   onCanvasPan?: (movementX: number, movementY: number) => void;
@@ -235,7 +235,7 @@ export function DeviceFrame(props: {
       unmountGames();
       rendered?.destroy();
     };
-  }, [props.document, props.stepId, props.label, loaded, props.playNonce, localPlay]);
+  }, [props.document, props.stepId, props.label, loaded, localPlay]);
 
   useEffect(() => {
     const page = frame.current?.contentDocument;
@@ -264,10 +264,20 @@ export function DeviceFrame(props: {
   return (
     <section className={["ep-editor__device", props.current ? "is-current" : ""].filter(Boolean).join(" ")}>
       <header>
-        {props.label}
-        <Button variant="ghost" title="Replay this screen's entry animation" onClick={() => setLocalPlay((value) => value + 1)}>
-          Play animations
-        </Button>
+        {props.label === "Mobile" ? (
+          <DeviceMobile size={16} weight="regular" aria-hidden />
+        ) : (
+          <Monitor size={16} weight="regular" aria-hidden />
+        )}
+        <span>{props.label}</span>
+        <IconButton
+          size="sm"
+          label={`Replay the ${props.label.toLowerCase()} entry animation`}
+          title="Play animations"
+          onClick={() => setLocalPlay((value) => value + 1)}
+        >
+          <Play size={16} weight="regular" />
+        </IconButton>
       </header>
       <div
         className="ep-editor__frame-clip"

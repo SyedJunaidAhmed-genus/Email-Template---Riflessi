@@ -6,6 +6,7 @@ type Props = HTMLAttributes<HTMLDivElement> & {
   hovered?: boolean;
   label: string;
   typeLabel: string;
+  icon?: ReactNode;
   trailing?: ReactNode;
   dropWhere?: "before" | "after" | "child" | null;
   onSelect: () => void;
@@ -19,6 +20,7 @@ export function LayerRow({
   hovered,
   label,
   typeLabel,
+  icon,
   trailing,
   dropWhere,
   onSelect,
@@ -55,6 +57,11 @@ export function LayerRow({
         }
       }}
     >
+      {icon ? (
+        <span className="ep-ui-layer__icon" aria-hidden>
+          {icon}
+        </span>
+      ) : null}
       <span className="ep-ui-layer__label">{label}</span>
       {typeLabel && typeLabel.toLowerCase() !== label.toLowerCase() ? (
         <span className="ep-ui-layer__type">{typeLabel}</span>

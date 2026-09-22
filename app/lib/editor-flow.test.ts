@@ -10,6 +10,7 @@ import {
   flowViewports,
   iframeLocalPoint,
   moveCamera,
+  toggleFlowFrame,
   wheelCamera,
 } from "./editor-flow.ts";
 
@@ -88,4 +89,12 @@ test("iframe local point undoes CSS scale on the frame", () => {
   const point = iframeLocalPoint(150, 80, { left: 100, top: 50, width: 195, height: 422 }, 390, 844);
   assert.equal(point.x, 100);
   assert.equal(point.y, 60);
+});
+
+test("device toggles never leave the board with no frame", () => {
+  assert.equal(toggleFlowFrame("both", "desktop"), "mobile");
+  assert.equal(toggleFlowFrame("both", "mobile"), "desktop");
+  assert.equal(toggleFlowFrame("mobile", "desktop"), "both");
+  assert.equal(toggleFlowFrame("mobile", "mobile"), "mobile");
+  assert.equal(toggleFlowFrame("desktop", "desktop"), "desktop");
 });

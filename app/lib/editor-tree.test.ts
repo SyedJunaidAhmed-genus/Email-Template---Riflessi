@@ -20,6 +20,8 @@ import {
   toggleHidden,
   wrapInContainer,
   zoomFactor,
+  zoomLabel,
+  zoomStep,
 } from "./editor-tree.ts";
 
 function rowDoc(): PopupDocument {
@@ -108,6 +110,16 @@ test("zoom fit never exceeds 100 percent", () => {
   assert.equal(zoomFactor("50", 1), 0.5);
   assert.equal(zoomFactor("150", 1), 1.5);
   assert.equal(zoomFactor("100", 0.2), 1);
+});
+
+test("zoom steps walk the scale and clamp at both ends", () => {
+  assert.equal(zoomStep("fit", -1), "fit");
+  assert.equal(zoomStep("fit", 1), "50");
+  assert.equal(zoomStep("50", 1), "100");
+  assert.equal(zoomStep("150", 1), "150");
+  assert.equal(zoomStep("100", -1), "50");
+  assert.equal(zoomLabel("fit"), "Fit");
+  assert.equal(zoomLabel("150"), "150%");
 });
 
 test("duplicate clones a node with new ids as the next sibling", () => {

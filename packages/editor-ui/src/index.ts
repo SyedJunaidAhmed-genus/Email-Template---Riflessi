@@ -21,7 +21,7 @@ export { FONT_CHOICES, filterFonts, isSystemFont, nextStyleKey, textStyleSummary
 export { PanelSection } from "./PanelSection";
 export { LayerRow } from "./LayerRow";
 export { StepTab } from "./StepTab";
-export { Toolbar, IconButton } from "./Toolbar";
+export { Toolbar, ToolbarGroup, Divider, IconButton } from "./Toolbar";
 export { Menu, MenuItem } from "./Menu";
 export { ToastStack, useToasts, type ToastItem, type ToastTone } from "./Toast";
 export { EmptyState, Skeleton, SaveFailedBar, ErrorText } from "./states";

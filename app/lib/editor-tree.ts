@@ -138,6 +138,19 @@ export function insertionIndexAlongAxis(items: AxisBox[], pointer: number): numb
 
 export type ZoomMode = "fit" | "50" | "100" | "150";
 
+export const ZOOM_MODES: readonly ZoomMode[] = ["fit", "50", "100", "150"];
+
+export function zoomLabel(zoom: ZoomMode): string {
+  return zoom === "fit" ? "Fit" : `${zoom}%`;
+}
+
+/** The −/+ buttons walk the discrete scale; "fit" sits below 50%. */
+export function zoomStep(zoom: ZoomMode, direction: -1 | 1): ZoomMode {
+  const index = ZOOM_MODES.indexOf(zoom);
+  const next = Math.min(ZOOM_MODES.length - 1, Math.max(0, index + direction));
+  return ZOOM_MODES[next];
+}
+
 export function zoomFactor(zoom: ZoomMode, fitScale: number): number {
   if (zoom === "50") return 0.5;
   if (zoom === "150") return 1.5;
@@ -367,42 +380,42 @@ export function defaultElement(type: ElementType, id: string): ElementNode {
 }
 
 export const INSERT_GROUPS: Array<{ group: string; items: Array<{ type: ElementType; label: string }> }> = [
-  { group: "Layout", items: [{ type: "container", label: "box" }] },
+  { group: "Layout", items: [{ type: "container", label: "Box" }] },
   {
     group: "Content",
     items: [
-      { type: "heading1", label: "H1" },
-      { type: "heading2", label: "H2" },
-      { type: "text", label: "text" },
-      { type: "inline_text", label: "inline text" },
-      { type: "image", label: "image" },
-      { type: "icon", label: "icon" },
-      { type: "countdown", label: "countdown" },
+      { type: "heading1", label: "Heading 1" },
+      { type: "heading2", label: "Heading 2" },
+      { type: "text", label: "Text" },
+      { type: "inline_text", label: "Inline text" },
+      { type: "image", label: "Image" },
+      { type: "icon", label: "Icon" },
+      { type: "countdown", label: "Countdown" },
     ],
   },
   {
     group: "Buttons",
     items: [
-      { type: "button", label: "button" },
-      { type: "submit_button", label: "submit" },
-      { type: "plain_button", label: "plain button" },
+      { type: "button", label: "Button" },
+      { type: "submit_button", label: "Submit button" },
+      { type: "plain_button", label: "Plain button" },
     ],
   },
   {
     group: "Form",
     items: [
-      { type: "form", label: "form" },
-      { type: "input_name", label: "name" },
-      { type: "input_email", label: "email" },
-      { type: "input_phone", label: "phone" },
-      { type: "input_birthday", label: "birthday" },
-      { type: "checkbox", label: "checkbox" },
-      { type: "consent_block", label: "consent" },
-      { type: "choice_group", label: "choice group" },
-      { type: "choice", label: "choice" },
+      { type: "form", label: "Form" },
+      { type: "input_name", label: "Name input" },
+      { type: "input_email", label: "Email input" },
+      { type: "input_phone", label: "Phone input" },
+      { type: "input_birthday", label: "Birthday input" },
+      { type: "checkbox", label: "Checkbox" },
+      { type: "consent_block", label: "Consent block" },
+      { type: "choice_group", label: "Choice group" },
+      { type: "choice", label: "Choice" },
     ],
   },
-  { group: "Games", items: [{ type: "game", label: "game" }] },
+  { group: "Games", items: [{ type: "game", label: "Game" }] },
 ];
 
 export const INSERT_SHORTCUTS: Record<string, ElementType> = {
@@ -419,6 +432,21 @@ export const INSERT_SHORTCUTS: Record<string, ElementType> = {
   p: "input_phone",
   g: "game",
 };
+
+/** The single key that inserts this type, shown next to its name so merchants learn it. */
+export function insertShortcut(type: ElementType): string {
+  const key = Object.keys(INSERT_SHORTCUTS).find((item) => INSERT_SHORTCUTS[item] === type);
+  return key ? key.toUpperCase() : "";
+}
+
+/** One name per element type, so the toolbar and the picker can never disagree. */
+export function insertLabel(type: ElementType): string {
+  for (const group of INSERT_GROUPS) {
+    const item = group.items.find((entry) => entry.type === type);
+    if (item) return item.label;
+  }
+  return type.replaceAll("_", " ");
+}
 
 export function insertElement(
   doc: PopupDocument,

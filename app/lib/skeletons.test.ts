@@ -4,10 +4,19 @@ import { test } from "node:test";
 import { validatePopupDocument } from "@email-popup/schema";
 import { SKELETON_IDS, skeletonDocument, skeletonMeta } from "./skeletons.ts";
 
-function walk(node: { type: string; children?: unknown[]; props?: Record<string, unknown> }, types: string[]) {
+function walk(
+  node: { type: string; children?: unknown[]; props?: Record<string, unknown>; actions?: Array<{ kind: string }> },
+  types: string[],
+  buttons: Array<{ kind: string }[]>,
+) {
   types.push(node.type);
+  if (node.type === "plain_button") buttons.push(node.actions ?? []);
   for (const child of node.children ?? []) {
-    walk(child as { type: string; children?: unknown[]; props?: Record<string, unknown> }, types);
+    walk(
+      child as { type: string; children?: unknown[]; props?: Record<string, unknown>; actions?: Array<{ kind: string }> },
+      types,
+      buttons,
+    );
   }
 }
 
@@ -25,8 +34,10 @@ test("six skeletons validate and keep phone after email", () => {
       assert.ok(emailAt >= 0 && emailAt < phoneAt, `${id} phone must follow email`);
     }
     const all: string[] = [];
-    for (const step of doc.steps) walk(step.content, all);
+    const buttons: Array<{ kind: string }[]> = [];
+    for (const step of doc.steps) walk(step.content, all, buttons);
     assert.ok(all.includes("plain_button"), `${id} needs a visible No thanks`);
+    assert.ok(buttons.length > 0 && buttons.every((actions) => actions.some((action) => action.kind === "close")), `${id} No thanks must close`);
     if (phoneAt >= 0) assert.ok(all.includes("consent_block"), `${id} phone needs SMS consent`);
   }
 });

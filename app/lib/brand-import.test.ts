@@ -2,7 +2,13 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { applyBrandToDocument, brandImportFromSettingsData, shopifyFontFamily } from "./brand-import.ts";
+import {
+  applyBrandToDocument,
+  brandImportFromSettingsData,
+  logoRefFromSettingsData,
+  resolveShopLogoUrl,
+  shopifyFontFamily,
+} from "./brand-import.ts";
 import { starterPopupDocument } from "./editor-document.ts";
 
 test("Dawn color schemes map onto text background accent tokens", () => {
@@ -66,6 +72,42 @@ test("editor import presents multiple storefront schemes instead of picking sile
   assert.match(route, /brandSchemes: preview.schemes/);
   assert.match(route, /importStorefrontFonts/);
   assert.doesNotMatch(route, /applyBrandToDocument\(working, \{ colors: scheme.colors, fonts: preview.fonts \}\)/);
+});
+
+test("theme logo settings resolve to a storefront file URL", () => {
+  assert.equal(
+    logoRefFromSettingsData({
+      current: { logo: "shopify://shop_images/store-mark.png" },
+    }),
+    "shopify://shop_images/store-mark.png",
+  );
+  assert.equal(
+    logoRefFromSettingsData({
+      current: "Dawn",
+      presets: { Dawn: { header_logo: "shopify://shop_images/folder/logo.png" } },
+    }),
+    "shopify://shop_images/folder/logo.png",
+  );
+  assert.equal(
+    resolveShopLogoUrl("shopify://shop_images/folder/logo.png", "genus-nu8bioiy.myshopify.com"),
+    "https://genus-nu8bioiy.myshopify.com/cdn/shop/files/folder/logo.png",
+  );
+  assert.equal(
+    resolveShopLogoUrl("https://cdn.shopify.com/s/files/1/logo.png", "unused.myshopify.com"),
+    "https://cdn.shopify.com/s/files/1/logo.png",
+  );
+});
+
+test("import logo stays clickable in setup and settings", () => {
+  const wizard = readFileSync(new URL("../components/setup-wizard.tsx", import.meta.url), "utf8");
+  const card = readFileSync(new URL("../components/default-logo-card.tsx", import.meta.url), "utf8");
+  const server = readFileSync(new URL("./brand-import.server.ts", import.meta.url), "utf8");
+  assert.match(wizard, /Import logo/);
+  assert.match(card, /Import logo/);
+  assert.doesNotMatch(wizard, /shopLogoUrl \? \{\} : \{ disabled: true \}/);
+  assert.doesNotMatch(card, /shopLogoUrl \? \{\} : \{ disabled: true \}/);
+  assert.match(server, /loadThemeSettingsLogo/);
+  assert.match(server, /THEME_LOGO_FILES_QUERY/);
 });
 
 test("setup route is install then template then brand import then publish", () => {

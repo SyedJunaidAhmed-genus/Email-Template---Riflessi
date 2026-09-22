@@ -96,7 +96,13 @@ function text(id: string, content: string): ElementNode {
 }
 
 function dismiss(id: string): ElementNode {
-  return { id, type: "plain_button", props: { label: "No thanks" }, style: {} };
+  return {
+    id,
+    type: "plain_button",
+    props: { label: "No thanks" },
+    style: {},
+    actions: [{ kind: "close" }],
+  };
 }
 
 function emailForm(next: () => string, submitLabel: string): ElementNode {

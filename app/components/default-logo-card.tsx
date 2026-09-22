@@ -91,7 +91,6 @@ export function DefaultLogoCard({
             <s-button
               type="button"
               {...(busy ? { loading: true } : {})}
-              {...(shopLogoUrl ? {} : { disabled: true })}
               onClick={() => {
                 if (!shopLogoUrl) {
                   setError("We could not find a logo on your Shopify store.");

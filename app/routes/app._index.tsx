@@ -350,7 +350,7 @@ export default function Dashboard() {
           <s-section heading="Go live">
             <s-unordered-list>
               <s-list-item>
-                Enable the app embed in the theme editor. Setup and Settings have
+                Enable the app embed in the theme editor. Settings has
                 the full steps, including how to turn it off and which pages it
                 appears on.
               </s-list-item>

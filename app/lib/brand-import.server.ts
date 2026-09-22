@@ -1,7 +1,9 @@
 import {
   applyBrandToDocument,
   brandImportFromSettingsData,
+  logoRefFromSettingsData,
   parseThemeSettingsJson,
+  resolveShopLogoUrl,
   EMPTY_BRAND_IMPORT,
   type BrandColorSet,
   type BrandImportPreview,
@@ -37,6 +39,7 @@ const MAIN_THEME_SETTINGS_QUERY = `#graphql
 const SHOP_BRAND_LOGO_QUERY = `#graphql
   query ShopBrandLogo {
     shop {
+      myshopifyDomain
       brand {
         logo {
           image {
@@ -46,6 +49,40 @@ const SHOP_BRAND_LOGO_QUERY = `#graphql
         squareLogo {
           image {
             url
+          }
+        }
+      }
+    }
+  }
+`;
+
+const THEME_LOGO_FILES_QUERY = `#graphql
+  query ThemeLogoFiles {
+    shop {
+      myshopifyDomain
+    }
+    themes(first: 1, roles: [MAIN]) {
+      nodes {
+        files(
+          filenames: [
+            "config/settings_data.json"
+            "assets/logo.png"
+            "assets/logo.jpg"
+            "assets/logo.svg"
+            "assets/logo.webp"
+          ]
+          first: 5
+        ) {
+          nodes {
+            filename
+            body {
+              ... on OnlineStoreThemeFileBodyText {
+                content
+              }
+              ... on OnlineStoreThemeFileBodyUrl {
+                url
+              }
+            }
           }
         }
       }
@@ -71,7 +108,7 @@ export async function loadStorefrontBrand(admin: AdminGraphql): Promise<BrandImp
   }
 }
 
-export async function loadShopBrandLogo(admin: AdminGraphql): Promise<string> {
+async function loadBrandKitLogo(admin: AdminGraphql): Promise<string> {
   try {
     const response = await admin.graphql(SHOP_BRAND_LOGO_QUERY);
     const json = (await response.json()) as {
@@ -85,11 +122,51 @@ export async function loadShopBrandLogo(admin: AdminGraphql): Promise<string> {
       };
     };
     const brand = json.data?.shop?.brand;
-    const url = brand?.logo?.image?.url || brand?.squareLogo?.image?.url || "";
-    return String(url).trim();
+    return String(brand?.logo?.image?.url || brand?.squareLogo?.image?.url || "").trim();
   } catch {
     return "";
   }
+}
+
+async function loadThemeSettingsLogo(admin: AdminGraphql): Promise<string> {
+  try {
+    const response = await admin.graphql(THEME_LOGO_FILES_QUERY);
+    const json = (await response.json()) as {
+      data?: {
+        shop?: { myshopifyDomain?: string };
+        themes?: {
+          nodes?: Array<{
+            files?: {
+              nodes?: Array<{
+                filename?: string;
+                body?: { content?: string; url?: string };
+              }>;
+            };
+          }>;
+        };
+      };
+    };
+    const shopDomain = String(json.data?.shop?.myshopifyDomain || "");
+    const files = json.data?.themes?.nodes?.[0]?.files?.nodes ?? [];
+    const settings = files.find((file) => file.filename === "config/settings_data.json");
+    if (typeof settings?.body?.content === "string") {
+      const parsed = parseThemeSettingsJson(settings.body.content);
+      if (parsed) {
+        const resolved = resolveShopLogoUrl(logoRefFromSettingsData(parsed), shopDomain);
+        if (resolved) return resolved;
+      }
+    }
+    const asset = files.find((file) => typeof file.body?.url === "string" && file.body.url);
+    return String(asset?.body?.url || "").trim();
+  } catch {
+    return "";
+  }
+}
+
+export async function loadShopBrandLogo(admin: AdminGraphql): Promise<string> {
+  const fromBrand = await loadBrandKitLogo(admin);
+  if (fromBrand) return fromBrand;
+  return loadThemeSettingsLogo(admin);
 }
 
 export async function listShopImageLibrary(shopId: string, extra: string[] = []): Promise<SetupLibraryImage[]> {

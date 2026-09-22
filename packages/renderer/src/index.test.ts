@@ -357,6 +357,53 @@ test("eager-loads the first image and lazy-loads the rest", () => {
   result.destroy();
 });
 
+test("No thanks closes the popup without submitting the form", () => {
+  const document = page();
+  const doc = emailDocument();
+  const step = doc.steps[0];
+  assert.ok(step);
+  step.content = {
+    id: "form",
+    type: "form",
+    props: { id: "form" },
+    style: {},
+    children: [
+      {
+        id: "email",
+        type: "input_email",
+        props: { placeholder: "Email address", required: true, errorEmpty: "Required", errorInvalid: "Invalid" },
+        style: {},
+      },
+      {
+        id: "thanks",
+        type: "plain_button",
+        props: { label: "No thanks" },
+        style: {},
+      },
+    ],
+  };
+  let closed = 0;
+  let submitted = 0;
+  const result = renderPopup(doc, {
+    document,
+    onClose: () => {
+      closed += 1;
+    },
+  });
+  assert.ok(result);
+  const form = result.root.querySelector("form");
+  form?.addEventListener("submit", (event) => {
+    event.preventDefault();
+    submitted += 1;
+  });
+  const button = result.root.querySelector("[data-ep-type='plain_button']") as HTMLButtonElement;
+  assert.equal(button.type, "button");
+  button.click();
+  assert.equal(closed, 1);
+  assert.equal(submitted, 0);
+  assert.equal(result.root.isConnected, false);
+});
+
 test("close button calls onClose", () => {
   const document = page();
   let closed = 0;

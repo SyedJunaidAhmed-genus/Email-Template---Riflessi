@@ -41,6 +41,72 @@ function asRecord(value: unknown): Record<string, unknown> | null {
     : null;
 }
 
+const LOGO_SETTING_KEYS = ["logo", "logo_image", "brand_logo", "header_logo", "store_logo"];
+
+export function themeSettingsCurrent(raw: Record<string, unknown>): Record<string, unknown> {
+  const current = raw.current;
+  if (current && typeof current === "object" && !Array.isArray(current)) {
+    return current as Record<string, unknown>;
+  }
+  if (typeof current === "string" && current.trim()) {
+    const presets = asRecord(raw.presets);
+    return asRecord(presets?.[current]) ?? asRecord(raw[current]) ?? {};
+  }
+  return asRecord(raw) ?? {};
+}
+
+function logoString(value: unknown): string {
+  if (typeof value === "string") return value.trim();
+  const record = asRecord(value);
+  if (!record) return "";
+  for (const key of ["url", "src", "image"]) {
+    if (typeof record[key] === "string" && record[key].trim()) return record[key].trim();
+  }
+  return "";
+}
+
+function logoRefInRecord(record: Record<string, unknown>): string {
+  for (const key of LOGO_SETTING_KEYS) {
+    const found = logoString(record[key]);
+    if (found) return found;
+  }
+  for (const [key, value] of Object.entries(record)) {
+    if (!/logo/i.test(key)) continue;
+    const found = logoString(value);
+    if (found) return found;
+    const nested = asRecord(value);
+    if (nested) {
+      const child = logoRefInRecord(nested);
+      if (child) return child;
+    }
+  }
+  return "";
+}
+
+export function logoRefFromSettingsData(raw: Record<string, unknown>): string {
+  return logoRefInRecord(themeSettingsCurrent(raw));
+}
+
+export function resolveShopLogoUrl(ref: string, shopDomain: string): string {
+  const trimmed = ref.trim();
+  if (!trimmed) return "";
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  const shopImage = trimmed.match(/^shopify:\/\/shop_images\/(.+)$/i);
+  if (!shopImage?.[1]) return "";
+  const shop = shopDomain
+    .trim()
+    .replace(/^https?:\/\//i, "")
+    .replace(/\.myshopify\.com.*/i, "")
+    .split("/")[0];
+  if (!shop) return "";
+  const path = shopImage[1]
+    .split("/")
+    .filter(Boolean)
+    .map((part) => encodeURIComponent(part))
+    .join("/");
+  return `https://${shop}.myshopify.com/cdn/shop/files/${path}`;
+}
+
 function hex(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const trimmed = value.trim();
@@ -102,7 +168,7 @@ export function shopifyFontFamily(value: unknown): string | null {
 }
 
 export function brandImportFromSettingsData(raw: Record<string, unknown>): BrandImportPreview {
-  const current = asRecord(raw.current) ?? raw;
+  const current = themeSettingsCurrent(raw);
   const schemes: BrandColorSet[] = [];
   const colorSchemes = asRecord(current.color_schemes);
   if (colorSchemes) {

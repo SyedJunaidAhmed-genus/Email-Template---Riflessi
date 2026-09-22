@@ -1,5 +1,5 @@
 import type { ActionFunctionArgs, HeadersFunction, LoaderFunctionArgs } from "react-router";
-import { Form, useLoaderData, useNavigation, useRouteLoaderData } from "react-router";
+import { Form, useLoaderData, useNavigation } from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { documentCollectsPhone } from "@email-popup/schema";
 import { requireShop } from "../lib/require-shop.server";
@@ -20,9 +20,8 @@ import {
 import { EMPTY_BRAND_IMPORT } from "../lib/brand-import";
 import { getOrCreateDefaultVariant, saveVariantDocument } from "../lib/variants.server";
 import { parseLegalSettings, legalSettingsPatch, smsPublishBlocked } from "../lib/compliance";
-import { listOnlineStoreThemes } from "../lib/theme-embed.server";
+import { themeAppEmbedDeepLinkUrl } from "../lib/theme-urls";
 import { AppEmbedSetupBanner } from "../components/ui";
-import { ThemeAppEmbedOnboarding } from "../components/theme-app-embed-onboarding";
 import { SetupWizard } from "../components/setup-wizard";
 import { SetupStepper } from "../components/setup-flow-steps";
 import { CampaignPreview } from "../components/campaign-preview";
@@ -57,13 +56,12 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   const needsBrand = step === "theme";
   const needsLogo = step === "logo";
   const needsRewards = step === "reward";
-  const [brand, shopLogoUrl, library, templates, rewards, themes] = await Promise.all([
+  const [brand, shopLogoUrl, library, templates, rewards] = await Promise.all([
     needsBrand ? loadStorefrontBrand(admin) : Promise.resolve(EMPTY_BRAND_IMPORT),
     needsLogo ? loadShopBrandLogo(admin) : Promise.resolve(""),
     needsLogo ? listShopImageLibrary(shop.id) : Promise.resolve([]),
     step === "template" ? listTemplates() : Promise.resolve([]),
     needsRewards ? listRewards(shop.id) : Promise.resolve([]),
-    listOnlineStoreThemes(admin),
   ]);
   return {
     step,
@@ -76,9 +74,8 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     templates,
     rewards,
     legal: parseLegalSettings(shop.settings),
-    shopDomain: session.shop,
-    apiKey: process.env.SHOPIFY_API_KEY || "",
-    themes,
+    shopDomain: shop.shop_domain,
+    embedUrl: themeAppEmbedDeepLinkUrl(session.shop, process.env.SHOPIFY_API_KEY || ""),
     gallery: galleryItems(),
   };
 };
@@ -275,14 +272,9 @@ export default function SetupPage() {
     templates,
     rewards,
     legal,
-    shopDomain,
-    apiKey,
-    themes,
+    embedUrl,
     campaignsCount,
   } = useLoaderData<typeof loader>();
-  const layout = useRouteLoaderData("routes/app") as
-    | { themeAppEmbedEnabled?: boolean }
-    | undefined;
   const navigation = useNavigation();
   const busy = navigation.state !== "idle";
   const first = campaignsCount <= (campaign ? 1 : 0);
@@ -292,12 +284,6 @@ export default function SetupPage() {
     <s-page heading={heading}>
       <s-stack direction="block" gap="large">
         <AppEmbedSetupBanner />
-        <ThemeAppEmbedOnboarding
-          shopDomain={shopDomain}
-          apiKey={apiKey}
-          themes={themes}
-          liveThemeEnabled={layout?.themeAppEmbedEnabled}
-        />
         <SetupStepper current={step} campaignId={campaign?.id} />
 
         {step === "template" ? (
@@ -385,8 +371,13 @@ export default function SetupPage() {
             <s-section heading="Publish">
               <s-paragraph>
                 {campaign.name} is ready. Publishing puts it on your storefront once the app embed is
-                enabled. Use the instructions above to choose a theme, turn the embed on, and save.
+                enabled.
               </s-paragraph>
+              {embedUrl ? (
+                <s-link href={embedUrl} target="_blank">
+                  Open theme editor
+                </s-link>
+              ) : null}
               <s-stack direction="inline" gap="base">
                 <s-button href={`/app/setup?campaign=${campaign.id}&step=triggers`}>Previous</s-button>
                 <Form method="post">

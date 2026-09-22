@@ -405,7 +405,6 @@ function LogoStep({
           </s-button>
           <s-button
             type="button"
-            {...(shopLogoUrl ? {} : { disabled: true })}
             onClick={() => {
               if (!shopLogoUrl) {
                 setError("We could not find a logo on your Shopify store.");

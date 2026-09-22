@@ -87,7 +87,7 @@ test("theme app embed onboarding covers activate, deactivate, templates, and set
   assert.match(onboarding, /themeAppEmbedDeepLinkUrl/);
   assert.match(onboarding, /activateSteps/);
   assert.match(onboarding, /deactivateSteps/);
-  assert.match(setup, /ThemeAppEmbedOnboarding/);
+  assert.doesNotMatch(setup, /ThemeAppEmbedOnboarding/);
   assert.match(settings, /ThemeAppEmbedOnboarding/);
   assert.match(support, /THEME_APP_EMBED_ONBOARDING/);
   assert.match(support, /manualThemeSteps/);

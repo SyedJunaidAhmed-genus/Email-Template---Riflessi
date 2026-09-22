@@ -64,6 +64,7 @@ test("subscriber export is csv and settings page exposes the 18.3 controls", () 
   assert.match(card, /Import logo/);
   assert.match(card, /Library/);
   assert.match(card, /Reimport logo/);
+  assert.doesNotMatch(card, /shopLogoUrl \? \{\} : \{ disabled: true \}/);
   assert.doesNotMatch(page, /Logo URL/);
   assert.match(page, /Export all subscribers/);
   assert.match(page, /Delete all subscriber data/);

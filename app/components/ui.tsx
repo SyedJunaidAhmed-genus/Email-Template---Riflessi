@@ -124,7 +124,7 @@ export function AppEmbedSetupBanner() {
         <s-link href={href} target="_blank">
           Open theme editor
         </s-link>
-        , toggle {APP_NAME} on in App embeds, and save. Setup and Settings have
+        , toggle {APP_NAME} on in App embeds, and save. Settings has
         step-by-step instructions, including how to turn it off and which pages it
         appears on.
       </s-text>

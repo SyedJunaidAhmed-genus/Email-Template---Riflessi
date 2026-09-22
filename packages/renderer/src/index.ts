@@ -517,10 +517,16 @@ function sharedStyleCss(node: ElementNode, doc: PopupDocument): string {
 }
 
 function bindActions(el: HTMLElement, node: ElementNode, handlers: NodeHandlers): void {
-  if (!node.actions?.length) return;
+  const actions = node.actions ?? [];
+  const implicitClose = node.type === "plain_button" && actions.length === 0;
+  if (!actions.length && !implicitClose) return;
   el.addEventListener("click", (event) => {
     event.preventDefault();
-    for (const action of node.actions ?? []) {
+    if (implicitClose) {
+      handlers.onClose();
+      return;
+    }
+    for (const action of actions) {
       if (action.kind === "close") {
         handlers.onClose();
         return;

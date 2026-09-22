@@ -46,7 +46,7 @@ export default function SupportPage() {
         ))}
       </ol>
       <p style={{ fontSize: 15, color: "#444" }}>
-        In the app, Setup and Settings include a theme picker and a deep link that
+        In the app, Settings includes a theme picker and a deep link that
         opens the theme editor with {APP_NAME} already selected in App embeds.
       </p>
       <h3 style={{ fontSize: 18 }}>{EMBED.activateHeading}</h3>

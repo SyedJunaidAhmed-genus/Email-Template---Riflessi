@@ -174,18 +174,75 @@ function applyCopy(root: ElementNode, copy: CopySet, stepType: string): ElementN
   });
 }
 
-function imageNode(id: string, assetId: string): ElementNode {
-  return { id, type: "image", props: { assetId, alt: "Photo" }, style: {} };
+function photoSide(skinId: string, steps: PopupDocument["steps"]): "left" | "right" {
+  const signature = `${skinId}:${steps.map((step) => step.type).join(">")}`;
+  let hash = 2166136261;
+  for (const char of signature) {
+    hash ^= char.charCodeAt(0);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0) % 2 === 0 ? "left" : "right";
 }
 
-function boxLayout(direction: "row" | "column"): NonNullable<ElementNode["style"]>["layout"] {
+function photoNode(id: string, assetId: string): ElementNode {
+  return {
+    id,
+    type: "image",
+    name: "Photo",
+    props: { assetId, alt: "Photo" },
+    visibility: { mobile: false, desktop: true },
+    style: {
+      size: { height: { value: 420, unit: "px" }, shrink: false },
+      customCss: "flex:0 0 42%;object-fit:cover;display:block;align-self:stretch",
+      responsive: {
+        mobile: {
+          size: { width: { value: 100, unit: "%" }, height: { value: 200, unit: "px" } },
+          customCss: "flex:none;object-fit:cover;display:block;width:100%;height:200px",
+        },
+      },
+    },
+  };
+}
+
+function boxLayout(
+  direction: "row" | "column",
+  alignMain: "start" | "center" = "start",
+  gap = 12,
+  alignCross: "start" | "center" | "stretch" = "stretch",
+): NonNullable<ElementNode["style"]>["layout"] {
   return {
     direction,
-    alignMain: "start",
-    alignCross: "stretch",
-    gap: { value: 12, unit: "px" },
+    alignMain,
+    alignCross,
+    gap: { value: gap, unit: "px" },
     wrap: false,
     overflow: "visible",
+  };
+}
+
+function mobileContentLayout(): NonNullable<ElementNode["style"]>["layout"] {
+  return boxLayout("column", "center", 12, "center");
+}
+
+function withStepGap(node: ElementNode): ElementNode {
+  const stacks = node.type === "container" || node.type === "form" || node.type === "choice_group";
+  const layout = node.style.layout;
+  return {
+    ...node,
+    style: stacks
+      ? {
+          ...node.style,
+          layout: {
+            direction: layout?.direction ?? "column",
+            alignMain: layout?.alignMain ?? "start",
+            alignCross: layout?.alignCross ?? "stretch",
+            gap: { value: 5, unit: "px" },
+            wrap: layout?.wrap ?? false,
+            overflow: layout?.overflow ?? "visible",
+          },
+        }
+      : node.style,
+    children: node.children?.map(withStepGap),
   };
 }
 
@@ -201,9 +258,9 @@ function applyLayout(doc: PopupDocument, skin: Skin): PopupDocument {
       ? { color: "rgba(20,18,16,0.55)", blur: 0 }
       : doc.settings.overlay;
   const hero = skin.assets.hero;
-  const zero = { value: 0, unit: "px" as const };
+  const sidePhoto = Boolean(hero) && (skin.layout === "split_image" || skin.layout === "image_top" || skin.layout === "full_bleed");
   const shell =
-    skin.layout === "full_bleed" && hero
+    skin.layout === "full_bleed"
       ? {
           ...doc.shell,
           style: {
@@ -214,66 +271,59 @@ function applyLayout(doc: PopupDocument, skin: Skin): PopupDocument {
               width: { value: 100, unit: "%" as const },
               height: { value: 100, unit: "%" as const },
             },
-            background: { kind: "image" as const, assetId: hero, fit: "cover" as const, posX: 50, posY: 50 },
           },
-          children: [
-            {
-              id: `${doc.id}_scrim`,
-              type: "container" as const,
-              props: {},
-              style: {
-                position: "absolute" as const,
-                inset: { top: zero, right: zero, bottom: zero, left: zero },
-                customCss: `background:${overlay.color};pointer-events:none;z-index:0`,
-              },
-            },
-            ...(doc.shell.children ?? []).map((child) => ({
-              ...child,
-              style: { ...child.style, position: "relative" as const, customCss: "z-index:1" },
-            })),
-          ],
         }
       : doc.shell;
   const maxW = { value: 360, unit: "px" as const };
+  const side = photoSide(skin.id, doc.steps);
   let steps = doc.steps;
-  if (hero && (skin.layout === "split_image" || skin.layout === "image_top")) {
-    steps = steps.map((step, index) => {
-      if (index !== 0) return step;
-      const image = imageNode(`${doc.id}_hero`, hero);
-      if (skin.layout === "split_image") {
-        return {
-          ...step,
-          content: {
-            id: `${step.content.id}_split`,
-            type: "container",
-            props: {},
-            style: { layout: boxLayout("row"), size: { maxWidth: maxW, width: { value: 100, unit: "%" } } },
-            children: [
-              image,
-              {
-                id: `${step.content.id}_col`,
-                type: "container",
-                props: {},
-                style: { layout: boxLayout("column") },
-                children: [step.content],
-              },
-            ],
-          },
-        };
-      }
+  steps = steps.map((step, index) => {
+    const centered = step.type === "game" || step.type === "question";
+    const body = index === 0 ? step.content : withStepGap(step.content);
+    if (!hero || !sidePhoto) {
       return {
         ...step,
         content: {
-          id: `${step.content.id}_stack`,
+          id: `${body.id}_stage`,
           type: "container",
           props: {},
-          style: { layout: boxLayout("column"), size: { maxWidth: maxW, width: { value: 100, unit: "%" } } },
-          children: [image, step.content],
+          style: {
+            layout: boxLayout("column", centered ? "center" : "start"),
+            size: { width: { value: 100, unit: "%" }, minHeight: { value: 320, unit: "px" } },
+            responsive: { mobile: { layout: mobileContentLayout() } },
+          },
+          children: [body],
         },
       };
-    });
-  }
-  if (skin.layout === "card_center" || skin.layout === "full_bleed") {
+    }
+    const photo = photoNode(`${doc.id}_${step.id}_photo`, hero);
+    const activity = {
+      id: `${step.content.id}_col`,
+      type: "container" as const,
+      props: {},
+      style: {
+        layout: boxLayout("column", centered ? "center" : "start"),
+        size: { grow: true },
+        responsive: { mobile: { layout: mobileContentLayout() } },
+      },
+      children: [body],
+    };
+    return {
+      ...step,
+      content: {
+        id: `${step.content.id}_split`,
+        type: "container",
+        props: {},
+        style: {
+          layout: boxLayout("row"),
+          size: { width: { value: 100, unit: "%" }, minHeight: { value: 320, unit: "px" } },
+            responsive: { mobile: { layout: mobileContentLayout() } },
+        },
+        children: side === "left" ? [photo, activity] : [activity, photo],
+      },
+    };
+  });
+  if (skin.layout === "card_center") {
     steps = steps.map((step, index) =>
       index !== 0
         ? step

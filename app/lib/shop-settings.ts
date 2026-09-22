@@ -86,6 +86,19 @@ export function shellLogoUrl(doc: PopupDocument): string {
   return typeof logo?.props.assetId === "string" ? logo.props.assetId : "";
 }
 
+function centeredLogoStyle(style: PopupDocument["shell"]["style"] = {}): PopupDocument["shell"]["style"] {
+  const css = style.customCss ?? "";
+  const extra = "align-self:center;object-fit:contain;display:block";
+  return {
+    ...style,
+    size: style.size?.width
+      ? style.size
+      : { ...style.size, width: { value: 120, unit: "px" }, maxHeight: { value: 48, unit: "px" } },
+    margin: { ...style.margin, bottom: { value: 10, unit: "px" } },
+    customCss: css.includes("align-self:center") ? css : css ? `${css};${extra}` : extra,
+  };
+}
+
 export function setShellLogo(doc: PopupDocument, url: string): PopupDocument {
   const assetId = url.trim();
   const kids = doc.shell.children ?? [];
@@ -99,7 +112,9 @@ export function setShellLogo(doc: PopupDocument, url: string): PopupDocument {
       shell: {
         ...doc.shell,
         children: kids.map((node) =>
-          isShellLogo(node) ? { ...node, props: { ...node.props, assetId, alt: "Logo" } } : node,
+          isShellLogo(node)
+            ? { ...node, props: { ...node.props, assetId, alt: "Logo" }, style: centeredLogoStyle(node.style) }
+            : node,
         ),
       },
     };
@@ -109,7 +124,7 @@ export function setShellLogo(doc: PopupDocument, url: string): PopupDocument {
     type: "image" as const,
     name: "Logo",
     props: { assetId, alt: "Logo" },
-    style: {},
+    style: centeredLogoStyle(),
   };
   const at = kids.findIndex((node) => node.type === "placeholder");
   const children = kids.slice();

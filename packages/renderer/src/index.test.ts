@@ -628,3 +628,57 @@ test("storefront fills {{prize}} after a spin even when the checkbox is off", ()
   assert.equal(button?.textContent, "Get my VIP 10%");
   result.destroy();
 });
+
+test("desktop-only photo widens the modal and stays hidden on mobile", () => {
+  const plain = renderPopup(emailDocument(), { document: page(), viewport: "desktop" });
+  assert.ok(plain);
+  assert.match(plain.root.innerHTML, /--app-width: 360px/);
+  plain.destroy();
+
+  const doc = emailDocument();
+  const step = doc.steps[0];
+  assert.ok(step);
+  const activity = step.content;
+  step.content = {
+    id: "split",
+    type: "container",
+    props: {},
+    style: {
+      layout: {
+        direction: "row",
+        alignMain: "start",
+        alignCross: "stretch",
+        wrap: false,
+        overflow: "visible",
+      },
+    },
+    children: [
+      {
+        id: "photo",
+        type: "container",
+        name: "Photo",
+        props: {},
+        visibility: { mobile: false, desktop: true },
+        style: {},
+      },
+      activity,
+    ],
+  };
+
+  const desktop = renderPopup(doc, { document: page(), viewport: "desktop" });
+  assert.ok(desktop);
+  assert.match(desktop.root.innerHTML, /--app-width: 720px/);
+  const shown = desktop.root.querySelector("[data-ep-id='photo']") as HTMLElement | null;
+  assert.ok(shown);
+  assert.notEqual(shown.style.display, "none");
+  desktop.destroy();
+
+  const mobile = renderPopup(doc, { document: page(), viewport: "mobile" });
+  assert.ok(mobile);
+  assert.match(mobile.root.innerHTML, /--app-width: 360px/);
+  const hidden = mobile.root.querySelector("[data-ep-id='photo']") as HTMLElement | null;
+  assert.ok(hidden);
+  assert.equal(hidden.style.display, "none");
+  assert.match(mobile.root.textContent || "", /Join the list/);
+  mobile.destroy();
+});

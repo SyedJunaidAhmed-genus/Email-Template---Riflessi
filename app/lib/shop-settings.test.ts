@@ -26,12 +26,18 @@ test("default logo is inserted into the shell without removing the placeholder",
   const next = applyDefaultLogo(starterPopupDocument("v1", "Classic"), "https://cdn.example/logo.png");
   assert.equal(next.shell.children?.[0]?.type, "image");
   assert.equal(next.shell.children?.[0]?.props.assetId, "https://cdn.example/logo.png");
+  assert.match(String(next.shell.children?.[0]?.style.customCss), /align-self:center/);
+  assert.equal(next.shell.children?.[0]?.style.margin?.bottom?.value, 10);
+  assert.equal(next.shell.children?.[0]?.visibility, undefined);
+  const cleared = setShellLogo(next, "");
+  assert.equal(cleared.shell.children?.some((node) => node.name === "Logo"), false);
   assert.equal(next.shell.children?.some((node) => node.type === "placeholder"), true);
   assert.equal(validatePopupDocument(next).ok, true);
   const again = applyDefaultLogo(next, "https://cdn.example/other.png");
   assert.equal(again.shell.children?.filter((node) => node.type === "image").length, 1);
   const replaced = setShellLogo(next, "https://cdn.example/other.png");
   assert.equal(replaced.shell.children?.[0]?.props.assetId, "https://cdn.example/other.png");
+  assert.match(String(replaced.shell.children?.[0]?.style.customCss), /align-self:center/);
 });
 
 test("timezone rejects unknown IANA names", () => {

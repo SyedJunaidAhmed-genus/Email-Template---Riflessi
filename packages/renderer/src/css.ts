@@ -84,7 +84,7 @@ function cssFontStack(family: string): string {
   return `"${family}", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
 }
 
-export function isolationCss(rootId: string, reducedMotion = false): string {
+export function isolationCss(rootId: string, reducedMotion = false, appWidth = "360px"): string {
   // SVG graphics must keep presentation attributes (font-size in user units).
   // Reverting <text> inherits ~16px and paints wheel labels as 16 viewBox units.
   const revert =
@@ -96,9 +96,10 @@ export function isolationCss(rootId: string, reducedMotion = false): string {
   const motionForce = reducedMotion
     ? `:host *, #${rootId} * { animation: none !important; transition: none !important; }`
     : "";
+  const width = /^\d+px$/.test(appWidth) ? appWidth : "360px";
   return (
     `:host, #${rootId} { all: initial; -webkit-font-smoothing: antialiased; ` +
-    `--app-width: 360px; --body-font: var(--ep-font-body); --display-font: var(--ep-font-display); --border-radius-lg: var(--ep-radius-base); }` +
+    `--app-width: ${width}; --body-font: var(--ep-font-body); --display-font: var(--ep-font-display); --border-radius-lg: var(--ep-radius-base); }` +
     `:host ${revert}` +
     `#${rootId} ${revert}` +
     focus +

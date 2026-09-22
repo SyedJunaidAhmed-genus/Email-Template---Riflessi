@@ -81,7 +81,7 @@ export function renderPopup(
     `position:fixed;outline:none;display:block;inset:0px;width:100%;height:100%;z-index:2147483647;${tokenCss}`;
 
   const styleTag = page.createElement("style");
-  styleTag.textContent = `${isolationCss(rootId, reducedMotion)} :host, #${rootId} { ${tokenCss} }`;
+  styleTag.textContent = `${isolationCss(rootId, reducedMotion, popupAppWidth(doc, viewport))} :host, #${rootId} { ${tokenCss} }`;
   root.appendChild(styleTag);
 
   const overlay = page.createElement("div");
@@ -610,6 +610,26 @@ function applyShellChrome(el: HTMLElement, doc: PopupDocument): void {
   ]
     .filter(Boolean)
     .join(";");
+}
+
+function popupAppWidth(doc: PopupDocument, viewport: Viewport): string {
+  if (viewport === "desktop" && doc.settings.layout === "modal" && hasDesktopOnlyPhoto(doc)) {
+    return "720px";
+  }
+  return "360px";
+}
+
+function hasDesktopOnlyPhoto(doc: PopupDocument): boolean {
+  const visit = (node: ElementNode): boolean => {
+    if (node.type === "image" && node.visibility?.mobile === false && node.visibility.desktop !== false) {
+      return true;
+    }
+    if (node.name === "Photo" && node.visibility?.mobile === false && node.visibility.desktop !== false) {
+      return true;
+    }
+    return (node.children ?? []).some(visit);
+  };
+  return visit(doc.shell) || doc.steps.some((step) => visit(step.content));
 }
 
 function stageCss(layout: PopupDocument["settings"]["layout"]): string {

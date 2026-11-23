@@ -97,14 +97,34 @@ export function isolationCss(rootId: string, reducedMotion = false, appWidth = "
     ? `:host *, #${rootId} * { animation: none !important; transition: none !important; }`
     : "";
   const width = /^\d+px$/.test(appWidth) ? appWidth : "360px";
+  const choice = choiceControlCss(rootId);
   return (
     `:host, #${rootId} { all: initial; -webkit-font-smoothing: antialiased; ` +
     `--app-width: ${width}; --body-font: var(--ep-font-body); --display-font: var(--ep-font-display); --border-radius-lg: var(--ep-radius-base); }` +
     `:host ${revert}` +
     `#${rootId} ${revert}` +
+    choice +
     focus +
     motionQuery +
     motionForce
+  );
+}
+
+function choiceControlCss(rootId: string): string {
+  const root = `#${rootId}`;
+  return (
+    `${root} [data-ep-type="choice"] > input[type="radio"] { border-radius: 999px; }` +
+    `${root} [data-ep-type="choice"] > input[type="checkbox"] { border-radius: 4px; }` +
+    `${root} [data-ep-type="choice"] > input[type="radio"]:checked {` +
+    `border-color: var(--ep-color-accent);` +
+    `background: radial-gradient(circle, var(--ep-color-accent) 0 5px, transparent 6px);` +
+    `}` +
+    `${root} [data-ep-type="choice"] > input[type="checkbox"]:checked {` +
+    `border-color: var(--ep-color-accent);` +
+    `background-color: var(--ep-color-accent);` +
+    `box-shadow: inset 0 0 0 3px var(--ep-color-background);` +
+    `}` +
+    `${root} [data-ep-type="choice"]:has(> input:checked) { border-color: var(--ep-color-accent); }`
   );
 }
 

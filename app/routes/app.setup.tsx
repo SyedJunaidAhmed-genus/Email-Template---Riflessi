@@ -315,11 +315,7 @@ export default function SetupPage() {
                         name="templateName"
                         value={`${item.skeleton.name} · ${item.skin.name}`}
                       />
-                      <s-button
-                        type="submit"
-                        variant={item.preselected ? "primary" : "secondary"}
-                        {...(busy ? { loading: true } : {})}
-                      >
+                      <s-button type="submit" variant="secondary" {...(busy ? { loading: true } : {})}>
                         Use template
                       </s-button>
                     </Form>

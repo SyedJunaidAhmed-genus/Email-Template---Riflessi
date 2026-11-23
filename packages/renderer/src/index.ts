@@ -277,6 +277,9 @@ function renderNode(
   if (node.type === "choice_group") {
     stampChoiceGroup(el, node, page);
   }
+  if (node.type === "choice" || node.type === "choice_group") {
+    applyChoiceChrome(el, node);
+  }
   return el;
 }
 
@@ -414,7 +417,7 @@ function applyTypeProps(
     input.value = String(props.value ?? "");
     const span = el.ownerDocument.createElement("span");
     span.textContent = String(props.label ?? "");
-    el.append(input, span);
+    el.append(span, input);
     return;
   }
   if (node.type === "game") {
@@ -440,6 +443,69 @@ function applyTypeProps(
     return;
   }
   void reducedMotion;
+}
+
+function applyChoiceChrome(el: HTMLElement, node: ElementNode): void {
+  if (node.type === "choice_group") {
+    el.style.border = "0";
+    el.style.margin = "0";
+    el.style.padding = "0";
+    el.style.minInlineSize = "0";
+    el.style.width = "100%";
+    el.style.maxWidth = "320px";
+    el.style.minWidth = "min(100%, 240px)";
+    el.style.alignSelf = "center";
+    el.style.boxSizing = "border-box";
+    el.style.display = "flex";
+    el.style.flexDirection = "column";
+    el.style.gap = "8px";
+    el.style.font = "inherit";
+    el.style.color = "inherit";
+    const legend = el.querySelector("legend");
+    if (legend && "style" in legend) {
+      const heading = legend as HTMLElement;
+      heading.style.float = "none";
+      heading.style.width = "100%";
+      heading.style.padding = "0";
+      heading.style.margin = "0 0 4px";
+      heading.style.font = "inherit";
+      heading.style.fontWeight = "600";
+      heading.style.color = "inherit";
+      heading.style.textAlign = "center";
+    }
+    return;
+  }
+  el.style.display = "flex";
+  el.style.flexDirection = "row";
+  el.style.alignItems = "center";
+  el.style.justifyContent = "space-between";
+  el.style.gap = "12px";
+  el.style.width = "100%";
+  el.style.boxSizing = "border-box";
+  el.style.minHeight = "44px";
+  el.style.margin = "0";
+  el.style.padding = "10px 12px";
+  el.style.border = "1px solid color-mix(in srgb, currentColor 32%, transparent)";
+  el.style.borderRadius = "var(--ep-radius-base, 8px)";
+  el.style.cursor = "pointer";
+  el.style.font = "inherit";
+  el.style.color = "inherit";
+  const input = el.querySelector("input");
+  if (!input || !("style" in input)) return;
+  const control = input as HTMLInputElement;
+  control.style.setProperty("appearance", "none");
+  control.style.setProperty("-webkit-appearance", "none");
+  control.style.width = "18px";
+  control.style.height = "18px";
+  control.style.margin = "0";
+  control.style.flex = "none";
+  control.style.padding = "0";
+  control.style.border = "1.5px solid currentColor";
+  control.style.background = "transparent";
+  control.style.display = "grid";
+  control.style.placeItems = "center";
+  control.style.borderRadius = control.type === "checkbox" ? "4px" : "999px";
+  control.style.cursor = "pointer";
 }
 
 function stampChoiceGroup(el: HTMLElement, node: ElementNode, page: Document): void {

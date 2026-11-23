@@ -7,6 +7,7 @@ import { validatePopupDocument } from "@email-popup/schema";
 import {
   applyDefaultLogo,
   customEventNameList,
+  fitShellLogo,
   HOUSEKEEPING_LABEL,
   parseIanaTimezone,
   parseShopExtraSettings,
@@ -27,7 +28,12 @@ test("default logo is inserted into the shell without removing the placeholder",
   assert.equal(next.shell.children?.[0]?.type, "image");
   assert.equal(next.shell.children?.[0]?.props.assetId, "https://cdn.example/logo.png");
   assert.match(String(next.shell.children?.[0]?.style.customCss), /align-self:center/);
-  assert.equal(next.shell.children?.[0]?.style.margin?.bottom?.value, 10);
+  assert.match(String(next.shell.children?.[0]?.style.customCss), /object-fit:contain/);
+  assert.match(String(next.shell.children?.[0]?.style.customCss), /max-height:56px/);
+  assert.equal(next.shell.children?.[0]?.style.size?.width?.unit, "auto");
+  assert.equal(next.shell.children?.[0]?.style.size?.maxHeight?.value, 56);
+  assert.equal(next.shell.children?.[0]?.style.size?.maxWidth?.value, 168);
+  assert.equal(next.shell.children?.[0]?.style.margin?.bottom?.value, 12);
   assert.equal(next.shell.children?.[0]?.visibility, undefined);
   const cleared = setShellLogo(next, "");
   assert.equal(cleared.shell.children?.some((node) => node.name === "Logo"), false);
@@ -38,6 +44,21 @@ test("default logo is inserted into the shell without removing the placeholder",
   const replaced = setShellLogo(next, "https://cdn.example/other.png");
   assert.equal(replaced.shell.children?.[0]?.props.assetId, "https://cdn.example/other.png");
   assert.match(String(replaced.shell.children?.[0]?.style.customCss), /align-self:center/);
+  const legacy = setShellLogo(starterPopupDocument("v1", "Classic"), "https://cdn.example/logo.png");
+  const logo = legacy.shell.children?.[0];
+  assert.ok(logo);
+  logo.style = {
+    ...logo.style,
+    size: { width: { value: 120, unit: "px" }, maxHeight: { value: 48, unit: "px" } },
+  };
+  const fitted = fitShellLogo(legacy);
+  assert.equal(fitted.shell.children?.[0]?.style.size?.maxHeight?.value, 56);
+  assert.equal(fitted.shell.children?.[0]?.style.size?.width?.unit, "auto");
+  const custom = setShellLogo(starterPopupDocument("v1", "Classic"), "https://cdn.example/logo.png");
+  const mark = custom.shell.children?.[0];
+  assert.ok(mark);
+  mark.style = { ...mark.style, size: { width: { value: 80, unit: "px" }, maxHeight: { value: 80, unit: "px" } } };
+  assert.equal(fitShellLogo(custom).shell.children?.[0]?.style.size?.width?.value, 80);
 });
 
 test("timezone rejects unknown IANA names", () => {

@@ -86,17 +86,33 @@ export function shellLogoUrl(doc: PopupDocument): string {
   return typeof logo?.props.assetId === "string" ? logo.props.assetId : "";
 }
 
+const LOGO_FIT =
+  "align-self:center;object-fit:contain;display:block;width:auto;height:auto;max-width:168px;max-height:56px";
+
 function centeredLogoStyle(style: PopupDocument["shell"]["style"] = {}): PopupDocument["shell"]["style"] {
-  const css = style.customCss ?? "";
-  const extra = "align-self:center;object-fit:contain;display:block";
   return {
     ...style,
-    size: style.size?.width
-      ? style.size
-      : { ...style.size, width: { value: 120, unit: "px" }, maxHeight: { value: 48, unit: "px" } },
-    margin: { ...style.margin, bottom: { value: 10, unit: "px" } },
-    customCss: css.includes("align-self:center") ? css : css ? `${css};${extra}` : extra,
+    size: {
+      width: { value: 0, unit: "auto" },
+      height: { value: 0, unit: "auto" },
+      maxWidth: { value: 168, unit: "px" },
+      maxHeight: { value: 56, unit: "px" },
+    },
+    margin: { ...style.margin, bottom: { value: 12, unit: "px" } },
+    customCss: LOGO_FIT,
   };
+}
+
+/** Upgrade the old 120×48 logo frame. A size chosen in the editor is left alone. */
+export function fitShellLogo(doc: PopupDocument): PopupDocument {
+  const logo = (doc.shell.children ?? []).find(isShellLogo);
+  if (!logo) return doc;
+  const width = logo.style.size?.width;
+  const maxH = logo.style.size?.maxHeight;
+  const legacy =
+    width?.unit === "px" && width.value === 120 && (!maxH || (maxH.unit === "px" && maxH.value === 48));
+  if (!legacy) return doc;
+  return setShellLogo(doc, String(logo.props.assetId || ""));
 }
 
 export function setShellLogo(doc: PopupDocument, url: string): PopupDocument {

@@ -29,9 +29,9 @@ export type Skin = {
 
 const inter: FontRef = { family: "Inter", source: "google", weights: [400, 500, 600, 700] };
 
-function swatch(fill: string): string {
+function layoutThumbnail(markup: string): string {
   return `data:image/svg+xml,${encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400"><rect width="100%" height="100%" fill="${fill}"/></svg>`,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400" viewBox="0 0 640 400">${markup}</svg>`,
   )}`;
 }
 
@@ -102,7 +102,15 @@ export const SKINS: Skin[] = [
     fonts: { display: inter, body: inter },
     radius: 8,
     assets: {},
-    thumbnail: swatch("#F4F4F4"),
+    thumbnail: layoutThumbnail(
+      `<rect width="640" height="400" fill="#F4F4F4"/>` +
+        `<rect x="170" y="64" width="300" height="272" rx="12" fill="#FFFFFF" stroke="#111111" stroke-opacity="0.16"/>` +
+        `<rect x="206" y="104" width="188" height="16" rx="3" fill="#111111"/>` +
+        `<rect x="206" y="136" width="150" height="10" rx="3" fill="#111111" opacity="0.35"/>` +
+        `<rect x="206" y="156" width="120" height="10" rx="3" fill="#111111" opacity="0.35"/>` +
+        `<rect x="206" y="204" width="228" height="44" rx="8" fill="#111111"/>` +
+        `<rect x="206" y="268" width="96" height="10" rx="3" fill="#111111" opacity="0.35"/>`,
+    ),
     copy: {
       headline: "Email for 10% off",
       body: "One email. A discount. That's it.",
@@ -120,7 +128,13 @@ export const SKINS: Skin[] = [
     fonts: { display: inter, body: inter },
     radius: 0,
     assets: {},
-    thumbnail: swatch("#E5E5E5"),
+    thumbnail: layoutThumbnail(
+      `<rect width="640" height="400" fill="#F4F4F4"/>` +
+        `<rect x="0" y="292" width="640" height="108" fill="#111111"/>` +
+        `<rect x="36" y="324" width="220" height="14" rx="3" fill="#FFFFFF"/>` +
+        `<rect x="36" y="350" width="150" height="10" rx="3" fill="#FFFFFF" opacity="0.65"/>` +
+        `<rect x="456" y="322" width="148" height="44" rx="8" fill="#FFFFFF"/>`,
+    ),
     copy: {
       headline: "10% off your first order",
       body: "Enter your email. No modal.",

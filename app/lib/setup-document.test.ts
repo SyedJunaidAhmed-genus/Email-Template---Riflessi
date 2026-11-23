@@ -2,9 +2,11 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { validatePopupDocument, type ElementNode } from "@email-popup/schema";
 import { starterPopupDocument } from "./editor-document.ts";
 import { setShellLogo, shellLogoUrl } from "./shop-settings.ts";
 import { skeletonDocument } from "./skeletons.ts";
+import { skinnedDocument } from "./skins.ts";
 import {
   allowedLogoType,
   applySetupCollection,
@@ -18,8 +20,10 @@ import {
   patchQuizDraft,
   previousSetupStep,
   readQuizDraft,
+  readDesktopPhoto,
   readSetupFirstStep,
   readSetupGameOptions,
+  setDesktopPhoto,
   patchSetupGameOptionLabels,
   resolveSetupStep,
   triggerSummary,
@@ -120,6 +124,72 @@ test("first step swaps the opener using in-app quiz and games", () => {
   assert.ok(game.steps.some((step) => step.type === "capture_email"));
 });
 
+function photoAsset(node: ElementNode | undefined): string {
+  if (!node) return "";
+  if (node.name === "Photo" && typeof node.props.assetId === "string") return node.props.assetId;
+  for (const child of node.children ?? []) {
+    const found = photoAsset(child);
+    if (found) return found;
+  }
+  return "";
+}
+
+test("changing the opener keeps the template photo and the rest of the flow", () => {
+  const quiz = skinnedDocument("quiz_email", "nocturne", "doc", "Quiz");
+  const asset = photoAsset(quiz.steps[0]?.content);
+  assert.ok(asset);
+  const wheel = applySetupFirstStep(quiz, { kind: "game", gameId: "spin_wheel" });
+  assert.equal(wheel.steps[0]?.type, "game");
+  assert.equal(photoAsset(wheel.steps[0]?.content), asset);
+  assert.equal(readSetupFirstStep(wheel).kind, "game");
+  assert.ok(readSetupGameOptions(wheel)?.items.length);
+  assert.equal(wheel.steps.some((step) => step.type === "question"), false);
+  assert.ok(wheel.steps.some((step) => step.type === "capture_email"));
+  const box = applySetupFirstStep(wheel, { kind: "game", gameId: "mystery_box" });
+  assert.equal(photoAsset(box.steps[0]?.content), asset);
+  const picked = readSetupFirstStep(box);
+  assert.equal(picked.kind, "game");
+  if (picked.kind === "game") assert.equal(picked.gameId, "mystery_box");
+  const back = applySetupFirstStep(box, { kind: "quiz" });
+  assert.equal(back.steps[0]?.type, "question");
+  assert.equal(photoAsset(back.steps[0]?.content), asset);
+  assert.ok(back.steps.some((step) => step.type === "capture_email"));
+
+  const full = skinnedDocument("game_quiz_email_sms", "studio", "doc", "Full");
+  const hero = photoAsset(full.steps[0]?.content);
+  const swapped = applySetupFirstStep(full, { kind: "game", gameId: "plinko" });
+  assert.equal(photoAsset(swapped.steps[0]?.content), hero);
+  assert.equal(swapped.steps.filter((step) => step.type === "game").length, 1);
+  assert.equal(swapped.steps.some((step) => step.type === "question"), true);
+  assert.ok(swapped.steps.some((step) => step.type === "capture_email"));
+});
+
+test("desktop image can be replaced and moved to either side", () => {
+  const quiz = skinnedDocument("quiz_email", "nocturne", "doc", "Quiz");
+  const updated = setDesktopPhoto(quiz, { assetId: "https://cdn.example/desk.png", side: "right" });
+  assert.equal(validatePopupDocument(updated).ok, true);
+  for (const step of updated.steps) {
+    const kids = step.content.children ?? [];
+    const photo = kids[kids.length - 1];
+    assert.equal(photo?.name, "Photo");
+    assert.equal(photo?.props.assetId, "https://cdn.example/desk.png");
+    assert.equal(photo?.visibility?.mobile, false);
+    assert.equal(photo?.visibility?.desktop, true);
+  }
+  assert.equal(readDesktopPhoto(updated)?.side, "right");
+  const left = setDesktopPhoto(updated, { side: "left" });
+  assert.equal(left.steps[0]?.content.children?.[0]?.name, "Photo");
+  assert.equal(readDesktopPhoto(left)?.side, "left");
+  assert.equal(left.steps[0]?.content.children?.[0]?.props.assetId, "https://cdn.example/desk.png");
+
+  const plain = skinnedDocument("plain_email", "plainspoken", "doc", "Plain");
+  assert.equal(readDesktopPhoto(plain), null);
+  const added = setDesktopPhoto(plain, { assetId: "https://cdn.example/new.png", side: "right" });
+  assert.equal(validatePopupDocument(added).ok, true);
+  assert.equal(readDesktopPhoto(added)?.side, "right");
+  assert.equal(added.steps.every((step) => (step.content.children ?? []).some((node) => node.name === "Photo")), true);
+});
+
 test("collection keeps phone after email when SMS is on", () => {
   const doc = skeletonDocument("plain_email", "d1", "Email");
   const withSms = applySetupCollection(doc, true);
@@ -141,6 +211,10 @@ test("setup route covers floating walls first step collection reward triggers an
   assert.match(wizard, /Import from storefront/);
   assert.match(wizard, /Upload logo/);
   assert.match(wizard, /Import logo/);
+  assert.match(wizard, /Desktop image/);
+  assert.match(wizard, /Upload image/);
+  assert.match(wizard, /title="Left"/);
+  assert.match(wizard, /title="Right"/);
   assert.match(wizard, /Library/);
   assert.match(wizard, /Use selected/);
   assert.match(wizard, /Bottom left/);

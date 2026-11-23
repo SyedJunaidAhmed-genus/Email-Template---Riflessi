@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { documentCollectsPhone, validatePopupDocument } from "@email-popup/schema";
 import { SKELETON_IDS } from "./skeletons.ts";
 import type { ElementNode } from "@email-popup/schema";
-import { SKIN_IDS, skinnedDocument } from "./skins.ts";
+import { SKIN_IDS, getSkin, skinnedDocument } from "./skins.ts";
 import { galleryItems } from "./gallery.ts";
 
 test("gallery is six skeletons times five skins, quiz first and preselected", () => {
@@ -124,4 +124,14 @@ test("skin copy restyles email and reward, not the SMS step", () => {
   assert.match(phone, /Want it by text too\?/);
   assert.match(phone, /Text me the code/);
   assert.equal(phone.includes("Unlock my discount"), false);
+});
+
+test("plainspoken and strip thumbnails draw a layout instead of a blank swatch", () => {
+  for (const id of ["plainspoken", "strip"] as const) {
+    const skin = getSkin(id);
+    assert.ok(skin);
+    const svg = decodeURIComponent(skin.thumbnail);
+    assert.ok((svg.match(/<rect/g) || []).length >= 4, id);
+    assert.equal(skin.assets.hero, undefined);
+  }
 });

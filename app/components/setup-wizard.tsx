@@ -22,13 +22,15 @@ import {
   LOGO_MAX_BYTES,
   allowedLogoType,
   filterLibraryImages,
+  readDesktopPhoto,
+  setDesktopPhoto,
   nextSetupStep,
   patchFloatingButton,
   previousSetupStep,
   type SetupLibraryImage,
   type SetupStep,
 } from "../lib/setup-document";
-import { setShellLogo, shellLogoUrl } from "../lib/shop-settings";
+import { fitShellLogo, setShellLogo, shellLogoUrl } from "../lib/shop-settings";
 import type { Trigger } from "../lib/triggers";
 import { CampaignPreview } from "./campaign-preview";
 import {
@@ -70,7 +72,7 @@ export function SetupWizard({
   rewardId: string;
   triggers: Trigger[];
 }) {
-  const [working, setWorking] = useState(document);
+  const [working, setWorking] = useState(() => fitShellLogo(document));
   const [emailOn, setEmailOn] = useState(collectEmail);
   const [smsOn, setSmsOn] = useState(collectSms);
   const [legalFields, setLegalFields] = useState(legal);
@@ -342,10 +344,48 @@ function LogoStep({
   onChange: (doc: PopupDocument) => void;
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
+  const photoRef = useRef<HTMLInputElement>(null);
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState("");
+  const [photoQuery, setPhotoQuery] = useState("");
+  const [photoPick, setPhotoPick] = useState("");
+  const [pendingSide, setPendingSide] = useState<"left" | "right">("left");
   const current = shellLogoUrl(doc);
+  const photo = readDesktopPhoto(doc);
+  const side = photo?.side ?? pendingSide;
+  const photoMatches = filterLibraryImages(library, photoQuery);
+
+  const readImage = (file: File, apply: (url: string) => void) => {
+    if (!allowedLogoType(file.type, file.name)) {
+      setError("Use a PNG, JPG, WEBP, or GIF.");
+      return;
+    }
+    if (file.size > LOGO_MAX_BYTES) {
+      setError("Image must be 2 MB or smaller.");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      setError("");
+      apply(String(reader.result || ""));
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const openPhotoLibrary = () => {
+    const modal = document.getElementById("setup-photo-library") as
+      | (HTMLElement & { showOverlay?: () => void })
+      | null;
+    modal?.showOverlay?.();
+  };
+
+  const closePhotoLibrary = () => {
+    const modal = document.getElementById("setup-photo-library") as
+      | (HTMLElement & { hideOverlay?: () => void })
+      | null;
+    modal?.hideOverlay?.();
+  };
   const matches = filterLibraryImages(library, query);
 
   const openLibrary = () => {
@@ -362,17 +402,29 @@ function LogoStep({
     modal?.hideOverlay?.();
   };
 
+  const applyPhoto = (assetId: string) => {
+    onChange(setDesktopPhoto(doc, { assetId, side }));
+  };
+
   return (
+    <s-stack direction="block" gap="large">
     <s-section heading="Upload your logo">
       <s-stack direction="block" gap="base">
         {error ? <s-banner tone="critical">{error}</s-banner> : null}
         <s-box padding="large" border="base" borderRadius="base" background="subdued">
           {current ? (
-            <img src={current} alt="Logo" style={{ maxHeight: 120, maxWidth: "100%", objectFit: "contain" }} />
+            <img
+              src={current}
+              alt="Logo"
+              style={{ display: "block", maxHeight: 56, maxWidth: 168, width: "auto", height: "auto", objectFit: "contain", margin: "0 auto" }}
+            />
           ) : (
             <s-paragraph color="subdued">No image selected</s-paragraph>
           )}
         </s-box>
+        <s-paragraph color="subdued">
+          The logo stays in proportion, up to 168 by 56 pixels, and sits centered above the popup.
+        </s-paragraph>
         <input
           ref={fileRef}
           type="file"
@@ -383,20 +435,7 @@ function LogoStep({
             const file = event.target.files?.[0];
             event.target.value = "";
             if (!file) return;
-            if (!allowedLogoType(file.type, file.name)) {
-              setError("Use a PNG, JPG, WEBP, or GIF.");
-              return;
-            }
-            if (file.size > LOGO_MAX_BYTES) {
-              setError("Logo must be 2 MB or smaller.");
-              return;
-            }
-            const reader = new FileReader();
-            reader.onload = () => {
-              setError("");
-              onChange(setShellLogo(doc, String(reader.result || "")));
-            };
-            reader.readAsDataURL(file);
+            readImage(file, (url) => onChange(setShellLogo(doc, url)));
           }}
         />
         <s-stack direction="inline" gap="small">
@@ -482,6 +521,114 @@ function LogoStep({
         </s-button>
       </s-modal>
     </s-section>
+    <s-section heading="Desktop image">
+      <s-stack direction="block" gap="base">
+        <s-paragraph color="subdued">
+          Shown beside the popup on desktop. Hidden on mobile. Check the Desktop preview.
+        </s-paragraph>
+        <s-box padding="base" border="base" borderRadius="base" background="subdued">
+          {photo ? (
+            <img
+              src={photo.assetId}
+              alt=""
+              style={{ width: "100%", height: 120, objectFit: "cover", borderRadius: 8 }}
+            />
+          ) : (
+            <s-paragraph color="subdued">No desktop image yet</s-paragraph>
+          )}
+        </s-box>
+        <input
+          ref={photoRef}
+          type="file"
+          accept={LOGO_ACCEPT}
+          aria-label="Upload desktop image"
+          style={{ display: "none" }}
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            event.target.value = "";
+            if (!file) return;
+            readImage(file, applyPhoto);
+          }}
+        />
+        <s-stack direction="inline" gap="small">
+          <s-button type="button" onClick={() => photoRef.current?.click()}>
+            Upload image
+          </s-button>
+          <s-button type="button" onClick={openPhotoLibrary}>
+            Library
+          </s-button>
+        </s-stack>
+        <ChoiceCard
+          selected={side === "left"}
+          title="Left"
+          help="Image on the left, content on the right."
+          onClick={() => {
+            setPendingSide("left");
+            if (photo) onChange(setDesktopPhoto(doc, { side: "left" }));
+          }}
+        />
+        <ChoiceCard
+          selected={side === "right"}
+          title="Right"
+          help="Content on the left, image on the right."
+          onClick={() => {
+            setPendingSide("right");
+            if (photo) onChange(setDesktopPhoto(doc, { side: "right" }));
+          }}
+        />
+      </s-stack>
+      <s-modal id="setup-photo-library" heading="Your library" onHide={() => setPhotoQuery("")}>
+        <s-stack direction="block" gap="base">
+          <s-text-field
+            label="Search images"
+            labelAccessibilityVisibility="exclusive"
+            value={photoQuery}
+            placeholder={`Search ${library.length} images`}
+            onInput={(event: Event) => {
+              const target = event.currentTarget as HTMLInputElement;
+              setPhotoQuery(String(target.value || ""));
+            }}
+          />
+          {photoMatches.length === 0 ? (
+            <s-paragraph color="subdued">No images in your library yet. Upload an image to add one.</s-paragraph>
+          ) : (
+            <s-grid gridTemplateColumns="repeat(3, 1fr)" gap="small">
+              {photoMatches.map((item) => (
+                <s-button
+                  key={item.url.slice(0, 80)}
+                  type="button"
+                  variant={photoPick === item.url ? "primary" : "secondary"}
+                  onClick={() => setPhotoPick(item.url)}
+                >
+                  <img
+                    src={item.url}
+                    alt=""
+                    style={{ width: "100%", height: 88, objectFit: "cover", borderRadius: 8 }}
+                  />
+                  {item.label}
+                </s-button>
+              ))}
+            </s-grid>
+          )}
+        </s-stack>
+        <s-button slot="secondary-actions" onClick={closePhotoLibrary}>
+          Cancel
+        </s-button>
+        <s-button
+          slot="primary-action"
+          variant="primary"
+          {...(photoPick ? {} : { disabled: true })}
+          onClick={() => {
+            if (!photoPick) return;
+            applyPhoto(photoPick);
+            closePhotoLibrary();
+          }}
+        >
+          Use selected
+        </s-button>
+      </s-modal>
+    </s-section>
+    </s-stack>
   );
 }
 

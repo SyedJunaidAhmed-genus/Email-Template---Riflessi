@@ -166,8 +166,67 @@ export function sameSetupFirstStep(a: SetupFirstStep, b: SetupFirstStep): boolea
 
 function gameNodeFromStep(step: Step | undefined): ElementNode | null {
   if (!step) return null;
-  if (step.content.type === "game") return step.content;
-  return (step.content.children || []).find((node) => node.type === "game") ?? null;
+  const walk = (node: ElementNode): ElementNode | null => {
+    if (node.type === "game") return node;
+    for (const child of node.children ?? []) {
+      const found = walk(child);
+      if (found) return found;
+    }
+    return null;
+  };
+  return walk(step.content);
+}
+
+function cloneTree(node: ElementNode): ElementNode {
+  return JSON.parse(JSON.stringify(node)) as ElementNode;
+}
+
+function isPhotoNode(node: ElementNode): boolean {
+  return node.type === "image" && node.name === "Photo";
+}
+
+function isLayoutShell(node: ElementNode): boolean {
+  return node.type === "container" && /_(split|stage|col)$/.test(node.id);
+}
+
+function unwrapPayload(node: ElementNode): ElementNode {
+  if (!isLayoutShell(node)) return node;
+  const inner = (node.children ?? []).find((child) => !isPhotoNode(child));
+  return inner ? unwrapPayload(inner) : node;
+}
+
+function withPayload(shell: ElementNode, payload: ElementNode): ElementNode {
+  if (!isLayoutShell(shell)) return payload;
+  const children = shell.children ?? [];
+  if (children.some(isPhotoNode)) {
+    return {
+      ...shell,
+      children: children.map((child) => (isPhotoNode(child) ? child : withPayload(child, payload))),
+    };
+  }
+  return { ...shell, children: [payload] };
+}
+
+function rekeyTree(node: ElementNode, suffix: string): ElementNode {
+  return {
+    ...node,
+    id: `${node.id}${suffix}`,
+    children: node.children?.map((child) => rekeyTree(child, suffix)),
+  };
+}
+
+function nestInVisibleShell(doc: PopupDocument, opener: Step): Step {
+  const payload = unwrapPayload(opener.content);
+  const donor = doc.steps.find((step) => isLayoutShell(step.content));
+  if (!donor) return { ...opener, content: payload };
+  const donorStays = donor.type !== "game" && donor.type !== "question";
+  const shell = donorStays ? rekeyTree(cloneTree(donor.content), `_${opener.id}`) : donor.content;
+  return { ...opener, content: withPayload(shell, payload) };
+}
+
+function stepsAfterOpener(doc: PopupDocument): Step[] {
+  const rest = doc.steps.filter((step) => step.type !== "game" && step.type !== "question");
+  return rest.length > 0 ? rest : [];
 }
 
 function gameIdFromStep(step: Step | undefined): GameId | null {
@@ -216,25 +275,43 @@ export function readSetupFirstStep(doc: PopupDocument): SetupFirstStep {
 export function applySetupFirstStep(doc: PopupDocument, choice: SetupFirstStep): PopupDocument {
   const current = readSetupFirstStep(doc);
   if (sameSetupFirstStep(current, choice) && choice.kind !== "game") return doc;
-  const rest = doc.steps.filter((step) => step.type !== "game" && step.type !== "question");
-  const tail = rest.length > 0 ? rest : doc.steps;
-  if (choice.kind === "email") return { ...doc, steps: tail };
-  if (choice.kind === "quiz") {
-    if (sameSetupFirstStep(current, choice)) return doc;
-    const existing = doc.steps.find((step) => step.type === "question");
-    const question =
-      existing ||
-      skeletonDocument("quiz_email", doc.id, doc.name).steps.find((step) => step.type === "question");
-    if (!question) return doc;
-    return { ...doc, steps: [question, ...tail] };
+  if (choice.kind === "email") {
+    const rest = doc.steps.filter((step) => step.type !== "game" && step.type !== "question");
+    return { ...doc, steps: rest.length > 0 ? rest : doc.steps };
   }
-  const existingGame = doc.steps.find((step) => step.type === "game");
-  const templateGame = skeletonDocument("game_email", doc.id, doc.name).steps.find(
-    (step) => step.type === "game",
-  );
-  const game = existingGame || templateGame;
-  if (!game) return doc;
-  return { ...doc, steps: [patchStepGameId(game, choice.gameId), ...tail] };
+  if (choice.kind === "game") {
+    const existing = doc.steps.find((step) => step.type === "game");
+    const siblingHasShell = doc.steps.some(
+      (step) => step.id !== existing?.id && isLayoutShell(step.content),
+    );
+    if (existing && (isLayoutShell(existing.content) || !siblingHasShell)) {
+      return {
+        ...doc,
+        steps: doc.steps.map((step) => (step.id === existing.id ? patchStepGameId(step, choice.gameId) : step)),
+      };
+    }
+    if (existing) {
+      const patched = patchStepGameId(existing, choice.gameId);
+      const donor = doc.steps.find((step) => step.id !== existing.id && isLayoutShell(step.content));
+      const content = donor
+        ? withPayload(rekeyTree(cloneTree(donor.content), `_${patched.id}`), unwrapPayload(patched.content))
+        : patched.content;
+      return {
+        ...doc,
+        steps: doc.steps.map((step) => (step.id === existing.id ? { ...patched, content } : step)),
+      };
+    }
+    const template = skeletonDocument("game_email", doc.id, doc.name).steps.find((step) => step.type === "game");
+    if (!template) return doc;
+    const opener = nestInVisibleShell(doc, patchStepGameId(template, choice.gameId));
+    return { ...doc, steps: [opener, ...stepsAfterOpener(doc)] };
+  }
+  const existing = doc.steps.find((step) => step.type === "question");
+  const question =
+    existing ??
+    skeletonDocument("quiz_email", doc.id, doc.name).steps.find((step) => step.type === "question");
+  if (!question) return doc;
+  return { ...doc, steps: [nestInVisibleShell(doc, question), ...stepsAfterOpener(doc)] };
 }
 
 export type SetupGameOptions = {
@@ -395,6 +472,121 @@ export function applySetupCollection(doc: PopupDocument, collectSms: boolean): P
   const next = [...withoutPhone];
   next.splice(insertAt, 0, phone);
   return { ...doc, steps: next };
+}
+
+export type DesktopPhotoSide = "left" | "right";
+
+export type DesktopPhoto = {
+  assetId: string;
+  side: DesktopPhotoSide;
+};
+
+function containsPhoto(node: ElementNode): boolean {
+  if (isPhotoNode(node)) return true;
+  return (node.children ?? []).some(containsPhoto);
+}
+
+function desktopPhotoNode(id: string, assetId: string): ElementNode {
+  return {
+    id,
+    type: "image",
+    name: "Photo",
+    props: { assetId, alt: "Photo" },
+    visibility: { mobile: false, desktop: true },
+    style: {
+      size: { height: { value: 420, unit: "px" }, shrink: false },
+      customCss: "flex:0 0 42%;object-fit:cover;display:block;align-self:stretch",
+      responsive: {
+        mobile: {
+          size: { width: { value: 100, unit: "%" }, height: { value: 200, unit: "px" } },
+          customCss: "flex:none;object-fit:cover;display:block;width:100%;height:200px",
+        },
+      },
+    },
+  };
+}
+
+function rowLayout(direction: "row" | "column"): NonNullable<ElementNode["style"]>["layout"] {
+  return {
+    direction,
+    alignMain: direction === "column" ? "center" : "start",
+    alignCross: direction === "column" ? "center" : "stretch",
+    gap: { value: 12, unit: "px" },
+    wrap: false,
+    overflow: "visible",
+  };
+}
+
+function moveDesktopPhoto(node: ElementNode, assetId: string, side: DesktopPhotoSide): ElementNode {
+  if (!node.children) return node;
+  const children = node.children.map((child) => moveDesktopPhoto(child, assetId, side));
+  const index = children.findIndex(isPhotoNode);
+  if (index < 0) return { ...node, children };
+  const current = children[index];
+  if (!current) return { ...node, children };
+  const photo = { ...current, props: { ...current.props, assetId, alt: "Photo" } };
+  const rest = children.filter((_, childIndex) => childIndex !== index);
+  return { ...node, children: side === "left" ? [photo, ...rest] : [...rest, photo] };
+}
+
+function placeDesktopPhoto(
+  node: ElementNode,
+  assetId: string,
+  side: DesktopPhotoSide,
+  photoId: string,
+): ElementNode {
+  if (containsPhoto(node)) return moveDesktopPhoto(node, assetId, side);
+  const photo = desktopPhotoNode(photoId, assetId);
+  return {
+    id: `${node.id}_split`,
+    type: "container",
+    props: {},
+    style: {
+      layout: rowLayout("row"),
+      size: { width: { value: 100, unit: "%" }, minHeight: { value: 320, unit: "px" } },
+      responsive: { mobile: { layout: rowLayout("column") } },
+    },
+    children: side === "left" ? [photo, node] : [node, photo],
+  };
+}
+
+export function readDesktopPhoto(doc: PopupDocument): DesktopPhoto | null {
+  const walk = (node: ElementNode): DesktopPhoto | null => {
+    const children = node.children ?? [];
+    const index = children.findIndex(isPhotoNode);
+    if (index >= 0) {
+      const assetId = String(children[index]?.props.assetId || "");
+      if (!assetId) return null;
+      return { assetId, side: index === 0 ? "left" : "right" };
+    }
+    for (const child of children) {
+      const found = walk(child);
+      if (found) return found;
+    }
+    return null;
+  };
+  for (const step of doc.steps) {
+    const found = walk(step.content);
+    if (found) return found;
+  }
+  return null;
+}
+
+export function setDesktopPhoto(
+  doc: PopupDocument,
+  input: { assetId?: string; side?: DesktopPhotoSide },
+): PopupDocument {
+  const current = readDesktopPhoto(doc);
+  const side = input.side ?? current?.side ?? "left";
+  const assetId = (input.assetId ?? current?.assetId ?? "").trim();
+  if (!assetId) return doc;
+  return {
+    ...doc,
+    steps: doc.steps.map((step) => ({
+      ...step,
+      content: placeDesktopPhoto(step.content, assetId, side, `${doc.id}_${step.id}_photo`),
+    })),
+  };
 }
 
 export function triggerSummary(trigger: Trigger): string {

@@ -486,6 +486,12 @@ test("choice_group stamps questionKey onto option inputs", () => {
   assert.equal(dry.getAttribute("data-question-key"), "skin_type");
   assert.equal(dry.type, "radio");
   assert.equal(dry.name, "ep-q-q");
+  assert.match(dry.getAttribute("style") || "", /appearance:\s*none/);
+  const row = dry.closest("[data-ep-type='choice']") as HTMLElement;
+  assert.match(row.getAttribute("style") || "", /flex-direction:\s*row/);
+  const group = result.root.querySelector("[data-ep-type='choice_group']") as HTMLElement;
+  assert.match(group.getAttribute("style") || "", /border:\s*(?:0|none)/);
+  assert.match(result.root.querySelector("style")?.textContent || "", /input\[type="radio"\]:checked/);
   result.destroy();
 });
 

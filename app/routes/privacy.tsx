@@ -79,7 +79,7 @@ export default function PrivacyPolicy() {
       <h2 style={{ fontSize: 18, marginTop: 28 }}>Data storage & security</h2>
       <p style={{ fontSize: 15, color: "#444" }}>
         Data is stored on secure cloud infrastructure (PostgreSQL on Supabase).
-        The App is hosted on Fly.io. Data is transmitted over encrypted
+        The App is hosted on Vercel. Data is transmitted over encrypted
         connections (HTTPS/TLS). Access is limited to what is required to
         operate the App.
       </p>

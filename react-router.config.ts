@@ -13,10 +13,10 @@ function appHostFromEnv(): string | undefined {
 export default {
   ssr: true,
   // React Router 7.18+ rejects POSTs when Origin !== request.url origin.
-  // Fly terminates TLS (https Origin vs http request.url) and Shopify Admin
+  // The host terminates TLS (https Origin vs http request.url) and Shopify Admin
   // may submit from admin.shopify.com into the embedded iframe.
   allowedActionOrigins: [
-    "genus-email-popup.fly.dev",
+    "email-popups-shopify-app.vercel.app",
     "admin.shopify.com",
     "*.myshopify.com",
     "*.trycloudflare.com",

@@ -2,7 +2,7 @@
 
 name = "Email Popup"
 client_id = "665bd4ee5621899e9a42f80442eb537d"
-application_url = "https://genus-email-popup.fly.dev"
+application_url = "https://email-popups-shopify-app.vercel.app"
 embedded = true
 
 [build]
@@ -15,10 +15,10 @@ scopes = "read_themes,write_discounts,read_discounts,write_customers,read_custom
 
 [auth]
 redirect_urls = [
-  "https://genus-email-popup.fly.dev/auth/callback",
-  "https://genus-email-popup.fly.dev/auth/shopify/callback",
-  "https://genus-email-popup.fly.dev/api/auth",
-  "https://genus-email-popup.fly.dev/api/auth/callback"
+  "https://email-popups-shopify-app.vercel.app/auth/callback",
+  "https://email-popups-shopify-app.vercel.app/auth/shopify/callback",
+  "https://email-popups-shopify-app.vercel.app/api/auth",
+  "https://email-popups-shopify-app.vercel.app/api/auth/callback"
 ]
 
 [webhooks]
@@ -57,7 +57,7 @@ api_version = "2026-10"
   compliance_topics = ["shop/redact"]
 
 [app_proxy]
-url = "https://genus-email-popup.fly.dev/apps/proxy"
+url = "https://email-popups-shopify-app.vercel.app/apps/proxy"
 subpath = "capture"
 prefix = "apps"
 

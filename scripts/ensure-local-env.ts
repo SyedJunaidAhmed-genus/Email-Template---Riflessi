@@ -40,7 +40,7 @@ function isUnset(value: string | undefined): boolean {
   return (
     value.includes("YOUR_PROJECT") ||
     value.includes("YOUR_PASSWORD") ||
-    value === "https://genus-email-popup.fly.dev"
+    value === "https://email-popups-shopify-app.vercel.app"
   );
 }
 

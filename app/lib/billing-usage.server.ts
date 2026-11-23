@@ -289,7 +289,7 @@ async function reportLegacyDollarUsage(
 }
 
 async function saveUsageState(shop: ShopRecord, state: UsageState) {
-  await supabase
+  const { error } = await supabase
     .from("shops")
     .update({
       settings: {
@@ -298,4 +298,7 @@ async function saveUsageState(shop: ShopRecord, state: UsageState) {
       },
     })
     .eq("id", shop.id);
+  if (error) throw new Error(error.message);
+  const { clearShopCache } = await import("./shop.server");
+  clearShopCache();
 }

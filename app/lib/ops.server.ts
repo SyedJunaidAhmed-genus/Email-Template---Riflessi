@@ -4,6 +4,7 @@ import {
   setShopPopupsDisabled,
 } from "./delivery.server";
 import { bustCampaignsCache } from "./delivery";
+import { clearShopCache } from "./shop.server";
 import { shopDisabledTooLong, type OpsShopRow } from "./ops";
 
 export { shopDisabledTooLong };
@@ -180,6 +181,7 @@ export async function opsSetShopPin(input: {
     .update({ pinned_app_version: input.pinnedAppVersion })
     .eq("id", input.shopId);
   if (error) throw new Error(error.message);
+  clearShopCache();
   bustCampaignsCache(input.shopId);
   const after = await getOpsShop(input.shopId);
   await writeOpsAudit({

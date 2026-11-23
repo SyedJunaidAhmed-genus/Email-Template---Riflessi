@@ -2,6 +2,7 @@ import supabase from "../db.server";
 import type { SyncJobType } from "./types";
 import { SHOP_QUERY } from "../graphql/admin";
 import { flushKlaviyoForShop } from "./klaviyo.server";
+import { clearShopCache } from "./shop.server";
 
 type JobRow = {
   id: string;
@@ -195,4 +196,5 @@ async function syncShopProfile(shopId: string, shopDomain: string) {
       bootstrap_status: "ready",
     })
     .eq("id", shopId);
+  clearShopCache();
 }

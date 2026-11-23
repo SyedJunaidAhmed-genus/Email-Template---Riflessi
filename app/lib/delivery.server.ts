@@ -17,6 +17,7 @@ import { storefrontCampaignConfig } from "./proxy-contract";
 import { firstVariantForCampaign, listTrafficVariants } from "./variants.server";
 import { composeEmailConsentText, composeSmsConsentText, parseLegalSettings } from "./compliance";
 import { parseShopExtraSettings } from "./shop-settings";
+import { clearShopCache } from "./shop.server";
 
 export type TrafficVariantPayload = {
   id: string;
@@ -170,6 +171,7 @@ export async function setShopPopupsDisabled(input: {
   });
   const { error } = await supabase.from("shops").update(patch).eq("id", input.shopId);
   if (error) throw new Error(error.message);
+  clearShopCache();
   bustCampaignsCache(input.shopId);
 }
 
@@ -185,6 +187,7 @@ export async function setShopMerchantPause(input: {
   });
   const { error } = await supabase.from("shops").update(patch).eq("id", input.shopId);
   if (error) throw new Error(error.message);
+  clearShopCache();
   bustCampaignsCache(input.shopId);
 }
 
@@ -197,6 +200,7 @@ export async function setShopPinnedVersion(input: {
     .update({ pinned_app_version: input.pinnedAppVersion })
     .eq("id", input.shopId);
   if (error) throw new Error(error.message);
+  clearShopCache();
   bustCampaignsCache(input.shopId);
 }
 

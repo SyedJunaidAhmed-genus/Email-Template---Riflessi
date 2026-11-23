@@ -10,7 +10,7 @@ import { editorGame } from "@email-popup/games";
 import { parseChoiceFilter } from "../lib/report-filters";
 import { subscribersListCsv } from "../lib/subscribers";
 import { useAppDataLoading } from "../lib/app-nav";
-import { DataLoading } from "../components/data-loading";
+import { SkeletonTable } from "../components/skeleton";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { shop } = await requireShop(request);
@@ -162,7 +162,22 @@ export default function SubscribersPage() {
 
         <s-section heading="Results">
           {loadingResults ? (
-            <DataLoading label="Loading subscribers" />
+            <SkeletonTable
+              label="Loading subscribers"
+              headers={[
+                "Email",
+                "Phone",
+                "Campaign",
+                "Variant",
+                "Game",
+                "Answers",
+                "Consent",
+                "Klaviyo",
+                "Code",
+                "Attributed revenue",
+                "Snapshot",
+              ]}
+            />
           ) : data.rows.length === 0 ? (
             <s-paragraph>No subscribers yet.</s-paragraph>
           ) : (

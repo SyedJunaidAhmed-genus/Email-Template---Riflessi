@@ -34,7 +34,7 @@ import {
 } from "../components/dashboard";
 import { APP_NAME } from "../constants/branding";
 import { useAppDataLoading } from "../lib/app-nav";
-import { DataLoading } from "../components/data-loading";
+import { DashboardSkeleton } from "../components/skeleton";
 import {
   buildCampaignRows,
   campaignRowsToCsv,
@@ -297,7 +297,7 @@ export default function Dashboard() {
         />
 
         {loadingData ? (
-          <DataLoading label="Loading dashboard" />
+          <DashboardSkeleton />
         ) : (
           <s-stack direction="block" gap="large">
         <s-grid gridTemplateColumns="repeat(4, 1fr)" gap="base">

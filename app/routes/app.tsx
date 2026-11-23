@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { HeadersFunction, LoaderFunctionArgs, ShouldRevalidateFunctionArgs } from "react-router";
 import {
   Outlet,
@@ -17,7 +17,7 @@ import { requireShop } from "../lib/require-shop.server";
 import { enforceBillingGate, getBillingContext } from "../lib/billing.server";
 import { isBillingReturn } from "../lib/billing-gate";
 import { isThemeAppEmbedEnabled } from "../lib/theme-embed.server";
-import { isAppPageSwitch, pathFromHref, shouldRevalidateAppLayout } from "../lib/app-nav";
+import { isAppPageSwitch, rememberInAppClick, resolvePendingShell, shouldRevalidateAppLayout } from "../lib/app-nav";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { session, admin, billing, shop } = await requireShop(request);
@@ -80,17 +80,82 @@ export default function App() {
     new URL(`${location.pathname}${location.search}`, "https://email-popup.invalid"),
   );
   const confirming = justSubscribed && gated;
-  const [optimistic, setOptimistic] = useState<{ pathname: string; search: string } | null>(null);
+  const [clicked, setClicked] = useState<{
+    pathname: string;
+    search: string;
+    origin: string;
+  } | null>(null);
+  const originPath = useRef(location.pathname);
+  const ignoreHref = useRef<string | null>(null);
+  const [sawLoading, setSawLoading] = useState(false);
 
   useEffect(() => {
-    const handleNavigate = (event: Event) => {
-      const href = (event.target as HTMLElement | null)?.getAttribute("href");
+    const remember = (href: string | null | undefined) => {
       if (!href) return;
-      setOptimistic(pathFromHref(href));
+      setClicked((current) => rememberInAppClick(current, href, originPath.current));
     };
-    document.addEventListener("shopify:navigate", handleNavigate, true);
-    return () => document.removeEventListener("shopify:navigate", handleNavigate, true);
+    const onClick = (event: MouseEvent) => {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      const link = target.closest("a[href], s-link[href], s-button[href]");
+      if (!link) return;
+      const href = link.getAttribute("href");
+      const targetAttr = link.getAttribute("target");
+      const modified =
+        event.button !== 0 ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey ||
+        Boolean(targetAttr && targetAttr !== "_self");
+      if (modified) {
+        if (href) {
+          ignoreHref.current = href;
+          queueMicrotask(() => {
+            if (ignoreHref.current === href) ignoreHref.current = null;
+          });
+        }
+        return;
+      }
+      remember(href);
+    };
+    const onShopifyNavigate = (event: Event) => {
+      const href = (event.target as HTMLElement | null)?.getAttribute?.("href");
+      if (href && ignoreHref.current === href) {
+        ignoreHref.current = null;
+        return;
+      }
+      remember(href);
+    };
+    document.addEventListener("click", onClick, true);
+    document.addEventListener("shopify:navigate", onShopifyNavigate, true);
+    return () => {
+      document.removeEventListener("click", onClick, true);
+      document.removeEventListener("shopify:navigate", onShopifyNavigate, true);
+    };
   }, []);
+
+  const stillWaiting =
+    clicked !== null &&
+    navigation.state === "idle" &&
+    !isAppPageSwitch(clicked.origin, location.pathname) &&
+    isAppPageSwitch(location.pathname, clicked.pathname);
+  if (navigation.state !== "idle" && !sawLoading) {
+    setSawLoading(true);
+  } else if (navigation.state === "idle" && (clicked !== null || sawLoading) && !(stillWaiting && !sawLoading)) {
+    setSawLoading(false);
+    if (clicked) setClicked(null);
+  }
+
+  useEffect(() => {
+    if (navigation.state === "idle" && !clicked) originPath.current = location.pathname;
+  }, [navigation.state, location.pathname, clicked]);
+
+  useEffect(() => {
+    if (!clicked || navigation.state !== "idle") return;
+    const timer = window.setTimeout(() => setClicked(null), 12_000);
+    return () => window.clearTimeout(timer);
+  }, [clicked, navigation.state]);
 
   useEffect(() => {
     if (!justSubscribed || gated) return;
@@ -100,14 +165,15 @@ export default function App() {
     shopifyGlobal?.toast?.show("Subscription activated.");
   }, [justSubscribed, gated]);
 
-  const navPendingPath = navigation.location?.pathname;
-  const useOptimistic =
-    !navPendingPath &&
-    Boolean(optimistic) &&
-    isAppPageSwitch(location.pathname, optimistic?.pathname || location.pathname);
-  const pendingPath = navPendingPath ?? (useOptimistic ? optimistic?.pathname : undefined);
-  const pendingSearch = navigation.location?.search ?? (useOptimistic ? optimistic?.search : "") ?? "";
-  const showPending = Boolean(pendingPath) && isAppPageSwitch(location.pathname, pendingPath || location.pathname);
+  const pendingShell = resolvePendingShell({
+    locationPathname: location.pathname,
+    navigationState: navigation.state,
+    navigationPathname: navigation.location?.pathname,
+    navigationSearch: navigation.location?.search,
+    clicked,
+    sawLoading,
+  });
+  const showPending = Boolean(pendingShell);
 
   return (
     <AppProvider apiKey={apiKey}>
@@ -135,8 +201,12 @@ export default function App() {
       ) : null}
       {confirming ? (
         <ActivatingPlanNotice />
-      ) : showPending && pendingPath ? (
-        <AppPagePending pathname={pendingPath} search={pendingSearch} />
+      ) : showPending && pendingShell ? (
+        <AppPagePending
+          pathname={pendingShell.pathname}
+          search={pendingShell.search}
+          billingPaid={billingContext.hasPaidPlan}
+        />
       ) : (
         <Outlet />
       )}

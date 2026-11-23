@@ -1,5 +1,6 @@
 import { Session } from "@shopify/shopify-api";
 import supabase from "../db.server";
+import { cacheMayStore } from "./cache-generation";
 
 type SessionRow = {
   id: string;
@@ -81,8 +82,27 @@ function fromSession(session: Session): SessionRow {
   };
 }
 
+const SESSION_CACHE_MS = 15_000;
+const sessionCache = new Map<string, { session: Session; storedAt: number }>();
+let sessionGeneration = 0;
+
+function rememberSession(session: Session, generation: number) {
+  if (!cacheMayStore(generation, sessionGeneration)) return;
+  sessionCache.set(session.id, { session, storedAt: Date.now() });
+}
+
+function forgetSession(id: string) {
+  sessionCache.delete(id);
+}
+
+export function clearSessionCache() {
+  sessionGeneration += 1;
+  sessionCache.clear();
+}
+
 export class SupabaseSessionStorage {
   async storeSession(session: Session): Promise<boolean> {
+    const generation = sessionGeneration;
     const { error } = await supabase
       .from("shopify_sessions")
       .upsert(fromSession(session), { onConflict: "id" });
@@ -90,10 +110,16 @@ export class SupabaseSessionStorage {
       console.error("storeSession", error);
       return false;
     }
+    rememberSession(session, generation);
     return true;
   }
 
   async loadSession(id: string): Promise<Session | undefined> {
+    const generation = sessionGeneration;
+    const cached = sessionCache.get(id);
+    if (cached && Date.now() - cached.storedAt < SESSION_CACHE_MS && cacheMayStore(generation, sessionGeneration)) {
+      return cached.session;
+    }
     const { data, error } = await supabase
       .from("shopify_sessions")
       .select("*")
@@ -103,7 +129,14 @@ export class SupabaseSessionStorage {
       console.error("loadSession", error);
       return undefined;
     }
-    return data ? toSession(data as SessionRow) : undefined;
+    if (!cacheMayStore(generation, sessionGeneration)) return undefined;
+    if (!data) {
+      forgetSession(id);
+      return undefined;
+    }
+    const session = toSession(data as SessionRow);
+    rememberSession(session, generation);
+    return session;
   }
 
   async deleteSession(id: string): Promise<boolean> {
@@ -112,6 +145,7 @@ export class SupabaseSessionStorage {
       console.error("deleteSession", error);
       return false;
     }
+    clearSessionCache();
     return true;
   }
 
@@ -122,6 +156,7 @@ export class SupabaseSessionStorage {
       console.error("deleteSessions", error);
       return false;
     }
+    clearSessionCache();
     return true;
   }
 

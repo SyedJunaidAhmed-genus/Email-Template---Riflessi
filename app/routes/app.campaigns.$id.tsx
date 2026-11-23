@@ -46,14 +46,16 @@ export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   }
   const campaign = await getCampaign(shop.id, String(params.id));
   if (!campaign) throw new Response("Not found", { status: 404 });
-  const rewards = await listRewards(shop.id);
-  const variant = await getOrCreateDefaultVariant({
-    shopId: shop.id,
-    campaignId: campaign.id,
-    name: campaign.name,
-  });
+  const [rewards, variant, test] = await Promise.all([
+    listRewards(shop.id),
+    getOrCreateDefaultVariant({
+      shopId: shop.id,
+      campaignId: campaign.id,
+      name: campaign.name,
+    }),
+    getOngoingAbTest(shop.id, campaign.id),
+  ]);
   const variants = (await listCampaignVariants(shop.id, campaign.id)).filter((row) => row.status === "active");
-  const test = await getOngoingAbTest(shop.id, campaign.id);
   let ab: {
     startedAt: string;
     outcome: string;

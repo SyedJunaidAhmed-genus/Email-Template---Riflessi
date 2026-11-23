@@ -2,6 +2,7 @@ import supabase from "../db.server";
 import { DEFAULT_AUTO_DELAY, pickAutoDelay } from "./auto-delay";
 import { bustCampaignsCache } from "./delivery";
 import { parseShopExtraSettings, shopExtraSettingsPatch } from "./shop-settings";
+import { clearShopCache } from "./shop.server";
 
 export async function refreshAutoDelay(shopId: string): Promise<number> {
   const { data, error } = await supabase
@@ -26,6 +27,7 @@ export async function refreshAutoDelay(shopId: string): Promise<number> {
   const next = { ...settings, ...shopExtraSettingsPatch({ ...extra, autoDelaySeconds: chosen }) };
   const { error: updateError } = await supabase.from("shops").update({ settings: next }).eq("id", shopId);
   if (updateError) throw new Error(updateError.message);
+  clearShopCache();
   bustCampaignsCache(shopId);
   return chosen;
 }

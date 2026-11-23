@@ -5,8 +5,30 @@ import { DEFAULT_SETTINGS, type ShopRecord, type ShopSettings } from "./types";
 import { parseLegalSettings, legalSettingsPatch } from "./compliance";
 import { parseShopifyTagSettings, shopifyTagSettingsPatch } from "./shopify-tags";
 import { parseShopExtraSettings, shopExtraSettingsPatch } from "./shop-settings";
+import { clearSessionCache } from "./session-storage.server";
+import { cacheMayStore } from "./cache-generation";
+
+const SHOP_CACHE_MS = 8_000;
+const shopCache = new Map<string, { shop: ShopRecord; storedAt: number }>();
+let shopGeneration = 0;
+
+export function clearShopCache() {
+  shopGeneration += 1;
+  shopCache.clear();
+}
+
+function rememberShop(domain: string, shop: ShopRecord, generation: number) {
+  if (!cacheMayStore(generation, shopGeneration)) return;
+  shopCache.set(domain, { shop, storedAt: Date.now() });
+}
 
 export async function upsertShopFromSession(session: Session): Promise<ShopRecord> {
+  const generation = shopGeneration;
+  const cached = shopCache.get(session.shop);
+  if (cached && Date.now() - cached.storedAt < SHOP_CACHE_MS && cacheMayStore(generation, shopGeneration)) {
+    return cached.shop;
+  }
+
   const { data: existing } = await supabase
     .from("shops")
     .select("*")
@@ -19,8 +41,12 @@ export async function upsertShopFromSession(session: Session): Promise<ShopRecor
         .from("shops")
         .update({ uninstalled_at: null, bootstrap_status: "pending" })
         .eq("id", existing.id);
+      clearShopCache();
+      return normalizeShop(existing);
     }
-    return normalizeShop(existing);
+    const shop = normalizeShop(existing);
+    rememberShop(session.shop, shop, generation);
+    return shop;
   }
 
   const { data, error } = await supabase
@@ -36,7 +62,9 @@ export async function upsertShopFromSession(session: Session): Promise<ShopRecor
   if (error || !data) {
     throw new Error(error?.message || "Failed to create shop");
   }
-  return normalizeShop(data);
+  const shop = normalizeShop(data);
+  rememberShop(session.shop, shop, generation);
+  return shop;
 }
 
 export async function getShopByDomain(shopDomain: string): Promise<ShopRecord | null> {
@@ -87,6 +115,7 @@ export async function updateShopPlan(
       ...(subscriptionId ? { subscription_id: subscriptionId } : {}),
     })
     .eq("shop_domain", shopDomain);
+  clearShopCache();
 }
 
 export async function clearShopPlan(shopDomain: string) {
@@ -94,6 +123,7 @@ export async function clearShopPlan(shopDomain: string) {
     .from("shops")
     .update({ billing_plan_name: null, subscription_id: null })
     .eq("shop_domain", shopDomain);
+  clearShopCache();
 }
 
 export async function markShopUninstalled(shopDomain: string) {
@@ -107,6 +137,8 @@ export async function markShopUninstalled(shopDomain: string) {
     .delete()
     .eq("shop", shopDomain);
   if (sessionError) throw new Error(sessionError.message);
+  clearShopCache();
+  clearSessionCache();
 }
 
 export async function deleteShopData(shopDomain: string) {
@@ -117,17 +149,21 @@ export async function deleteShopData(shopDomain: string) {
   }
   const { error } = await supabase.from("shopify_sessions").delete().eq("shop", shopDomain);
   if (error) throw new Error(error.message);
+  clearShopCache();
+  clearSessionCache();
 }
 
 export async function updateShopSettings(shopId: string, settings: ShopSettings): Promise<void> {
   const { error } = await supabase.from("shops").update({ settings }).eq("id", shopId);
   if (error) throw new Error(error.message);
+  clearShopCache();
   bustCampaignsCache(shopId);
 }
 
 export async function updateShopTimezone(shopId: string, ianaTimezone: string): Promise<void> {
   const { error } = await supabase.from("shops").update({ iana_timezone: ianaTimezone }).eq("id", shopId);
   if (error) throw new Error(error.message);
+  clearShopCache();
 }
 
 function normalizeShop(row: Record<string, unknown>): ShopRecord {

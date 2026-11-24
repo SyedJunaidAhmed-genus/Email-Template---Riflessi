@@ -291,20 +291,18 @@ function CampaignSaveActions({
   onSave?: () => void;
 }) {
   return (
-    <s-stack direction="inline" justifyContent="end">
-      <s-button-group gap="base" accessibilityLabel="Save campaign">
-        <s-button variant="secondary" href="/app/campaigns">
-          Cancel
-        </s-button>
-        <s-button
-          type={onSave ? "button" : "submit"}
-          variant="primary"
-          {...(busy ? { loading: true } : {})}
-          {...(onSave ? { onClick: onSave } : {})}
-        >
-          Save
-        </s-button>
-      </s-button-group>
+    <s-stack direction="inline" gap="base" justifyContent="end">
+      <s-button variant="secondary" href="/app/campaigns">
+        Cancel
+      </s-button>
+      <s-button
+        type={onSave ? "button" : "submit"}
+        variant="primary"
+        {...(busy ? { loading: true } : {})}
+        {...(onSave ? { onClick: onSave } : {})}
+      >
+        Save
+      </s-button>
     </s-stack>
   );
 }
@@ -371,6 +369,17 @@ export default function CampaignEditor() {
       <s-link slot="breadcrumb-actions" href="/app/campaigns">
         Campaigns
       </s-link>
+      <s-button slot="secondary-actions" variant="secondary" href="/app/campaigns">
+        Cancel
+      </s-button>
+      <s-button
+        slot="secondary-actions"
+        variant="primary"
+        {...(busy ? { loading: true } : {})}
+        onClick={() => saveFormRef.current?.requestSubmit()}
+      >
+        Save
+      </s-button>
       <s-button
         slot="primary-action"
         variant="primary"
@@ -379,7 +388,7 @@ export default function CampaignEditor() {
       >
         {live ? "Pause" : "Publish"}
       </s-button>
-      <s-button slot="secondary-actions" tone="critical" onClick={openDelete}>
+      <s-button slot="secondary-actions" variant="secondary" tone="critical" onClick={openDelete}>
         Delete
       </s-button>
       <s-modal
@@ -663,7 +672,7 @@ export default function CampaignEditor() {
         </Form>
 
         <s-section heading="Campaign">
-          <s-button-group gap="base" accessibilityLabel="Campaign status">
+          <s-stack direction="inline" gap="base">
             <s-button
               type="button"
               variant="primary"
@@ -675,7 +684,7 @@ export default function CampaignEditor() {
             <s-button type="button" variant="secondary" tone="critical" onClick={openDelete}>
               Delete campaign
             </s-button>
-          </s-button-group>
+          </s-stack>
         </s-section>
           </s-stack>
           <CampaignPreview document={previewDocument} name={campaign.name} />

@@ -1,5 +1,6 @@
 import type { ActionFunctionArgs, HeadersFunction, LoaderFunctionArgs } from "react-router";
 import { Form, useLoaderData, useNavigation } from "react-router";
+import { useRef } from "react";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { documentCollectsPhone } from "@email-popup/schema";
 import { requireShop } from "../lib/require-shop.server";
@@ -32,8 +33,50 @@ import { REWARD_KINDS } from "../lib/rewards";
 import { triggersFromForm } from "../components/campaign-triggers";
 import {
   parsePopupDocumentJson,
+  previousSetupStep,
   resolveSetupStep,
 } from "../lib/setup-document";
+
+const SETUP_LAYOUT_CSS = `
+.template-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: stretch;
+}
+.template-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 100%;
+  box-sizing: border-box;
+  padding: 16px;
+  border: 1px solid var(--p-color-border);
+  border-radius: var(--p-border-radius-200, 12px);
+  background: var(--p-color-bg-surface);
+}
+.template-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 44px;
+}
+.template-card-badge {
+  min-height: 20px;
+}
+.template-card img {
+  width: 100%;
+  height: 140px;
+  object-fit: cover;
+  border-radius: 8px;
+}
+.template-card-action {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+}
+`;
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { shop, admin, session } = await requireShop(request);
@@ -277,11 +320,54 @@ export default function SetupPage() {
   } = useLoaderData<typeof loader>();
   const navigation = useNavigation();
   const busy = navigation.state !== "idle";
+  const stepFormRef = useRef<HTMLFormElement>(null);
+  const publishFormRef = useRef<HTMLFormElement>(null);
   const first = campaignsCount <= (campaign ? 1 : 0);
   const heading = first ? "Set up your first popup" : "Build a popup";
+  const editingStep = Boolean(campaign && document && step !== "template" && step !== "publish");
+  const publishing = Boolean(step === "publish" && campaign && document);
+  const previous = previousSetupStep(step);
+  const backHref =
+    previous && campaign ? `/app/setup?campaign=${campaign.id}&step=${previous}` : "/app/campaigns";
 
   return (
+    <>
+    <style>{SETUP_LAYOUT_CSS}</style>
     <s-page heading={heading}>
+      {editingStep ? (
+        <s-button slot="secondary-actions" variant="secondary" href={backHref}>
+          {previous ? "Previous" : "Cancel"}
+        </s-button>
+      ) : null}
+      {editingStep ? (
+        <s-button
+          slot="primary-action"
+          variant="primary"
+          {...(busy ? { loading: true } : {})}
+          onClick={() => stepFormRef.current?.requestSubmit()}
+        >
+          Next
+        </s-button>
+      ) : null}
+      {publishing && campaign ? (
+        <s-button
+          slot="secondary-actions"
+          variant="secondary"
+          href={`/app/setup?campaign=${campaign.id}&step=triggers`}
+        >
+          Previous
+        </s-button>
+      ) : null}
+      {publishing ? (
+        <s-button
+          slot="primary-action"
+          variant="primary"
+          {...(busy ? { loading: true } : {})}
+          onClick={() => publishFormRef.current?.requestSubmit()}
+        >
+          Publish
+        </s-button>
+      ) : null}
       <s-stack direction="block" gap="large">
         <AppEmbedSetupBanner />
         <SetupStepper current={step} campaignId={campaign?.id} />
@@ -291,22 +377,20 @@ export default function SetupPage() {
             <s-paragraph color="subdued">
               Thirty templates: six flows and five looks. Phone always comes after email.
             </s-paragraph>
-            <s-grid gridTemplateColumns="repeat(2, 1fr)" gap="base">
+            <div className="template-grid">
               {gallery.map((item) => (
-                <s-box key={item.id} padding="base" border="base" borderRadius="base">
-                  <s-stack direction="block" gap="small">
-                    {item.badge ? <s-text>{item.badge}</s-text> : null}
-                    <img
-                      src={item.skin.thumbnail}
-                      alt=""
-                      width={320}
-                      height={200}
-                      style={{ width: "100%", height: 120, objectFit: "cover", borderRadius: 8 }}
-                    />
+                <div key={item.id} className="template-card">
+                  <div className="template-card-body">
+                    <div className="template-card-badge">
+                      {item.badge ? <s-text>{item.badge}</s-text> : null}
+                    </div>
+                    <img src={item.skin.thumbnail} alt="" width={320} height={140} />
                     <s-heading>
                       {item.skeleton.name} · {item.skin.name}
                     </s-heading>
                     <s-text color="subdued">{item.skeleton.description}</s-text>
+                  </div>
+                  <div className="template-card-action">
                     <Form method="post">
                       <input type="hidden" name="intent" value="template" />
                       <input type="hidden" name="templateId" value={item.id} />
@@ -319,26 +403,28 @@ export default function SetupPage() {
                         Use template
                       </s-button>
                     </Form>
-                  </s-stack>
-                </s-box>
+                  </div>
+                </div>
               ))}
               {templates.map((template) => (
-                <s-box key={template.id} padding="base" border="base" borderRadius="base">
-                  <s-stack direction="block" gap="small">
+                <div key={template.id} className="template-card">
+                  <div className="template-card-body">
                     <s-heading>{template.name}</s-heading>
                     <s-text color="subdued">{template.description}</s-text>
+                  </div>
+                  <div className="template-card-action">
                     <Form method="post">
                       <input type="hidden" name="intent" value="template" />
                       <input type="hidden" name="templateId" value={template.id} />
                       <input type="hidden" name="templateName" value={template.name} />
-                      <s-button type="submit" variant="primary" {...(busy ? { loading: true } : {})}>
+                      <s-button type="submit" variant="secondary" {...(busy ? { loading: true } : {})}>
                         Use template
                       </s-button>
                     </Form>
-                  </s-stack>
-                </s-box>
+                  </div>
+                </div>
               ))}
-            </s-grid>
+            </div>
           </s-section>
         ) : null}
 
@@ -359,6 +445,7 @@ export default function SetupPage() {
             rewards={rewards}
             rewardId={campaign.config.rewardId}
             triggers={campaign.triggers}
+            formRef={stepFormRef}
           />
         ) : null}
 
@@ -374,17 +461,17 @@ export default function SetupPage() {
                   Open theme editor
                 </s-link>
               ) : null}
-              <Form method="post">
+              <Form method="post" ref={publishFormRef}>
                 <input type="hidden" name="intent" value="publish" />
                 <input type="hidden" name="campaignId" value={campaign.id} />
-                <s-button-group gap="base" accessibilityLabel="Publish campaign">
+                <s-stack direction="inline" gap="base">
                   <s-button variant="secondary" href={`/app/setup?campaign=${campaign.id}&step=triggers`}>
                     Previous
                   </s-button>
                   <s-button type="submit" variant="primary" {...(busy ? { loading: true } : {})}>
                     Publish
                   </s-button>
-                </s-button-group>
+                </s-stack>
               </Form>
             </s-section>
             <CampaignPreview document={document} name={campaign.name} />
@@ -392,6 +479,7 @@ export default function SetupPage() {
         ) : null}
       </s-stack>
     </s-page>
+    </>
   );
 }
 

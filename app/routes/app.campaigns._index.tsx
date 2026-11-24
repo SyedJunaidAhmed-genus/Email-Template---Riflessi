@@ -136,14 +136,17 @@ function pageHref(page: number, current: URLSearchParams): string {
 
 const CAMPAIGN_ACTIONS_CSS = `
 .campaign-row-actions {
-  display: inline-grid;
-  grid-template-columns: 7.5rem max-content max-content;
-  align-items: center;
-  column-gap: 8px;
-  justify-content: start;
+  display: inline-flex !important;
+  flex-flow: row nowrap !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 8px !important;
+  width: max-content !important;
+  max-width: 100%;
 }
-.campaign-row-actions > s-button:first-child {
-  width: 7.5rem;
+.campaign-row-actions > s-button {
+  flex: 0 0 auto !important;
+  width: auto !important;
 }
 `;
 
@@ -312,7 +315,7 @@ export default function CampaignsIndex() {
                           <s-button
                             type="button"
                             tone="critical"
-                            variant="tertiary"
+                            variant="secondary"
                             onClick={() =>
                               setPending({
                                 intent: "delete",

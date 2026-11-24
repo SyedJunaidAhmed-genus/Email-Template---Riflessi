@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode, type Ref } from "react";
 import { Form } from "react-router";
 import {
   DEFAULT_THEME_TOKENS,
@@ -56,6 +56,7 @@ export function SetupWizard({
   rewards,
   rewardId,
   triggers,
+  formRef,
 }: {
   step: Exclude<SetupStep, "template" | "publish">;
   campaignId: string;
@@ -71,6 +72,7 @@ export function SetupWizard({
   rewards: RewardRecord[];
   rewardId: string;
   triggers: Trigger[];
+  formRef?: Ref<HTMLFormElement>;
 }) {
   const [working, setWorking] = useState(() => fitShellLogo(document));
   const [emailOn, setEmailOn] = useState(collectEmail);
@@ -86,40 +88,37 @@ export function SetupWizard({
     step === "collection" ? "collection" : step === "reward" ? "reward" : step === "triggers" ? "triggers" : "document";
 
   const stepActions = () => (
-    <s-stack direction="inline" justifyContent="end">
-      <Form method="post">
-        <input type="hidden" name="intent" value="save" />
-        <input type="hidden" name="flow" value={flow} />
-        <input type="hidden" name="campaignId" value={campaignId} />
-        <input type="hidden" name="nextStep" value={next || "publish"} />
-        <input type="hidden" name="document" value={JSON.stringify(working)} />
-        <input type="hidden" name="collectEmail" value={emailOn ? "on" : ""} />
-        <input type="hidden" name="collectSms" value={smsOn ? "on" : ""} />
-        <input type="hidden" name="legalName" value={legalFields.legalName} />
-        <input type="hidden" name="termsUrl" value={legalFields.termsUrl} />
-        <input type="hidden" name="privacyUrl" value={legalFields.privacyUrl} />
-        <input type="hidden" name="complianceConfirmed" value={legalFields.complianceConfirmed ? "on" : ""} />
-        <input type="hidden" name="rewardId" value={selectedReward} />
-        <input type="hidden" name="triggersJson" value={JSON.stringify(triggerItems)} />
-        <s-button-group gap="base" accessibilityLabel="Step actions">
-          {previous ? (
-            <s-button variant="secondary" href={`/app/setup?campaign=${campaignId}&step=${previous}`}>
-              Previous
-            </s-button>
-          ) : (
-            <s-button variant="secondary" href="/app/campaigns">
-              Cancel
-            </s-button>
-          )}
-          <s-button type="submit" variant="primary" {...(busy ? { loading: true } : {})}>
-            Next
-          </s-button>
-        </s-button-group>
-      </Form>
+    <s-stack direction="inline" gap="base" justifyContent="end">
+      {previous ? (
+        <s-button variant="secondary" href={`/app/setup?campaign=${campaignId}&step=${previous}`}>
+          Previous
+        </s-button>
+      ) : (
+        <s-button variant="secondary" href="/app/campaigns">
+          Cancel
+        </s-button>
+      )}
+      <s-button type="submit" variant="primary" {...(busy ? { loading: true } : {})}>
+        Next
+      </s-button>
     </s-stack>
   );
 
   return (
+    <Form method="post" ref={formRef}>
+      <input type="hidden" name="intent" value="save" />
+      <input type="hidden" name="flow" value={flow} />
+      <input type="hidden" name="campaignId" value={campaignId} />
+      <input type="hidden" name="nextStep" value={next || "publish"} />
+      <input type="hidden" name="document" value={JSON.stringify(working)} />
+      <input type="hidden" name="collectEmail" value={emailOn ? "on" : ""} />
+      <input type="hidden" name="collectSms" value={smsOn ? "on" : ""} />
+      <input type="hidden" name="legalName" value={legalFields.legalName} />
+      <input type="hidden" name="termsUrl" value={legalFields.termsUrl} />
+      <input type="hidden" name="privacyUrl" value={legalFields.privacyUrl} />
+      <input type="hidden" name="complianceConfirmed" value={legalFields.complianceConfirmed ? "on" : ""} />
+      <input type="hidden" name="rewardId" value={selectedReward} />
+      <input type="hidden" name="triggersJson" value={JSON.stringify(triggerItems)} />
     <s-stack direction="block" gap="large">
       {stepActions()}
       <s-grid
@@ -176,6 +175,7 @@ export function SetupWizard({
       </s-grid>
       {stepActions()}
     </s-stack>
+    </Form>
   );
 }
 

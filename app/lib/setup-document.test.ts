@@ -252,3 +252,27 @@ test("setup route covers floating walls first step collection reward triggers an
   assert.doesNotMatch(flow, /Smart reward/);
   assert.doesNotMatch(flow, /Opt-in type/);
 });
+
+test("campaign screens keep actions visible and template buttons aligned", () => {
+  const page = readFileSync(new URL("../routes/app.setup.tsx", import.meta.url), "utf8");
+  const wizard = readFileSync(new URL("../components/setup-wizard.tsx", import.meta.url), "utf8");
+  const list = readFileSync(new URL("../routes/app.campaigns._index.tsx", import.meta.url), "utf8");
+  const editor = readFileSync(new URL("../routes/app.campaigns.$id.tsx", import.meta.url), "utf8");
+
+  assert.doesNotMatch(page, /s-button-group/);
+  assert.doesNotMatch(wizard, /s-button-group/);
+  assert.doesNotMatch(editor, /s-button-group/);
+  assert.match(page, /slot="primary-action"/);
+  assert.match(page, />\s*Next\s*</);
+  assert.match(page, /template-card-action/);
+  assert.match(page, /position:\s*absolute/);
+  assert.equal((wizard.match(/stepActions\(\)/g) || []).length, 2);
+  assert.match(wizard, /formRef/);
+  assert.match(list, /inline-flex !important/);
+  assert.match(list, /width: max-content !important/);
+  assert.match(list, /variant="secondary"/);
+  assert.doesNotMatch(list, /variant="tertiary"/);
+  assert.equal((editor.match(/<CampaignSaveActions/g) || []).length, 2);
+  assert.match(editor, /slot="secondary-actions"[\s\S]*Cancel/);
+  assert.match(editor, /saveFormRef\.current\?\.requestSubmit\(\)/);
+});

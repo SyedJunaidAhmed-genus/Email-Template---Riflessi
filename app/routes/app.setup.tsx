@@ -374,16 +374,18 @@ export default function SetupPage() {
                   Open theme editor
                 </s-link>
               ) : null}
-              <s-stack direction="inline" gap="base">
-                <s-button href={`/app/setup?campaign=${campaign.id}&step=triggers`}>Previous</s-button>
-                <Form method="post">
-                  <input type="hidden" name="intent" value="publish" />
-                  <input type="hidden" name="campaignId" value={campaign.id} />
+              <Form method="post">
+                <input type="hidden" name="intent" value="publish" />
+                <input type="hidden" name="campaignId" value={campaign.id} />
+                <s-button-group gap="base" accessibilityLabel="Publish campaign">
+                  <s-button variant="secondary" href={`/app/setup?campaign=${campaign.id}&step=triggers`}>
+                    Previous
+                  </s-button>
                   <s-button type="submit" variant="primary" {...(busy ? { loading: true } : {})}>
                     Publish
                   </s-button>
-                </Form>
-              </s-stack>
+                </s-button-group>
+              </Form>
             </s-section>
             <CampaignPreview document={document} name={campaign.name} />
           </s-grid>

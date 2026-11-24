@@ -283,12 +283,39 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
   return { success: "Saved." };
 };
 
+function CampaignSaveActions({
+  busy,
+  onSave,
+}: {
+  busy: boolean;
+  onSave?: () => void;
+}) {
+  return (
+    <s-stack direction="inline" justifyContent="end">
+      <s-button-group gap="base" accessibilityLabel="Save campaign">
+        <s-button variant="secondary" href="/app/campaigns">
+          Cancel
+        </s-button>
+        <s-button
+          type={onSave ? "button" : "submit"}
+          variant="primary"
+          {...(busy ? { loading: true } : {})}
+          {...(onSave ? { onClick: onSave } : {})}
+        >
+          Save
+        </s-button>
+      </s-button-group>
+    </s-stack>
+  );
+}
+
 export default function CampaignEditor() {
   const { campaign, rewards, variants, ab, previewDocument } = useLoaderData<typeof loader>();
   const actionData = useActionData<typeof action>();
   const navigation = useNavigation();
   const submit = useSubmit();
   const editorWindowRef = useRef<Window | null>(null);
+  const saveFormRef = useRef<HTMLFormElement>(null);
   const config = campaign.config;
   const busy = navigation.state !== "idle";
   const live = campaign.status === "published";
@@ -376,6 +403,7 @@ export default function CampaignEditor() {
         </s-button>
       </s-modal>
       <s-stack direction="block" gap="large">
+        <CampaignSaveActions busy={busy} onSave={() => saveFormRef.current?.requestSubmit()} />
         <s-stack direction="inline" gap="base" alignItems="center">
           <StatusBadge status={campaign.status} />
         </s-stack>
@@ -494,7 +522,7 @@ export default function CampaignEditor() {
           </s-section>
         )}
 
-        <Form method="post">
+        <Form method="post" ref={saveFormRef}>
           <input type="hidden" name="intent" value="save" />
           <s-stack direction="block" gap="large">
           <s-section heading="Content">
@@ -604,11 +632,7 @@ export default function CampaignEditor() {
             </s-stack>
           </s-section>
 
-          <s-stack direction="inline" gap="base">
-            <s-button type="submit" variant="secondary" {...(busy ? { loading: true } : {})}>
-              Save
-            </s-button>
-          </s-stack>
+          <CampaignSaveActions busy={busy} />
           </s-stack>
         </Form>
 
@@ -639,7 +663,7 @@ export default function CampaignEditor() {
         </Form>
 
         <s-section heading="Campaign">
-          <s-stack direction="inline" gap="base">
+          <s-button-group gap="base" accessibilityLabel="Campaign status">
             <s-button
               type="button"
               variant="primary"
@@ -648,10 +672,10 @@ export default function CampaignEditor() {
             >
               {live ? "Pause" : "Publish"}
             </s-button>
-            <s-button type="button" tone="critical" onClick={openDelete}>
+            <s-button type="button" variant="secondary" tone="critical" onClick={openDelete}>
               Delete campaign
             </s-button>
-          </s-stack>
+          </s-button-group>
         </s-section>
           </s-stack>
           <CampaignPreview document={previewDocument} name={campaign.name} />

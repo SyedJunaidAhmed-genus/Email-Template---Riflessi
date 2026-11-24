@@ -134,6 +134,19 @@ function pageHref(page: number, current: URLSearchParams): string {
   return `?${params.toString()}`;
 }
 
+const CAMPAIGN_ACTIONS_CSS = `
+.campaign-row-actions {
+  display: inline-grid;
+  grid-template-columns: 7.5rem max-content max-content;
+  align-items: center;
+  column-gap: 8px;
+  justify-content: start;
+}
+.campaign-row-actions > s-button:first-child {
+  width: 7.5rem;
+}
+`;
+
 export default function CampaignsIndex() {
   const {
     shop,
@@ -175,6 +188,8 @@ export default function CampaignsIndex() {
   };
 
   return (
+    <>
+    <style>{CAMPAIGN_ACTIONS_CSS}</style>
     <s-page heading="Campaigns">
       <s-button slot="primary-action" variant="primary" href="/app/setup">
         Create campaign
@@ -261,10 +276,11 @@ export default function CampaignsIndex() {
                         {formatPercent(conversionRate(stats.submits, stats.impressions))}
                       </s-table-cell>
                       <s-table-cell>
-                        <s-stack direction="inline" gap="small">
+                        <div className="campaign-row-actions">
                           {live ? (
                             <s-button
                               type="button"
+                              variant="secondary"
                               onClick={() =>
                                 setPending({
                                   intent: "pause",
@@ -278,7 +294,7 @@ export default function CampaignsIndex() {
                           ) : (
                             <s-button
                               type="button"
-                              variant="primary"
+                              variant="secondary"
                               onClick={() =>
                                 setPending({
                                   intent: "publish",
@@ -296,7 +312,7 @@ export default function CampaignsIndex() {
                           <s-button
                             type="button"
                             tone="critical"
-                            variant="secondary"
+                            variant="tertiary"
                             onClick={() =>
                               setPending({
                                 intent: "delete",
@@ -307,7 +323,7 @@ export default function CampaignsIndex() {
                           >
                             Delete
                           </s-button>
-                        </s-stack>
+                        </div>
                       </s-table-cell>
                     </s-table-row>
                   );
@@ -332,6 +348,7 @@ export default function CampaignsIndex() {
         </s-section>
       </s-stack>
     </s-page>
+    </>
   );
 }
 

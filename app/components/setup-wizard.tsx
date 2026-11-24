@@ -85,8 +85,43 @@ export function SetupWizard({
   const flow =
     step === "collection" ? "collection" : step === "reward" ? "reward" : step === "triggers" ? "triggers" : "document";
 
+  const stepActions = () => (
+    <s-stack direction="inline" justifyContent="end">
+      <Form method="post">
+        <input type="hidden" name="intent" value="save" />
+        <input type="hidden" name="flow" value={flow} />
+        <input type="hidden" name="campaignId" value={campaignId} />
+        <input type="hidden" name="nextStep" value={next || "publish"} />
+        <input type="hidden" name="document" value={JSON.stringify(working)} />
+        <input type="hidden" name="collectEmail" value={emailOn ? "on" : ""} />
+        <input type="hidden" name="collectSms" value={smsOn ? "on" : ""} />
+        <input type="hidden" name="legalName" value={legalFields.legalName} />
+        <input type="hidden" name="termsUrl" value={legalFields.termsUrl} />
+        <input type="hidden" name="privacyUrl" value={legalFields.privacyUrl} />
+        <input type="hidden" name="complianceConfirmed" value={legalFields.complianceConfirmed ? "on" : ""} />
+        <input type="hidden" name="rewardId" value={selectedReward} />
+        <input type="hidden" name="triggersJson" value={JSON.stringify(triggerItems)} />
+        <s-button-group gap="base" accessibilityLabel="Step actions">
+          {previous ? (
+            <s-button variant="secondary" href={`/app/setup?campaign=${campaignId}&step=${previous}`}>
+              Previous
+            </s-button>
+          ) : (
+            <s-button variant="secondary" href="/app/campaigns">
+              Cancel
+            </s-button>
+          )}
+          <s-button type="submit" variant="primary" {...(busy ? { loading: true } : {})}>
+            Next
+          </s-button>
+        </s-button-group>
+      </Form>
+    </s-stack>
+  );
+
   return (
     <s-stack direction="block" gap="large">
+      {stepActions()}
       <s-grid
         gridTemplateColumns={showPreview ? "minmax(280px, 1fr) minmax(280px, 1fr)" : "1fr"}
         gap="large"
@@ -139,31 +174,7 @@ export function SetupWizard({
           />
         ) : null}
       </s-grid>
-      <s-stack direction="inline" gap="base" justifyContent="end">
-        {previous ? (
-          <s-button href={`/app/setup?campaign=${campaignId}&step=${previous}`}>Previous</s-button>
-        ) : (
-          <s-button href="/app/campaigns">Cancel</s-button>
-        )}
-        <Form method="post">
-          <input type="hidden" name="intent" value="save" />
-          <input type="hidden" name="flow" value={flow} />
-          <input type="hidden" name="campaignId" value={campaignId} />
-          <input type="hidden" name="nextStep" value={next || "publish"} />
-          <input type="hidden" name="document" value={JSON.stringify(working)} />
-          <input type="hidden" name="collectEmail" value={emailOn ? "on" : ""} />
-          <input type="hidden" name="collectSms" value={smsOn ? "on" : ""} />
-          <input type="hidden" name="legalName" value={legalFields.legalName} />
-          <input type="hidden" name="termsUrl" value={legalFields.termsUrl} />
-          <input type="hidden" name="privacyUrl" value={legalFields.privacyUrl} />
-          <input type="hidden" name="complianceConfirmed" value={legalFields.complianceConfirmed ? "on" : ""} />
-          <input type="hidden" name="rewardId" value={selectedReward} />
-          <input type="hidden" name="triggersJson" value={JSON.stringify(triggerItems)} />
-          <s-button type="submit" variant="primary" {...(busy ? { loading: true } : {})}>
-            Next
-          </s-button>
-        </Form>
-      </s-stack>
+      {stepActions()}
     </s-stack>
   );
 }

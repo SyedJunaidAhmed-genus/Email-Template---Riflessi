@@ -134,19 +134,6 @@ function pageHref(page: number, current: URLSearchParams): string {
   return `?${params.toString()}`;
 }
 
-const CAMPAIGN_ACTIONS_CSS = `
-.campaign-row-actions {
-  display: inline-grid !important;
-  grid-template-columns: 7rem 7rem 7rem !important;
-  column-gap: 8px !important;
-  align-items: center !important;
-  justify-content: start !important;
-  justify-items: stretch !important;
-  width: max-content !important;
-  max-width: 100%;
-}
-`;
-
 export default function CampaignsIndex() {
   const {
     shop,
@@ -188,8 +175,6 @@ export default function CampaignsIndex() {
   };
 
   return (
-    <>
-    <style>{CAMPAIGN_ACTIONS_CSS}</style>
     <s-page heading="Campaigns">
       <s-button
         slot="primary-action"
@@ -281,51 +266,32 @@ export default function CampaignsIndex() {
                         {formatPercent(conversionRate(stats.submits, stats.impressions))}
                       </s-table-cell>
                       <s-table-cell>
-                        <div className="campaign-row-actions">
-                          {live ? (
-                            <s-button
-                              type="button"
-                              variant="secondary"
-                              inlineSize="fill"
-                              onClick={() =>
-                                setPending({
-                                  intent: "pause",
-                                  campaignId: campaign.id,
-                                  campaignName: campaign.name,
-                                })
-                              }
-                            >
-                              Pause
-                            </s-button>
-                          ) : (
-                            <s-button
-                              type="button"
-                              variant="secondary"
-                              inlineSize="fill"
-                              onClick={() =>
-                                setPending({
-                                  intent: "publish",
-                                  campaignId: campaign.id,
-                                  campaignName: campaign.name,
-                                })
-                              }
-                            >
-                              Publish
-                            </s-button>
-                          )}
+                        <s-button
+                          icon="menu-vertical"
+                          variant="tertiary"
+                          accessibilityLabel={`Actions for ${campaign.name}`}
+                          commandFor={`campaign-actions-${campaign.id}`}
+                        />
+                        <s-menu
+                          id={`campaign-actions-${campaign.id}`}
+                          accessibilityLabel={`Actions for ${campaign.name}`}
+                        >
                           <s-button
-                            type="button"
-                            variant="secondary"
-                            inlineSize="fill"
-                            onClick={() => navigate(`/app/campaigns/${campaign.id}`)}
+                            onClick={() =>
+                              setPending({
+                                intent: live ? "pause" : "publish",
+                                campaignId: campaign.id,
+                                campaignName: campaign.name,
+                              })
+                            }
                           >
+                            {live ? "Pause" : "Publish"}
+                          </s-button>
+                          <s-button onClick={() => navigate(`/app/campaigns/${campaign.id}`)}>
                             Edit
                           </s-button>
                           <s-button
-                            type="button"
                             tone="critical"
-                            variant="secondary"
-                            inlineSize="fill"
                             onClick={() =>
                               setPending({
                                 intent: "delete",
@@ -336,7 +302,7 @@ export default function CampaignsIndex() {
                           >
                             Delete
                           </s-button>
-                        </div>
+                        </s-menu>
                       </s-table-cell>
                     </s-table-row>
                   );
@@ -361,7 +327,6 @@ export default function CampaignsIndex() {
         </s-section>
       </s-stack>
     </s-page>
-    </>
   );
 }
 

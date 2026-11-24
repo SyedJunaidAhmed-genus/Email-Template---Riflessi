@@ -268,13 +268,12 @@ test("campaign screens keep actions visible and template buttons aligned", () =>
   assert.match(page, /position:\s*absolute/);
   assert.equal((wizard.match(/stepActions\(\)/g) || []).length, 1);
   assert.match(wizard, /formRef/);
-  assert.match(list, /inline-grid !important/);
-  assert.match(list, /grid-template-columns:\s*7rem 7rem 7rem/);
-  assert.match(list, /width: max-content !important/);
-  assert.match(list, /inlineSize="fill"/);
+  assert.match(list, /<s-menu/);
+  assert.match(list, /icon="menu-vertical"/);
+  assert.match(list, /commandFor=\{`campaign-actions-/);
   assert.match(list, /navigate\(`\/app\/campaigns\/\$\{campaign\.id\}`\)/);
-  assert.match(list, /variant="secondary"/);
-  assert.doesNotMatch(list, /variant="tertiary"/);
+  assert.doesNotMatch(list, /inline-grid/);
+  assert.doesNotMatch(list, /inlineSize="fill"/);
   assert.equal((editor.match(/<CampaignSaveActions/g) || []).length, 1);
   assert.match(editor, /slot="secondary-actions"[\s\S]*Cancel/);
   assert.match(editor, /saveFormRef\.current\?\.requestSubmit\(\)/);

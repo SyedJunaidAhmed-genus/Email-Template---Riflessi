@@ -99,10 +99,15 @@ export function Metric({
   );
 }
 
+function statusLabel(status: string): string {
+  if (!status) return status;
+  return status.charAt(0).toUpperCase() + status.slice(1).toLowerCase();
+}
+
 export function StatusBadge({ status }: { status: string }) {
   const tone =
     status === "published" ? "success" : status === "paused" ? "warning" : "neutral";
-  return <s-badge tone={tone}>{status}</s-badge>;
+  return <s-badge tone={tone}>{statusLabel(status)}</s-badge>;
 }
 
 type AppLayoutData = {

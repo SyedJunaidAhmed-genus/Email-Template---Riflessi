@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode, type Ref } from "react";
-import { Form } from "react-router";
+import { Form, useNavigate } from "react-router";
 import {
   DEFAULT_THEME_TOKENS,
   REQUIRED_COLOR_TOKENS,
@@ -81,6 +81,7 @@ export function SetupWizard({
   const [selectedReward, setSelectedReward] = useState(rewardId);
   const [triggerItems, setTriggerItems] = useState(triggers);
 
+  const navigate = useNavigate();
   const next = nextSetupStep(step);
   const previous = previousSetupStep(step);
   const showPreview = step !== "triggers";
@@ -90,11 +91,15 @@ export function SetupWizard({
   const stepActions = () => (
     <s-stack direction="inline" gap="base" justifyContent="end">
       {previous ? (
-        <s-button variant="secondary" href={`/app/setup?campaign=${campaignId}&step=${previous}`}>
+        <s-button
+          type="button"
+          variant="secondary"
+          onClick={() => navigate(`/app/setup?campaign=${campaignId}&step=${previous}`)}
+        >
           Previous
         </s-button>
       ) : (
-        <s-button variant="secondary" href="/app/campaigns">
+        <s-button type="button" variant="secondary" onClick={() => navigate("/app/campaigns")}>
           Cancel
         </s-button>
       )}
@@ -120,7 +125,6 @@ export function SetupWizard({
       <input type="hidden" name="rewardId" value={selectedReward} />
       <input type="hidden" name="triggersJson" value={JSON.stringify(triggerItems)} />
     <s-stack direction="block" gap="large">
-      {stepActions()}
       <s-grid
         gridTemplateColumns={showPreview ? "minmax(280px, 1fr) minmax(280px, 1fr)" : "1fr"}
         gap="large"

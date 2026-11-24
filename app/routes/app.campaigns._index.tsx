@@ -148,6 +148,11 @@ const CAMPAIGN_ACTIONS_CSS = `
   flex: 0 0 auto !important;
   width: auto !important;
 }
+.campaign-row-actions > s-button:first-child {
+  flex: 0 0 7.5rem !important;
+  width: 7.5rem !important;
+  min-width: 7.5rem !important;
+}
 `;
 
 export default function CampaignsIndex() {
@@ -194,7 +199,12 @@ export default function CampaignsIndex() {
     <>
     <style>{CAMPAIGN_ACTIONS_CSS}</style>
     <s-page heading="Campaigns">
-      <s-button slot="primary-action" variant="primary" href="/app/setup">
+      <s-button
+        slot="primary-action"
+        variant="primary"
+        type="button"
+        onClick={() => navigate("/app/setup")}
+      >
         Create campaign
       </s-button>
       <s-modal
@@ -309,7 +319,11 @@ export default function CampaignsIndex() {
                               Publish
                             </s-button>
                           )}
-                          <s-button href={`/app/campaigns/${campaign.id}`} variant="secondary">
+                          <s-button
+                            type="button"
+                            variant="secondary"
+                            onClick={() => navigate(`/app/campaigns/${campaign.id}`)}
+                          >
                             Edit
                           </s-button>
                           <s-button

@@ -3,7 +3,7 @@ import type {
   HeadersFunction,
   LoaderFunctionArgs,
 } from "react-router";
-import { Form, useActionData, useLoaderData, useNavigation, useSubmit } from "react-router";
+import { Form, useActionData, useLoaderData, useNavigate, useNavigation, useSubmit } from "react-router";
 import { useEffect, useRef } from "react";
 import { openUnpatchedWindow } from "../lib/open-editor-window";
 import { boundary } from "@shopify/shopify-app-react-router/server";
@@ -290,9 +290,10 @@ function CampaignSaveActions({
   busy: boolean;
   onSave?: () => void;
 }) {
+  const navigate = useNavigate();
   return (
     <s-stack direction="inline" gap="base" justifyContent="end">
-      <s-button variant="secondary" href="/app/campaigns">
+      <s-button type="button" variant="secondary" onClick={() => navigate("/app/campaigns")}>
         Cancel
       </s-button>
       <s-button
@@ -312,6 +313,7 @@ export default function CampaignEditor() {
   const actionData = useActionData<typeof action>();
   const navigation = useNavigation();
   const submit = useSubmit();
+  const navigate = useNavigate();
   const editorWindowRef = useRef<Window | null>(null);
   const saveFormRef = useRef<HTMLFormElement>(null);
   const config = campaign.config;
@@ -369,12 +371,17 @@ export default function CampaignEditor() {
       <s-link slot="breadcrumb-actions" href="/app/campaigns">
         Campaigns
       </s-link>
-      <s-button slot="secondary-actions" variant="secondary" href="/app/campaigns">
+      <s-button
+        slot="secondary-actions"
+        variant="secondary"
+        type="button"
+        onClick={() => navigate("/app/campaigns")}
+      >
         Cancel
       </s-button>
       <s-button
         slot="secondary-actions"
-        variant="primary"
+        type="button"
         {...(busy ? { loading: true } : {})}
         onClick={() => saveFormRef.current?.requestSubmit()}
       >
@@ -412,7 +419,6 @@ export default function CampaignEditor() {
         </s-button>
       </s-modal>
       <s-stack direction="block" gap="large">
-        <CampaignSaveActions busy={busy} onSave={() => saveFormRef.current?.requestSubmit()} />
         <s-stack direction="inline" gap="base" alignItems="center">
           <StatusBadge status={campaign.status} />
         </s-stack>

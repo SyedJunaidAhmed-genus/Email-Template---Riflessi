@@ -1,5 +1,5 @@
 import type { ActionFunctionArgs, HeadersFunction, LoaderFunctionArgs } from "react-router";
-import { Form, useLoaderData, useNavigation } from "react-router";
+import { Form, useLoaderData, useNavigate, useNavigation } from "react-router";
 import { useRef } from "react";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { documentCollectsPhone } from "@email-popup/schema";
@@ -319,6 +319,7 @@ export default function SetupPage() {
     campaignsCount,
   } = useLoaderData<typeof loader>();
   const navigation = useNavigation();
+  const navigate = useNavigate();
   const busy = navigation.state !== "idle";
   const stepFormRef = useRef<HTMLFormElement>(null);
   const publishFormRef = useRef<HTMLFormElement>(null);
@@ -335,7 +336,12 @@ export default function SetupPage() {
     <style>{SETUP_LAYOUT_CSS}</style>
     <s-page heading={heading}>
       {editingStep ? (
-        <s-button slot="secondary-actions" variant="secondary" href={backHref}>
+        <s-button
+          slot="secondary-actions"
+          variant="secondary"
+          type="button"
+          onClick={() => navigate(backHref)}
+        >
           {previous ? "Previous" : "Cancel"}
         </s-button>
       ) : null}
@@ -353,7 +359,8 @@ export default function SetupPage() {
         <s-button
           slot="secondary-actions"
           variant="secondary"
-          href={`/app/setup?campaign=${campaign.id}&step=triggers`}
+          type="button"
+          onClick={() => navigate(`/app/setup?campaign=${campaign.id}&step=triggers`)}
         >
           Previous
         </s-button>
@@ -464,14 +471,6 @@ export default function SetupPage() {
               <Form method="post" ref={publishFormRef}>
                 <input type="hidden" name="intent" value="publish" />
                 <input type="hidden" name="campaignId" value={campaign.id} />
-                <s-stack direction="inline" gap="base">
-                  <s-button variant="secondary" href={`/app/setup?campaign=${campaign.id}&step=triggers`}>
-                    Previous
-                  </s-button>
-                  <s-button type="submit" variant="primary" {...(busy ? { loading: true } : {})}>
-                    Publish
-                  </s-button>
-                </s-stack>
               </Form>
             </s-section>
             <CampaignPreview document={document} name={campaign.name} />

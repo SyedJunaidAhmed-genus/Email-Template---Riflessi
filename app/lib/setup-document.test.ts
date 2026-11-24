@@ -268,9 +268,10 @@ test("campaign screens keep actions visible and template buttons aligned", () =>
   assert.match(page, /position:\s*absolute/);
   assert.equal((wizard.match(/stepActions\(\)/g) || []).length, 1);
   assert.match(wizard, /formRef/);
-  assert.match(list, /inline-flex !important/);
+  assert.match(list, /inline-grid !important/);
+  assert.match(list, /grid-template-columns:\s*7rem 7rem 7rem/);
   assert.match(list, /width: max-content !important/);
-  assert.match(list, /s-button:first-child/);
+  assert.match(list, /inlineSize="fill"/);
   assert.match(list, /navigate\(`\/app\/campaigns\/\$\{campaign\.id\}`\)/);
   assert.match(list, /variant="secondary"/);
   assert.doesNotMatch(list, /variant="tertiary"/);

@@ -136,22 +136,14 @@ function pageHref(page: number, current: URLSearchParams): string {
 
 const CAMPAIGN_ACTIONS_CSS = `
 .campaign-row-actions {
-  display: inline-flex !important;
-  flex-flow: row nowrap !important;
+  display: inline-grid !important;
+  grid-template-columns: 7rem 7rem 7rem !important;
+  column-gap: 8px !important;
   align-items: center !important;
-  justify-content: flex-start !important;
-  gap: 8px !important;
+  justify-content: start !important;
+  justify-items: stretch !important;
   width: max-content !important;
   max-width: 100%;
-}
-.campaign-row-actions > s-button {
-  flex: 0 0 auto !important;
-  width: auto !important;
-}
-.campaign-row-actions > s-button:first-child {
-  flex: 0 0 7.5rem !important;
-  width: 7.5rem !important;
-  min-width: 7.5rem !important;
 }
 `;
 
@@ -294,6 +286,7 @@ export default function CampaignsIndex() {
                             <s-button
                               type="button"
                               variant="secondary"
+                              inlineSize="fill"
                               onClick={() =>
                                 setPending({
                                   intent: "pause",
@@ -308,6 +301,7 @@ export default function CampaignsIndex() {
                             <s-button
                               type="button"
                               variant="secondary"
+                              inlineSize="fill"
                               onClick={() =>
                                 setPending({
                                   intent: "publish",
@@ -322,6 +316,7 @@ export default function CampaignsIndex() {
                           <s-button
                             type="button"
                             variant="secondary"
+                            inlineSize="fill"
                             onClick={() => navigate(`/app/campaigns/${campaign.id}`)}
                           >
                             Edit
@@ -330,6 +325,7 @@ export default function CampaignsIndex() {
                             type="button"
                             tone="critical"
                             variant="secondary"
+                            inlineSize="fill"
                             onClick={() =>
                               setPending({
                                 intent: "delete",

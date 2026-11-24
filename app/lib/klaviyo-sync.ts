@@ -1,6 +1,44 @@
 export const KLAVIYO_LIST_HELP =
   "Choose the lists to send contacts to. If you leave a list blank, no consent will be given to that channel.";
 
+export const KLAVIYO_RECONNECT_ERROR = "Klaviyo authorization expired. Reconnect Klaviyo.";
+
+export const KLAVIYO_RETRY_ERROR =
+  "A signup didn't reach Klaviyo. We'll retry it automatically.";
+
+export const KLAVIYO_RETRY_COOLDOWN_MS = 15 * 60 * 1000;
+
+/** Merchant-facing sync banner. Raw Klaviyo JSON stays off the integrations page. */
+export function klaviyoMerchantSyncError(message: string): string {
+  const text = message.replace(/\s+/g, " ").trim();
+  if (!text) return KLAVIYO_RETRY_ERROR;
+  if (/authorization expired|reconnect klaviyo|invalid_grant/i.test(text)) {
+    return KLAVIYO_RECONNECT_ERROR;
+  }
+  if (text === KLAVIYO_RETRY_ERROR) return text;
+  if (text.includes("{") || /failed \(\d+\)/.test(text) || text.length > 180) {
+    return KLAVIYO_RETRY_ERROR;
+  }
+  return text;
+}
+
+export function shouldQueueKlaviyoRetry(input: {
+  connected: boolean;
+  lastError: string | null;
+  errorSubscribers: number;
+  flushQueued: boolean;
+  lastFlushFinishedAt: string | null;
+  now?: number;
+  cooldownMs?: number;
+}): boolean {
+  if (!input.connected || input.flushQueued) return false;
+  if (input.errorSubscribers <= 0 && !input.lastError) return false;
+  const finished = input.lastFlushFinishedAt ? Date.parse(input.lastFlushFinishedAt) : Number.NaN;
+  const cooldown = input.cooldownMs ?? KLAVIYO_RETRY_COOLDOWN_MS;
+  if (!Number.isNaN(finished) && (input.now ?? Date.now()) - finished < cooldown) return false;
+  return true;
+}
+
 export const KLAVIYO_SIGNUP_EVENT = "Email Popup Signup";
 
 export type KlaviyoListBinding = {

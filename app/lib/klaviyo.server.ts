@@ -18,11 +18,14 @@ import {
   type KlaviyoTokenSet,
 } from "./klaviyo-oauth";
 import {
+  KLAVIYO_RECONNECT_ERROR,
   KLAVIYO_SIGNUP_EVENT,
+  klaviyoMerchantSyncError,
   klaviyoProfileImportAttributes,
   klaviyoProfileProperties,
   klaviyoSubscribeProfile,
   resolveKlaviyoLists,
+  shouldQueueKlaviyoRetry,
   shouldSubscribeEmail,
   shouldSubscribeSms,
   signupEventProperties,
@@ -216,10 +219,7 @@ async function refreshOAuthAccount(account: KlaviyoAccount): Promise<KlaviyoRequ
   if (response.status === 400) {
     const body = (await response.json().catch(() => null)) as { error?: string } | null;
     if (body?.error === "invalid_grant") {
-      await markKlaviyoUnauthorized(
-        account.shop_id,
-        "Klaviyo authorization expired. Reconnect Klaviyo.",
-      );
+      await markKlaviyoUnauthorized(account.shop_id, KLAVIYO_RECONNECT_ERROR);
       account.is_active = false;
       return null;
     }
@@ -326,7 +326,7 @@ function viewFromRow(data: {
     smsListId: data.sms_list_id || null,
     smsListName: data.sms_list_name || null,
     accountName: data.account_name,
-    lastError: data.last_error,
+    lastError: data.last_error ? klaviyoMerchantSyncError(data.last_error) : null,
   };
 }
 
@@ -741,6 +741,52 @@ async function postSignupEvent(
   });
 }
 
+export async function queueKlaviyoRetryIfNeeded(shop: { id: string; shopDomain: string }) {
+  const account = await loadAccount(shop.id);
+  if (!account?.is_active) return;
+
+  const { count, error: countError } = await supabase
+    .from("subscribers")
+    .select("id", { count: "exact", head: true })
+    .eq("shop_id", shop.id)
+    .eq("klaviyo_status", "error");
+  if (countError) return;
+
+  const { data: jobs, error: jobError } = await supabase
+    .from("sync_jobs")
+    .select("status, finished_at")
+    .eq("shop_id", shop.id)
+    .eq("type", "klaviyo_flush")
+    .order("created_at", { ascending: false })
+    .limit(5);
+  if (jobError) return;
+
+  const flushQueued = (jobs ?? []).some(
+    (job) => job.status === "queued" || job.status === "running",
+  );
+  const lastFlushFinishedAt =
+    (jobs ?? []).find((job) => typeof job.finished_at === "string" && job.finished_at)?.finished_at ??
+    null;
+  if (
+    !shouldQueueKlaviyoRetry({
+      connected: true,
+      lastError: account.last_error,
+      errorSubscribers: count ?? 0,
+      flushQueued,
+      lastFlushFinishedAt,
+    })
+  ) {
+    return;
+  }
+
+  const { enqueueJob } = await import("./jobs.server");
+  await enqueueJob({
+    shopId: shop.id,
+    shopDomain: shop.shopDomain,
+    type: "klaviyo_flush",
+  });
+}
+
 export async function flushKlaviyoForShop(shopId: string) {
   const account = await loadAccount(shopId);
   if (!account) return;
@@ -766,7 +812,12 @@ export async function flushKlaviyoForShop(shopId: string) {
   });
   if (error) throw new Error(error.message);
   const subscribers = (data ?? []) as ClaimedSubscriber[];
-  if (subscribers.length === 0) return;
+  if (subscribers.length === 0) {
+    if (account.last_error) {
+      await supabase.from("klaviyo_accounts").update({ last_error: null }).eq("shop_id", shopId);
+    }
+    return;
+  }
 
   const ids = subscribers.map((row) => row.id);
   const emailJobs = new Map<string, Array<{ type: "profile"; attributes: Record<string, unknown> }>>();
@@ -891,7 +942,10 @@ export async function flushKlaviyoForShop(shopId: string) {
       .from("subscribers")
       .update({ klaviyo_status: "error", klaviyo_error: message })
       .in("id", ids);
-    await supabase.from("klaviyo_accounts").update({ last_error: message }).eq("shop_id", shopId);
+    await supabase
+      .from("klaviyo_accounts")
+      .update({ last_error: klaviyoMerchantSyncError(message) })
+      .eq("shop_id", shopId);
     throw caught instanceof Error ? caught : new Error(message);
   }
 

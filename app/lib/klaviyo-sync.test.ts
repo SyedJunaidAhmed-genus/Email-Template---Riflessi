@@ -3,11 +3,15 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   KLAVIYO_LIST_HELP,
+  KLAVIYO_RECONNECT_ERROR,
+  KLAVIYO_RETRY_ERROR,
   KLAVIYO_SIGNUP_EVENT,
+  klaviyoMerchantSyncError,
   klaviyoProfileImportAttributes,
   klaviyoProfileProperties,
   klaviyoSubscribeProfile,
   resolveKlaviyoLists,
+  shouldQueueKlaviyoRetry,
   shouldSubscribeEmail,
   shouldSubscribeSms,
   signupEventProperties,
@@ -80,6 +84,51 @@ test("SMS subscribe requires consent and a list", () => {
   );
   assert.equal(
     shouldSubscribeSms({ phone: "+15551212", smsConsent: false, smsListId: "L" }),
+    false,
+  );
+});
+
+test("sync banners hide raw Klaviyo JSON and retry on their own", () => {
+  const raw =
+    'Klaviyo email sync failed (400): {"errors":[{"detail":"\'properties\' is not a valid field for the resource \'profile\'."}]}';
+  assert.equal(klaviyoMerchantSyncError(raw), KLAVIYO_RETRY_ERROR);
+  assert.equal(
+    klaviyoMerchantSyncError("invalid_grant"),
+    KLAVIYO_RECONNECT_ERROR,
+  );
+  assert.equal(klaviyoMerchantSyncError(KLAVIYO_RECONNECT_ERROR), KLAVIYO_RECONNECT_ERROR);
+  const now = Date.parse("2026-11-24T12:00:00Z");
+  assert.equal(
+    shouldQueueKlaviyoRetry({
+      connected: true,
+      lastError: raw,
+      errorSubscribers: 2,
+      flushQueued: false,
+      lastFlushFinishedAt: "2026-09-15T17:26:28.021Z",
+      now,
+    }),
+    true,
+  );
+  assert.equal(
+    shouldQueueKlaviyoRetry({
+      connected: false,
+      lastError: KLAVIYO_RECONNECT_ERROR,
+      errorSubscribers: 2,
+      flushQueued: false,
+      lastFlushFinishedAt: null,
+      now,
+    }),
+    false,
+  );
+  assert.equal(
+    shouldQueueKlaviyoRetry({
+      connected: true,
+      lastError: null,
+      errorSubscribers: 0,
+      flushQueued: false,
+      lastFlushFinishedAt: null,
+      now,
+    }),
     false,
   );
 });

@@ -21,6 +21,12 @@ export async function requireShop(request: Request) {
     await scopes.request(missing);
   }
   const shop = await upsertShopFromSession(session);
+  try {
+    const { queueKlaviyoRetryIfNeeded } = await import("./klaviyo.server");
+    await queueKlaviyoRetryIfNeeded({ id: shop.id, shopDomain: shop.shop_domain });
+  } catch (error) {
+    console.error("klaviyo retry", error);
+  }
   schedulePendingJobs();
   return { session, admin, billing, shop };
 }

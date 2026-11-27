@@ -33,9 +33,6 @@ type TrackItem = {
 export const action = async ({ request }: ActionFunctionArgs) => {
   try {
     const { shop } = await authenticateStorefrontProxy(request);
-    if (!shop.billing_plan_name) {
-      return Response.json({ ok: true }, { headers: jsonHeaders });
-    }
     if (contentLengthTooLarge(request)) {
       return Response.json({ ok: true }, { headers: jsonHeaders });
     }

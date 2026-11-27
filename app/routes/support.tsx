@@ -15,7 +15,7 @@ export default function SupportPage() {
     >
       <h1 style={{ fontSize: 28 }}>Support — {APP_NAME}</h1>
       <p style={{ fontSize: 15, color: "#444" }}>
-        Need help with popups, Klaviyo, or billing? Contact us below.
+        Need help with popups or Klaviyo? Contact us below.
       </p>
       <p style={{ fontSize: 15, color: "#444" }}>
         <strong>Email:</strong>{" "}
@@ -27,7 +27,7 @@ export default function SupportPage() {
         <strong>Quick setup</strong>
       </p>
       <ol style={{ fontSize: 15, color: "#444" }}>
-        <li>Install the app from the Shopify App Store</li>
+        <li>Install the app from the custom install link for your store</li>
         <li>
           Enable the <strong>{APP_NAME}</strong> app embed in Theme Editor
         </li>

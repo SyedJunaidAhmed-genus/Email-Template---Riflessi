@@ -30,7 +30,7 @@ export default function PrivacyPolicy() {
 
       <h2 style={{ fontSize: 18, marginTop: 28 }}>Data we collect</h2>
       <ul style={{ fontSize: 15, color: "#444" }}>
-        <li>Shop domain, subscription plan, and billing status</li>
+        <li>Shop domain</li>
         <li>Campaign configuration (copy, design, triggers, and status)</li>
         <li>
           Subscriber contact details entered in popups (email and/or phone),
@@ -60,7 +60,6 @@ export default function PrivacyPolicy() {
         <li>Show popups on the merchant storefront</li>
         <li>Store and display captured subscribers in the merchant admin</li>
         <li>Sync consented contacts to Klaviyo at the merchant&apos;s request</li>
-        <li>Process app subscriptions and billing</li>
         <li>Provide customer support to merchants</li>
       </ul>
       <p style={{ fontSize: 15, color: "#444" }}>
@@ -96,7 +95,7 @@ export default function PrivacyPolicy() {
       <h2 style={{ fontSize: 18, marginTop: 28 }}>Third-party services</h2>
       <p style={{ fontSize: 15, color: "#444" }}>
         The App uses Supabase for database storage. Shopify provides
-        authentication, billing, and storefront APIs. Klaviyo receives consented
+        authentication and storefront APIs. Klaviyo receives consented
         subscriber profiles when the merchant connects their account.
       </p>
 

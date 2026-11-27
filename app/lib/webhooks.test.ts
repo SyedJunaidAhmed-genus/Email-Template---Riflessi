@@ -22,7 +22,7 @@ test("Shopify topic headers normalize the way authenticate.webhook does", () => 
   assert.equal(normalizeWebhookTopic("app/uninstalled"), "APP_UNINSTALLED");
   assert.equal(normalizeWebhookTopic("shop/redact"), "SHOP_REDACT");
   assert.equal(normalizeWebhookTopic("customers/redact"), "CUSTOMERS_REDACT");
-  assert.equal(normalizeWebhookTopic("app_subscriptions/update"), "APP_SUBSCRIPTIONS_UPDATE");
+  assert.equal(normalizeWebhookTopic("orders/paid"), "ORDERS_PAID");
 });
 
 test("uninstall and GDPR topics are lifecycle webhooks", () => {
@@ -94,7 +94,6 @@ test("every subscribed webhook has a route that acks POST and rejects GET", () =
   const routes: Record<(typeof APP_WEBHOOK_TOPICS)[number], string> = {
     "app/uninstalled": "webhooks.app.uninstalled.tsx",
     "app/scopes_update": "webhooks.app.scopes_update.tsx",
-    "app_subscriptions/update": "webhooks.app.subscriptions_update.tsx",
     "orders/create": "webhooks.orders.create.tsx",
     "orders/paid": "webhooks.orders.paid.tsx",
     "customers/data_request": "webhooks.customers.data_request.tsx",

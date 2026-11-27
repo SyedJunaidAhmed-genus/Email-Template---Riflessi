@@ -112,7 +112,7 @@ export async function getCampaignsEligibility(
 
   let campaigns: CampaignsEligibility["campaigns"] = [];
   const legal = parseLegalSettings(shop.settings);
-  if (gate.enabled && shop.billing_plan_name) {
+  if (gate.enabled) {
     campaigns = await mapCampaigns(shop.id, await listPublishedCampaigns(shop.id));
   }
 

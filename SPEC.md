@@ -81,7 +81,7 @@ The build was originally scoped as **Next.js + Prisma**. The repository is **Rea
 
 Reasons:
 
-- Working Shopify OAuth, session storage, billing, App Bridge, GDPR webhooks, app proxy authentication and a theme app extension already exist. A migration throws all of it away and re-earns nothing.
+- Working Shopify OAuth, session storage, App Bridge, GDPR webhooks, app proxy authentication and a theme app extension already exist. A migration throws all of it away and re-earns nothing. This app is custom distribution for a selected store, so Shopify Billing is not used.
 - `@shopify/shopify-app-react-router` is Shopify's own current template. It is the best-supported path.
 - The Supabase schema already contains carefully designed aggregate tables and Postgres functions (`bump_campaign_facts`, `claim_sync_jobs`, `claim_klaviyo_subscribers`) with correct concurrency handling. Prisma would not improve these and would make them harder to express.
 - Migration is substantial work with zero user-visible benefit.
@@ -101,7 +101,7 @@ Where this document says "Postgres" it means the Supabase Postgres instance. Whe
 | `app/routes.ts` | `flatRoutes()` — file-based routing | No |
 | `app/shopify.server.ts` | Shopify app config, `authenticate` export | Yes — add scopes |
 | `app/db.server.ts` | Supabase client (service role) | No |
-| `app/routes/app.tsx` | Embedded app shell, `NavMenu`, billing gate | Yes — nav items |
+| `app/routes/app.tsx` | Embedded app shell, `NavMenu` | Yes — nav items |
 | `app/components/ui.tsx` | Shared Polaris web component helpers, `DateRangeBar` | Yes — extend |
 | `app/components/AppEmbedDeepLink.tsx` | Deep link to enable theme embed | No |
 
@@ -115,14 +115,12 @@ Where this document says "Postgres" it means the Supabase Postgres instance. Whe
 | `app.subscribers._index.tsx` | Subscriber list |
 | `app.integrations.tsx` | Klaviyo connect |
 | `app.settings.tsx` | Shop settings |
-| `app.billing.tsx` | Plan selection |
 | `auth.$.tsx`, `auth.login/` | OAuth |
 | `apps.proxy.campaigns.tsx` | Storefront: fetch published campaigns |
 | `apps.proxy.capture.tsx` | Storefront: submit contact details |
 | `apps.proxy.track.tsx` | Storefront: record an analytics event |
 | `webhooks.app.uninstalled.tsx` | Cleanup |
 | `webhooks.app.scopes_update.tsx` | Scope change |
-| `webhooks.app.subscriptions_update.tsx` | Billing change |
 | `webhooks.customers.data_request.tsx` | GDPR |
 | `webhooks.customers.redact.tsx` | GDPR |
 | `webhooks.shop.redact.tsx` | GDPR |
@@ -141,7 +139,6 @@ Where this document says "Postgres" it means the Supabase Postgres instance. Whe
 | `lib/analytics.server.ts` | `bumpFacts`, `loadShopFacts`, `loadCampaignFacts` |
 | `lib/klaviyo.server.ts` | Klaviyo REST client, list fetch, bulk subscription job |
 | `lib/jobs.server.ts` | Background job queue enqueue/drain |
-| `lib/billing.server.ts`, `billing-history.server.ts` | Shopify managed billing |
 | `lib/webhooks.server.ts` | Webhook idempotency |
 | `lib/theme-embed.server.ts`, `theme-urls.ts` | Detect and deep-link the theme app embed |
 | `lib/session-storage.server.ts` | Supabase-backed Shopify session store |
@@ -170,11 +167,9 @@ The design principles baked into this schema are correct and must be preserved:
 - Queue draining uses `FOR UPDATE SKIP LOCKED` so multiple workers are safe.
 - RLS is enabled on every table with no anon policies. The service role bypasses RLS. Anonymous clients therefore have no access at all.
 
-### 1.5 Billing that exists
+### 1.5 Billing
 
-`app/constants/billing.ts`: Starter $29 / Growth $79 / Unlimited $149 monthly, with annual variants at a 20% discount. Shopify managed billing, `app_subscriptions/update` webhook wired, `billing_history` table populated.
-
-`shops.billing_plan_name` gates the storefront: `apps.proxy.capture` returns HTTP 402 and `apps.proxy.campaigns` returns an empty array when it is null.
+This app uses **custom distribution** for a selected store (`AppDistribution.SingleMerchant`). Shopify does not let custom-distribution apps charge through the Billing API, and this install does not bill the merchant in the app. There is no Plans page, no subscription webhook, and `billing_plan_name` does not gate the admin or the storefront. The old `billing_history` table can remain in the database; the app no longer writes to it.
 
 ### 1.6 Gaps — everything in this document that does not yet exist
 
@@ -219,7 +214,7 @@ These are real bugs. Fix them in Phase 0, before building on top.
 
 **D8 — Frequency capping is per campaign only, keyed on `localStorage`.** No cross-campaign cap, and it silently fails in private browsing. See Section 12.4.
 
-**D9 — `authenticateStorefrontProxy` has dead code.** The `billing_plan_name == null` branch does nothing but contains a comment implying it does. Remove or implement.
+**D9 — `authenticateStorefrontProxy` had a dead unpaid-plan branch.** Removed. Custom distribution does not gate the storefront on a Shopify plan.
 
 **D10 — No rate limiting on `/apps/proxy/capture`.** The endpoint writes to the database on unauthenticated public input. Add per-IP and per-shop rate limits. See Section 19.5.
 
@@ -234,7 +229,7 @@ The app config currently has `embedded = true`. Keep that, and split the surface
 
 | Surface | Where it runs | Why |
 |---|---|---|
-| Dashboard, analytics, campaign list, subscribers, settings, billing, integrations | **Embedded** in Shopify admin, Polaris web components | This is where merchants live. Familiar, fast, no extra login. |
+| Dashboard, analytics, campaign list, subscribers, settings, integrations | **Embedded** in Shopify admin, Polaris web components | This is where merchants live. Familiar, fast, no extra login. |
 | **Popup editor** | **Full-screen own-window**, opened from the embedded app | The editor needs the full viewport, its own design system, drag interactions and keyboard shortcuts. Fighting App Bridge and Polaris for this is a large and avoidable cost. |
 
 Implementation: the editor is a route in the same application (`/editor/:variantId`), authenticated by a short-lived signed token, opened via `window.open()` from the embedded admin. It is not a separate app or repository.
@@ -1932,7 +1927,7 @@ One constraint drives every decision below, and it is unusual:
 
 | Surface | System | Who designs it |
 |---|---|---|
-| Embedded admin — dashboard, campaigns, reports, subscribers, settings, billing | **Polaris web components**, already in use | Shopify. Do not restyle it. |
+| Embedded admin — dashboard, campaigns, reports, subscribers, settings | **Polaris web components**, already in use | Shopify. Do not restyle it. |
 | **Editor** — full window, own chrome | **The token system below** | Us |
 | **Popup templates** — what shoppers see | **Merchant's theme tokens** (Section 5.4) | The merchant, from our skins |
 

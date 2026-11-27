@@ -39,9 +39,6 @@ import { pickCaptureRewardId, sliceRewardIdFromDocument } from "../lib/game-rewa
 
 export const action = async ({ request }: ActionFunctionArgs) => {
   const { shop, shopDomain } = await authenticateStorefrontProxy(request);
-  if (!shop.billing_plan_name) {
-    return Response.json({ error: "Inactive" }, { status: 402, headers: jsonHeaders });
-  }
   if (contentLengthTooLarge(request)) {
     return Response.json({ error: "Try again" }, { status: 413, headers: jsonHeaders });
   }

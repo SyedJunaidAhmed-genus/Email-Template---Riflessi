@@ -27,32 +27,19 @@ test("auth login does not ask merchants to type a shop domain", () => {
   assert.match(source, /Installation always starts on Shopify/);
 });
 
-test("Shopify billing is usage-based with no free trial", () => {
+test("custom distribution does not charge through Shopify billing", () => {
   const source = readApp("app/shopify.server.ts");
-  const billingPage = readApp("app/routes/app.billing.tsx");
-  const billingConstants = readApp("app/constants/billing.ts");
-  const jobs = readApp("app/lib/jobs.server.ts");
-  const billingIsTest = readApp("app/lib/billing-is-test.ts");
+  const toml = readApp("shopify.app.toml");
   const shell = readApp("app/routes/app.tsx");
-  const webhook = readApp("app/lib/subscription-webhook.server.ts");
-  assert.doesNotMatch(source, /trialDays/);
-  assert.match(source, /BillingInterval\.Usage/);
-  assert.doesNotMatch(billingPage, /free trial/i);
-  assert.doesNotMatch(billingPage, /trialDays/);
-  assert.match(billingPage, /Approve usage billing/);
-  assert.match(billingPage, /hostedPricingPlansUrl/);
-  assert.doesNotMatch(billingPage, /billing\.request/);
-  assert.match(billingConstants, /USAGE_PLAN_HANDLE = "email-popup"/);
-  assert.match(billingConstants, /UNIQUE_VISITORS_EVENT = "unique_visitors"/);
-  assert.doesNotMatch(billingConstants, /Live chat/i);
-  assert.doesNotMatch(billingConstants, /name: "Unlimited"/);
-  assert.match(billingIsTest, /if \(input\.queryFailed\) return false/);
-  assert.match(jobs, /job.type === "billing_usage"/);
-  assert.match(jobs, /ensureBillingUsageJob/);
-  assert.match(shell, /reportVisitorUsage/);
-  assert.match(shell, /If you declined/);
-  assert.match(webhook, /reportVisitorUsage/);
-  assert.match(webhook, /ensureBillingUsageJob/);
+  const capture = readApp("app/routes/apps.proxy.capture.tsx");
+  const delivery = readApp("app/lib/delivery.server.ts");
+  assert.match(source, /AppDistribution\.SingleMerchant/);
+  assert.doesNotMatch(source, /billing:/);
+  assert.doesNotMatch(source, /BillingInterval/);
+  assert.doesNotMatch(toml, /app_subscriptions\/update/);
+  assert.doesNotMatch(shell, /\/app\/billing/);
+  assert.doesNotMatch(capture, /billing_plan_name/);
+  assert.doesNotMatch(delivery, /billing_plan_name/);
 });
 
 test("document head loads App Bridge from Shopify CDN before other scripts", () => {

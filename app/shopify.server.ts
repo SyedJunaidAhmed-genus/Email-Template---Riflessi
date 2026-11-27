@@ -3,14 +3,11 @@ import "@shopify/shopify-app-react-router/adapters/node";
 import {
   ApiVersion,
   AppDistribution,
-  BillingInterval,
-  BillingReplacementBehavior,
   shopifyApp,
 } from "@shopify/shopify-app-react-router/server";
 import { SupabaseSessionStorage } from "./lib/session-storage.server";
 import { enqueueJob, processShopJobs } from "./lib/jobs.server";
 import { upsertShopFromSession } from "./lib/shop.server";
-import { USAGE_CAP_USD, USAGE_PLAN, USAGE_TERMS } from "./constants/billing";
 import { REQUIRED_SCOPES } from "./lib/access-scopes";
 
 const configuredScopes = () => {
@@ -37,20 +34,9 @@ const shopify = shopifyApp({
   appUrl: process.env.SHOPIFY_APP_URL || "",
   authPathPrefix: "/auth",
   sessionStorage,
-  distribution: AppDistribution.AppStore,
-  billing: {
-    [USAGE_PLAN]: {
-      replacementBehavior: BillingReplacementBehavior.ApplyImmediately,
-      lineItems: [
-        {
-          amount: USAGE_CAP_USD,
-          currencyCode: "USD",
-          interval: BillingInterval.Usage,
-          terms: USAGE_TERMS,
-        },
-      ],
-    },
-  },
+  // Partner Dashboard custom distribution for a selected store. Shopify does not
+  // allow these apps to charge through the Billing API.
+  distribution: AppDistribution.SingleMerchant,
   future: {
     expiringOfflineAccessTokens: true,
   },
@@ -91,5 +77,3 @@ export const unauthenticated = shopify.unauthenticated;
 export const login = shopify.login;
 export const registerWebhooks = shopify.registerWebhooks;
 export { sessionStorage };
-
-export { USAGE_PLAN } from "./constants/billing";

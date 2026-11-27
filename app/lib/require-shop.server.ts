@@ -15,7 +15,7 @@ function schedulePendingJobs() {
 }
 
 export async function requireShop(request: Request) {
-  const { session, admin, billing, scopes } = await authenticate.admin(request);
+  const { session, admin, scopes } = await authenticate.admin(request);
   const missing = missingAccessScopes(session.scope);
   if (missing.length > 0) {
     await scopes.request(missing);
@@ -28,5 +28,5 @@ export async function requireShop(request: Request) {
     console.error("klaviyo retry", error);
   }
   schedulePendingJobs();
-  return { session, admin, billing, shop };
+  return { session, admin, shop };
 }

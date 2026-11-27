@@ -16,9 +16,6 @@ export async function authenticateStorefrontProxy(request: Request): Promise<{
   if (!shop || shop.bootstrap_status === "error") {
     throw new Response("Shop not found", { status: 404 });
   }
-  if (shop.billing_plan_name == null && process.env.NODE_ENV === "production") {
-    // Storefront still 200s empty campaigns when unpaid so the embed stays quiet.
-  }
   return { shopDomain, shop };
 }
 

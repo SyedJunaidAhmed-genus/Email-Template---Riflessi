@@ -123,11 +123,7 @@ export function shouldRevalidateAppLayout(input: {
   nextPathname: string;
 }): boolean {
   const method = (input.formMethod || "GET").toUpperCase();
-  if (method !== "GET") return true;
-  if (input.currentPathname.startsWith("/app/billing") || input.nextPathname.startsWith("/app/billing")) {
-    return true;
-  }
-  return false;
+  return method !== "GET";
 }
 
 export type AppPendingKind =
@@ -139,7 +135,6 @@ export type AppPendingKind =
   | "subscribers"
   | "integrations"
   | "settings"
-  | "billing"
   | "setup"
   | "other";
 
@@ -153,7 +148,6 @@ export function appPendingKind(path: string): AppPendingKind {
   if (pathname.startsWith("/app/subscribers")) return "subscribers";
   if (pathname.startsWith("/app/integrations")) return "integrations";
   if (pathname.startsWith("/app/settings")) return "settings";
-  if (pathname.startsWith("/app/billing")) return "billing";
   if (pathname.startsWith("/app/setup")) return "setup";
   return "other";
 }
@@ -176,8 +170,6 @@ export function appPageHeading(path: string): string {
       return "Integrations";
     case "settings":
       return "Settings";
-    case "billing":
-      return "Usage billing";
     case "setup":
       return "Set up your first popup";
     default:

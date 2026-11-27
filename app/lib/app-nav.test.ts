@@ -127,7 +127,7 @@ test("hash links stay on the current page", () => {
 });
 
 test("the shell hides once the destination page has loaded", () => {
-  const clicked = rememberInAppClick(null, "/app", "/app/billing");
+  const clicked = rememberInAppClick(null, "/app", "/app/settings");
   assert.equal(
     resolvePendingShell({
       locationPathname: "/app",
@@ -193,7 +193,6 @@ test("every side-menu route has a pending heading", () => {
     ["/app/subscribers/", "Subscribers"],
     ["/app/integrations", "Integrations"],
     ["/app/settings", "Settings"],
-    ["/app/billing", "Usage billing"],
     ["/app/setup", "Set up your first popup"],
   ];
   for (const [path, heading] of cases) {
@@ -216,7 +215,6 @@ test("pending pages show hardcoded copy and skeletons instead of a spinner", () 
     "TAG_CUSTOMERS_LABEL",
     "Pausing stops all popups on your storefront immediately.",
     "Thirty templates: six flows and five looks. Phone always comes after email.",
-    "needs one usage approval",
     "Emails captured",
     "Name",
     "Status",
@@ -281,17 +279,10 @@ describe("production route shell", () => {
     assert.equal(pending.split("onSubmitCapture").length - 1, 2);
   });
 
-  test("billing shell uses the live plan heading", () => {
-    const pending = readFileSync(new URL("../components/app-page-pending.tsx", import.meta.url), "utf8");
-    assert.match(pending, /Usage billing is active/);
-    assert.match(pending, /Approve usage billing/);
-  });
-
   test("shop writers that can change a cached row clear that cache", () => {
     const files = [
       "../lib/shop.server.ts",
       "../lib/auto-delay.server.ts",
-      "../lib/billing-usage.server.ts",
       "../lib/jobs.server.ts",
       "../lib/delivery.server.ts",
       "../lib/ops.server.ts",
@@ -327,9 +318,9 @@ test("app layout skips shop revalidation on in-app GET navigation", () => {
   assert.equal(
     shouldRevalidateAppLayout({
       formMethod: "GET",
-      currentPathname: "/app/billing",
+      currentPathname: "/app/settings",
       nextPathname: "/app",
     }),
-    true,
+    false,
   );
 });

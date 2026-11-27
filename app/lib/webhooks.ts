@@ -11,7 +11,6 @@ export type RecoveredWebhook = {
 export const APP_WEBHOOK_TOPICS = [
   "app/uninstalled",
   "app/scopes_update",
-  "app_subscriptions/update",
   "orders/create",
   "orders/paid",
   "customers/data_request",

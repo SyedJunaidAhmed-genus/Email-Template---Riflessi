@@ -91,18 +91,12 @@ const CAMPAIGN_SECTIONS = [
 export function AppPagePending({
   pathname,
   search = "",
-  billingPaid = false,
 }: {
   pathname: string;
   search?: string;
-  billingPaid?: boolean;
 }) {
   const kind = appPendingKind(pathname);
-  const heading = kind === "billing"
-    ? billingPaid
-      ? "Usage billing is active"
-      : "Approve usage billing"
-    : appPageHeading(pathname);
+  const heading = appPageHeading(pathname);
   const params = pendingSearch(search);
 
   if (kind === "subscribers") {
@@ -326,26 +320,6 @@ export function AppPagePending({
           <s-text>Export CSV</s-text>
           <SkeletonTable headers={TEST_HEADERS} label="Loading tests" />
         </s-stack>
-      </s-page>
-    );
-  }
-
-  if (kind === "billing") {
-    return (
-      <s-page heading={heading}>
-        {billingPaid ? (
-          <s-link slot="breadcrumb-actions" href="/app">
-            Dashboard
-          </s-link>
-        ) : (
-          <s-banner tone="info">
-            <s-text>
-              {APP_NAME} needs one usage approval. Shopify then charges the visitor band that matches
-              this month — you do not pick a plan.
-            </s-text>
-          </s-banner>
-        )}
-        <SkeletonLines count={4} label="Loading billing" />
       </s-page>
     );
   }

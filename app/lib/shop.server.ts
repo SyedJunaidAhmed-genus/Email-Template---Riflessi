@@ -103,29 +103,6 @@ export async function getOrCreateShop(shopDomain: string): Promise<ShopRecord> {
   return normalizeShop(data);
 }
 
-export async function updateShopPlan(
-  shopDomain: string,
-  planName: string,
-  subscriptionId?: string,
-) {
-  await supabase
-    .from("shops")
-    .update({
-      billing_plan_name: planName,
-      ...(subscriptionId ? { subscription_id: subscriptionId } : {}),
-    })
-    .eq("shop_domain", shopDomain);
-  clearShopCache();
-}
-
-export async function clearShopPlan(shopDomain: string) {
-  await supabase
-    .from("shops")
-    .update({ billing_plan_name: null, subscription_id: null })
-    .eq("shop_domain", shopDomain);
-  clearShopCache();
-}
-
 export async function markShopUninstalled(shopDomain: string) {
   const { error: shopError } = await supabase
     .from("shops")

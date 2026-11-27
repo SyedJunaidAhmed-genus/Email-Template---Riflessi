@@ -19,11 +19,6 @@ export type ShopSettings = {
   delete_expired_codes: boolean;
   custom_event_names: string;
   signup_hook: string;
-  billing_usage?: {
-    period_end: string | null;
-    amount_billed: number;
-    reported_visitors: number;
-  };
 };
 
 export const DEFAULT_SETTINGS: ShopSettings = {
@@ -71,8 +66,7 @@ export type SyncJobType =
   | "shopify_tag"
   | "code_cleanup"
   | "delay_optimize"
-  | "report_export"
-  | "billing_usage";
+  | "report_export";
 
 export type CampaignStatus = "draft" | "published" | "paused";
 

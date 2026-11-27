@@ -94,6 +94,8 @@ test("every subscribed webhook has a route that acks POST and rejects GET", () =
   const routes: Record<(typeof APP_WEBHOOK_TOPICS)[number], string> = {
     "app/uninstalled": "webhooks.app.uninstalled.tsx",
     "app/scopes_update": "webhooks.app.scopes_update.tsx",
+    "orders/create": "webhooks.orders.create.tsx",
+    "orders/paid": "webhooks.orders.paid.tsx",
     "customers/data_request": "webhooks.customers.data_request.tsx",
     "customers/redact": "webhooks.customers.redact.tsx",
     "shop/redact": "webhooks.shop.redact.tsx",

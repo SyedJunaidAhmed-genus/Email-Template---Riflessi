@@ -1,8 +1,8 @@
 # Learn more at https://shopify.dev/docs/apps/tools/cli/configuration
 
 name = "Email Popup"
-client_id = "665bd4ee5621899e9a42f80442eb537d"
-application_url = "https://email-popups-shopify-app.vercel.app"
+client_id = "94eac0394ed262270565b35d991338c4"
+application_url = "https://email-template-riflessi.vercel.app"
 embedded = true
 
 [build]
@@ -11,14 +11,14 @@ automatically_update_urls_on_dev = true
 [access_scopes]
 # Storefront popups run through a theme app embed + app proxy.
 # Extra Admin scopes are for discounts, customer tagging, and order attribution.
-scopes = "read_themes,write_discounts,read_discounts,write_customers,read_customers,read_orders,read_products"
+scopes = "read_themes,write_discounts,read_discounts,write_customers,read_customers,read_orders,read_products,write_app_proxy"
 
 [auth]
 redirect_urls = [
-  "https://email-popups-shopify-app.vercel.app/auth/callback",
-  "https://email-popups-shopify-app.vercel.app/auth/shopify/callback",
-  "https://email-popups-shopify-app.vercel.app/api/auth",
-  "https://email-popups-shopify-app.vercel.app/api/auth/callback"
+  "https://email-template-riflessi.vercel.app/auth/callback",
+  "https://email-template-riflessi.vercel.app/auth/shopify/callback",
+  "https://email-template-riflessi.vercel.app/api/auth",
+  "https://email-template-riflessi.vercel.app/api/auth/callback"
 ]
 
 [webhooks]
@@ -33,14 +33,6 @@ api_version = "2026-10"
   topics = ["app/scopes_update"]
 
   [[webhooks.subscriptions]]
-  uri = "/webhooks/orders/create"
-  topics = ["orders/create"]
-
-  [[webhooks.subscriptions]]
-  uri = "/webhooks/orders/paid"
-  topics = ["orders/paid"]
-
-  [[webhooks.subscriptions]]
   uri = "/webhooks/customers/data_request"
   compliance_topics = ["customers/data_request"]
 
@@ -53,7 +45,7 @@ api_version = "2026-10"
   compliance_topics = ["shop/redact"]
 
 [app_proxy]
-url = "https://email-popups-shopify-app.vercel.app/apps/proxy"
+url = "https://email-template-riflessi.vercel.app/apps/proxy"
 subpath = "capture"
 prefix = "apps"
 

@@ -16,7 +16,7 @@ export default {
   // The host terminates TLS (https Origin vs http request.url) and Shopify Admin
   // may submit from admin.shopify.com into the embedded iframe.
   allowedActionOrigins: [
-    "email-popups-shopify-app.vercel.app",
+    "email-template-riflessi.vercel.app",
     "admin.shopify.com",
     "*.myshopify.com",
     "*.trycloudflare.com",

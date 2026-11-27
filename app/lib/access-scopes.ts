@@ -8,6 +8,7 @@ export const REQUIRED_SCOPES = [
   "read_customers",
   "read_orders",
   "read_products",
+  "write_app_proxy",
 ] as const;
 
 export type RequiredScope = (typeof REQUIRED_SCOPES)[number];

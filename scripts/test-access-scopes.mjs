@@ -18,6 +18,7 @@ assert.deepEqual(missingAccessScopes("read_themes"), [
   "read_customers",
   "read_orders",
   "read_products",
+  "write_app_proxy",
 ]);
 assert.deepEqual(missingAccessScopes(REQUIRED_SCOPES_CSV), []);
 assert.deepEqual(missingAccessScopes(null), [...REQUIRED_SCOPES]);
